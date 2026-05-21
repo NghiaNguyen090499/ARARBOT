@@ -13,6 +13,9 @@ from django.http import JsonResponse, HttpResponse, StreamingHttpResponse
 from django.views.decorators.http import require_http_methods
 from django.views.decorators.csrf import csrf_protect, csrf_exempt
 from django.core.paginator import Paginator
+from django.conf import settings
+from django.core.cache import cache
+from django.db import connection
 from django.db.models import Q, Count, OuterRef, Subquery, IntegerField, Value, Exists, Sum
 from django.db.models.functions import Coalesce, TruncDate
 from django.contrib.auth import authenticate, login as auth_login, logout as auth_logout
@@ -94,6 +97,50 @@ def healthz(request):
         },
         json_dumps_params={"ensure_ascii": False}
     )
+
+
+@csrf_exempt
+@require_http_methods(["GET", "HEAD", "OPTIONS"])
+def readyz(request):
+    checks = {}
+    errors = {}
+
+    try:
+        connection.ensure_connection()
+        checks['database'] = True
+    except Exception as exc:
+        checks['database'] = False
+        errors['database'] = str(exc)
+
+    if getattr(settings, 'READINESS_CHECK_CACHE', True):
+        try:
+            cache_key = 'readyz:cache'
+            cache.set(cache_key, 'ok', timeout=5)
+            checks['cache'] = cache.get(cache_key) == 'ok'
+            if not checks['cache']:
+                errors['cache'] = 'Cache read-after-write failed'
+        except Exception as exc:
+            checks['cache'] = False
+            errors['cache'] = str(exc)
+
+    if getattr(settings, 'READINESS_CHECK_REDIS', False) and not getattr(settings, 'READINESS_CHECK_CACHE', True):
+        checks['redis'] = bool(getattr(settings, 'REDIS_URL', ''))
+
+    if getattr(settings, 'READINESS_CHECK_CELERY', False):
+        checks['celery'] = True
+
+    ok = all(checks.values()) if checks else True
+    payload = {
+        'ok': ok,
+        'status': 'ready' if ok else 'not_ready',
+        'service': 'chatdash',
+        'timestamp': timezone.now().isoformat(),
+        'checks': checks,
+    }
+    if errors:
+        payload['errors'] = errors
+
+    return JsonResponse(payload, status=200 if ok else 503, json_dumps_params={"ensure_ascii": False})
 
 async def broadcast_message_to_websocket(session_id, message_data):
     """

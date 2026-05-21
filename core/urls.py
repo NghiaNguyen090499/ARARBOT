@@ -14,6 +14,7 @@ urlpatterns = [
     path('login/', views.login_view, name='login'),
     path('logout/', views.logout_view, name='logout'),
     path('healthz/', views.healthz, name='healthz'),
+    path('readyz/', views.readyz, name='readyz'),
     # Page views
     path('solution/', views.solution_landing, name='solution_landing'),
     path('', views.dashboard, name='dashboard'),

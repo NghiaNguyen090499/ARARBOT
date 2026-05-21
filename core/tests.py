@@ -511,9 +511,9 @@ class ViewTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'id="statisticsSyncBtn"')
-        self.assertContains(response, 'syncStatisticsData(this)')
+        self.assertContains(response, 'data-sync-url="/facebook/sync-conversations/"')
+        self.assertContains(response, 'statistics-ui2.js')
         self.assertContains(response, 'id="statisticsSyncStatus"')
-        self.assertContains(response, "fetch('/facebook/sync-conversations/'")
         self.assertNotContains(response, 'setTimeout(autoSyncProfiles')
         self.assertNotContains(response, "fetch('/facebook/sync-profiles/?force=false'")
 
@@ -583,13 +583,14 @@ class ViewTests(TestCase):
             ts=now - timezone.timedelta(minutes=5),
         )
 
+        target_date = timezone.localtime(now).date().isoformat()
         response = self.client.get(
             '/statistics/',
-            {'date_from': '2026-04-07', 'date_to': '2026-04-07'},
+            {'date_from': target_date, 'date_to': target_date},
         )
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Ngày 2026-04-07')
+        self.assertContains(response, f'Ngày {target_date}')
         self.assertContains(response, 'FB Khách')
         self.assertContains(response, 'Khách Zalo')
         self.assertContains(response, 'Đã có SĐT')

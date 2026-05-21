@@ -293,8 +293,30 @@ class ApiToken(models.Model):
     
     def mark_used(self):
         """Update last_used_at timestamp"""
-        self.last_used_at = timezone.now()
-        self.save(update_fields=['last_used_at'])
+        now = timezone.now()
+        try:
+            update_interval = max(int(getattr(settings, 'API_TOKEN_LAST_USED_UPDATE_INTERVAL', 60)), 0)
+        except (TypeError, ValueError):
+            update_interval = 60
+
+        if self.last_used_at and update_interval:
+            elapsed = (now - self.last_used_at).total_seconds()
+            if elapsed < update_interval:
+                return False
+
+        filters = models.Q(last_used_at__isnull=True)
+        if update_interval:
+            filters |= models.Q(last_used_at__lte=now - timezone.timedelta(seconds=update_interval))
+
+        updated = type(self).objects.filter(pk=self.pk).filter(filters).update(last_used_at=now)
+        if updated:
+            self.last_used_at = now
+            return True
+
+        latest_used = type(self).objects.filter(pk=self.pk).values_list('last_used_at', flat=True).first()
+        if latest_used:
+            self.last_used_at = latest_used
+        return False
 
     @classmethod
     def get_active_token_value(cls):

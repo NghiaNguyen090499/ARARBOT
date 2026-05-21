@@ -31,6 +31,7 @@ from core.flowise_log_utils import save_flowise_log
 from core.image_extraction import extract_image_context_from_attachments
 from core.kpi import bot_reply_asks_for_phone, mark_conversation_escalated
 from core.models import Conversation, Message
+from core.network_security import build_flowise_prediction_url, validate_outbound_url
 from core.views import sync_broadcast_message_to_websocket, sync_broadcast_new_conversation_to_dashboard
 from core.utils import normalize_message_text_for_dedupe, parse_timestamp_ms, should_ask_for_phone
 
@@ -453,7 +454,7 @@ def _build_stop_bot_handoff_reply(session_id, mid="", customer_context=None, int
     # --- helpers ---
     def _choice(seed_key: str, items):
         """Deterministic pick (stable theo seed_key)."""
-        h = hashlib.md5(seed_key.encode("utf-8")).hexdigest()
+        h = hashlib.sha256(seed_key.encode("utf-8")).hexdigest()
         idx = int(h, 16) % len(items)
         return items[idx], idx
 
@@ -2439,7 +2440,7 @@ def _append_phone_request_if_needed(clean_text, session_id):
         return clean_text, False
 
 
-def get_flowise_response(question, session_id, customer_context=None, message_time=None):
+def get_flowise_response(question, session_id, customer_context=None, message_time=None, page=None):
     """
     Get response from Flowise chatbot API
 
@@ -2455,12 +2456,45 @@ def get_flowise_response(question, session_id, customer_context=None, message_ti
     try:
         import time
         
-        flowise_url = getattr(settings, 'FLOWISE_API_BASE', 'https://chat.mobilecity.vn/api/v1/prediction/')
-        flow_id = getattr(settings, 'FLOWISE_FLOW_ID', '604bb28a-c81b-4b46-aa0b-dff1d8f667b7')
-        api_token = getattr(settings, 'FLOWISE_API_TOKEN', 'L3kmxY4fmPOsjLSqt6gWTT3oomP-nFymejDrnnsXoiU')
+        page_flowise_config = page.get_flowise_config() if page and hasattr(page, 'get_flowise_config') else {}
+        flowise_url = (
+            page_flowise_config.get('api_base')
+            or getattr(settings, 'FLOWISE_API_BASE', '')
+        )
+        flow_id = (
+            page_flowise_config.get('flow_id')
+            or getattr(settings, 'FLOWISE_FLOW_ID', '')
+        )
+        api_token = (
+            page_flowise_config.get('api_token')
+            or getattr(settings, 'FLOWISE_API_TOKEN', '')
+        )
         flowise_timeout = getattr(settings, 'FLOWISE_REQUEST_TIMEOUT', None)
+        if page_flowise_config.get('request_timeout') is not None:
+            flowise_timeout = page_flowise_config.get('request_timeout')
 
-        url = f"{flowise_url.rstrip('/')}/{flow_id}"
+        allowed_hosts = page_flowise_config.get('allowed_hosts')
+        if allowed_hosts is None:
+            allowed_hosts = getattr(settings, 'FLOWISE_ALLOWED_HOSTS', [])
+
+        allow_private_hosts = page_flowise_config.get('allow_private_hosts')
+        if allow_private_hosts is None:
+            allow_private_hosts = getattr(settings, 'FLOWISE_ALLOW_PRIVATE_HOSTS', False)
+
+        if not flowise_url or not flow_id:
+            logger.error("Missing Flowise configuration: FLOWISE_API_BASE/FLOWISE_FLOW_ID")
+            return None
+
+        url = build_flowise_prediction_url(flowise_url, flow_id)
+        ok_url, reason = validate_outbound_url(
+            url,
+            allowed_hosts=allowed_hosts,
+            allow_private_hosts=allow_private_hosts,
+        )
+        if not ok_url:
+            logger.error("Blocked Flowise URL %s: %s", url, reason)
+            return None
+
         headers = {
             'Content-Type': 'application/json',
             'Accept': 'application/json',
@@ -2522,18 +2556,18 @@ Content từ khách hàng: {question}"""
         # Äo thá»i gian response
         start_time = time.time()
         
-        request_kwargs = {
-            'url': url,
-            'json': payload,
-            'headers': headers,
-        }
         if flowise_timeout is not None:
-            request_kwargs['timeout'] = flowise_timeout
+            request_timeout = flowise_timeout
         else:
             # Flowise doi khi phan hoi cham >30s, tang timeout de tranh bot fallback qua som
-            request_kwargs['timeout'] = 60
+            request_timeout = 60
 
-        response = requests.post(**request_kwargs)
+        response = requests.post(
+            url=url,
+            json=payload,
+            headers=headers,
+            timeout=request_timeout,
+        )
         
         # TÃ­nh thá»i gian response (ms)
         response_time_ms = int((time.time() - start_time) * 1000)
@@ -2591,7 +2625,7 @@ Content từ khách hàng: {question}"""
                     warning_msg = f"⚠️ Flowise response format unexpected: {json.dumps(data, ensure_ascii=False)[:200]}"
                     logger.warning(warning_msg)
                     print(warning_msg)
-                    return None
+                    return getattr(settings, 'FACEBOOK_FLOWISE_EMPTY_REPLY', '') or None
             elif isinstance(data, str):
                 # LÆ°u log cho string response
                 save_flowise_log(

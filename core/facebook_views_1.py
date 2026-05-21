@@ -1,0 +1,1734 @@
+"""
+Facebook Integration Views
+Handles OAuth callbacks and webhook endpoints
+"""
+import json
+import hmac
+import hashlib
+import requests
+import logging
+import traceback
+from datetime import datetime, timedelta
+from django.http import JsonResponse, HttpResponse
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_http_methods
+from django.contrib.auth.decorators import login_required
+from django.shortcuts import render, redirect
+from django.contrib import messages
+from django.urls import reverse
+from django.utils import timezone
+from django.conf import settings
+from django.db.models import Q
+
+from core.facebook_models import FacebookPage
+from core.facebook_oauth import FacebookOAuthClient, create_or_update_page_from_oauth
+from core.flowise_utils import format_flowise_message, strip_markdown
+from core.models import Conversation, Message
+from core.views import sync_broadcast_message_to_websocket, sync_broadcast_new_conversation_to_dashboard
+
+logger = logging.getLogger(__name__)
+
+
+# ============================================================================
+# Facebook Pages Management View
+# ============================================================================
+
+@require_http_methods(["GET"])
+@login_required
+def facebook_pages_manage(request):
+    """
+    View to manage Facebook Pages - display permissions, sync conversations
+    URL: /facebook/pages/
+    """
+    try:
+        # Get pages for current user
+        queryset = FacebookPage.objects.filter(is_active=True)
+        if not request.user.is_superuser:
+            queryset = queryset.filter(user=request.user)
+        
+        pages = list(queryset.order_by('-created_at'))
+        
+        # Calculate stats
+        active_pages = sum(1 for p in pages if p.is_token_valid)
+        
+        # Get conversation and message counts
+        page_ids = [p.page_id for p in pages]
+        total_conversations = 0
+        total_messages = 0
+        
+        if page_ids:
+            # Count conversations for these pages
+            all_facebook_convs = Conversation.objects.filter(channel='facebook')
+            for conv in all_facebook_convs:
+                metadata = conv.metadata or {}
+                if str(metadata.get('page_id', '')) in [str(pid) for pid in page_ids]:
+                    total_conversations += 1
+            
+            # Count messages
+            session_ids = [c.session_id for c in all_facebook_convs]
+            if session_ids:
+                total_messages = Message.objects.filter(session_id__in=session_ids[:1000]).count()
+        
+        context = {
+            'pages': pages,
+            'active_pages': active_pages,
+            'total_conversations': total_conversations,
+            'total_messages': total_messages,
+        }
+        
+        return render(request, 'core/facebook_pages_manage.html', context)
+        
+    except Exception as e:
+        logger.error(f"Error in facebook_pages_manage: {e}")
+        logger.error(traceback.format_exc())
+        messages.error(request, f'Lỗi: {str(e)}')
+        return redirect('/')
+
+
+# ============================================================================
+# Facebook Messages View
+# ============================================================================
+
+@require_http_methods(["GET"])
+def facebook_messages(request):
+    """
+    View to display Facebook conversations and messages
+    URL: /facebook/messages/
+    """
+    from django.core.paginator import Paginator
+    from core.models import Conversation, Message
+    
+    try:
+        # Get query parameters
+        query = request.GET.get('q', '').strip()
+        page_id_filter = request.GET.get('page_id', '').strip()
+        page_num = request.GET.get('page', 1)
+        
+        # Get all Facebook conversations
+        conversations = Conversation.objects.filter(channel='facebook').order_by('-last_message_at')
+        
+        # Search filter
+        if query:
+            conversations = conversations.filter(
+                Q(session_id__icontains=query) |
+                Q(user_id__icontains=query) |
+                Q(metadata__page_name__icontains=query)
+            )
+        
+        # Filter by Page ID - handle both string and number formats
+        # Note: Don't use contains lookup as it's not supported on all database backends
+        if page_id_filter:
+            try:
+                # Try as string first
+                conversations = conversations.filter(metadata__page_id=page_id_filter)
+            except Exception as e:
+                logger.warning(f"Error filtering by page_id {page_id_filter} as string: {e}")
+                # Fallback: try as integer if page_id is numeric
+                try:
+                    page_id_int = int(page_id_filter)
+                    conversations = conversations.filter(metadata__page_id=page_id_int)
+                except (ValueError, Exception) as e2:
+                    # If both fail, filter in Python after querying
+                    logger.warning(f"Could not filter by page_id {page_id_filter} in DB, filtering in Python: {e2}")
+                    # We'll filter in Python after pagination
+                    pass
+    except Exception as e:
+        logger.error(f"Error in facebook_messages view: {e}")
+        logger.error(traceback.format_exc())
+        from django.contrib import messages
+        messages.error(request, f'Lỗi khi tải dữ liệu: {str(e)}')
+        conversations = Conversation.objects.filter(channel='facebook').order_by('-last_message_at')
+        query = ''
+        page_id_filter = ''
+        page_num = 1
+    
+    # Paginate first (before adding extra attributes)
+    paginator = Paginator(conversations, 20)
+    page_obj = paginator.get_page(page_num)
+    
+    # Get latest message for each conversation in current page
+    session_ids_for_page = [conv.session_id for conv in page_obj]
+    
+    # Get all latest messages for conversations in current page (optimize query)
+    latest_messages = {}
+    if session_ids_for_page:
+        from django.db.models import Max
+        latest_msg_times = Message.objects.filter(
+            session_id__in=session_ids_for_page
+        ).values('session_id').annotate(
+            max_ts=Max('ts')
+        )
+        
+        for item in latest_msg_times:
+            latest_msg = Message.objects.filter(
+                session_id=item['session_id'],
+                ts=item['max_ts']
+            ).first()
+            if latest_msg:
+                latest_messages[item['session_id']] = latest_msg
+    
+    # Get message counts for conversations in current page
+    message_counts = {}
+    if session_ids_for_page:
+        from django.db.models import Count
+        counts = Message.objects.filter(
+            session_id__in=session_ids_for_page
+        ).values('session_id').annotate(
+            count=Count('id')
+        )
+        message_counts = {item['session_id']: item['count'] for item in counts}
+    
+    # Add attributes to conversations in current page
+    for conv in page_obj:
+        conv.latest_message = latest_messages.get(conv.session_id)
+        conv.message_count = message_counts.get(conv.session_id, 0)
+        
+        # Ensure metadata is a dict (not None)
+        if conv.metadata is None:
+            conv.metadata = {}
+    
+    # Get all Facebook Pages for filter - filter theo user nếu đã đăng nhập
+    try:
+        queryset = FacebookPage.objects.filter(is_active=True)
+        if hasattr(request, 'user') and request.user.is_authenticated:
+            queryset = queryset.filter(user=request.user)
+        facebook_pages = list(queryset.order_by('-created_at'))
+    except Exception as e:
+        logger.error(f"Error loading Facebook Pages: {e}")
+        facebook_pages = []
+    
+    # Get stats
+    try:
+        total_conversations = Conversation.objects.filter(channel='facebook').count()
+        total_messages = Message.objects.filter(session_id__startswith='facebook:').count()
+    except Exception as e:
+        logger.error(f"Error getting stats: {e}")
+        total_conversations = 0
+        total_messages = 0
+    
+    context = {
+        'page_obj': page_obj,
+        'query': query,
+        'page_id_filter': page_id_filter,
+        'facebook_pages': facebook_pages,
+        'total_conversations': total_conversations,
+        'total_messages': total_messages,
+    }
+    
+    return render(request, 'core/facebook_messages.html', context)
+
+
+@require_http_methods(["GET"])
+@login_required
+def facebook_page_conversations(request, page_id):
+    """
+    View to display conversations for a specific Facebook Page
+    URL: /facebook/pages/<page_id>/conversations/
+    """
+    from django.core.paginator import Paginator
+    from django.shortcuts import get_object_or_404
+    from core.models import Conversation, Message
+    
+    # Get Facebook Page - use filter().first() to handle duplicates
+    facebook_page = FacebookPage.objects.filter(page_id=page_id, is_active=True).first()
+    if not facebook_page:
+        from django.http import Http404
+        raise Http404("Facebook Page not found")
+    
+    # Check permission - user phải có quyền truy cập page này
+    if request.user.is_authenticated:
+        # Nếu user không phải superuser, kiểm tra quyền
+        if not request.user.is_superuser:
+            # Kiểm tra xem user có quyền truy cập page này không
+            if facebook_page.user and facebook_page.user != request.user:
+                # Kiểm tra qua company
+                if facebook_page.company:
+                    from core.admin_models import get_user_company
+                    user_company = get_user_company(request.user)
+                    if not user_company or user_company != facebook_page.company:
+                        from django.contrib import messages
+                        messages.error(request, 'Bạn không có quyền truy cập page này')
+                        return redirect('/')
+    
+    # Get query parameters
+    query = request.GET.get('q', '').strip()
+    page_num = request.GET.get('page', 1)
+    mode_filter = request.GET.get('mode', '').strip()
+    
+    # Get conversations for this page
+    # Note: Don't use contains lookup as it's not supported on all database backends
+    # Try both string and integer formats for page_id
+    all_facebook_convs = Conversation.objects.filter(channel='facebook').order_by('-last_message_at')
+    
+    # Filter by page_id - try both database filter and Python filter
+    filtered_convs = []
+    for conv in all_facebook_convs:
+        metadata = conv.metadata or {}
+        conv_page_id = metadata.get('page_id')
+        
+        # Compare as strings to handle both string and integer formats
+        if conv_page_id and str(conv_page_id) == str(page_id):
+            filtered_convs.append(conv.id)
+    
+    # If we found conversations, use them
+    if filtered_convs:
+        conversations = Conversation.objects.filter(id__in=filtered_convs).order_by('-last_message_at')
+    else:
+        # No conversations found - return empty queryset
+        conversations = Conversation.objects.none()
+    
+    # Search filter
+    if query:
+        conversations = conversations.filter(
+            Q(session_id__icontains=query) |
+            Q(user_id__icontains=query) |
+            Q(metadata__user_name__icontains=query) |
+            Q(metadata__customer_name__icontains=query)
+        )
+    
+    # Mode filter
+    if mode_filter:
+        conversations = conversations.filter(mode=mode_filter)
+    
+    # Paginate first (before adding extra attributes)
+    paginator = Paginator(conversations, 30)
+    page_obj = paginator.get_page(page_num)
+    
+    # Get latest message and stats for each conversation in current page
+    session_ids_for_page = [conv.session_id for conv in page_obj]
+    
+    # Get all latest messages for conversations in current page (optimize query)
+    latest_messages = {}
+    if session_ids_for_page:
+        from django.db.models import Max
+        latest_msg_times = Message.objects.filter(
+            session_id__in=session_ids_for_page
+        ).values('session_id').annotate(
+            max_ts=Max('ts')
+        )
+        
+        for item in latest_msg_times:
+            latest_msg = Message.objects.filter(
+                session_id=item['session_id'],
+                ts=item['max_ts']
+            ).first()
+            if latest_msg:
+                latest_messages[item['session_id']] = latest_msg
+    
+    # Get message counts for conversations in current page
+    message_counts = {}
+    if session_ids_for_page:
+        from django.db.models import Count
+        counts = Message.objects.filter(
+            session_id__in=session_ids_for_page
+        ).values('session_id').annotate(
+            count=Count('id')
+        )
+        message_counts = {item['session_id']: item['count'] for item in counts}
+    
+    # Add attributes to conversations in current page
+    for conv in page_obj:
+        conv.latest_message = latest_messages.get(conv.session_id)
+        conv.message_count = message_counts.get(conv.session_id, 0)
+        
+        # Ensure metadata is a dict (not None)
+        if conv.metadata is None:
+            conv.metadata = {}
+        
+        # Get display name
+        metadata = conv.metadata or {}
+        conv.display_name = (
+            metadata.get('user_name') or
+            metadata.get('customer_name') or
+            f"User {conv.user_id[:8]}" if conv.user_id else conv.session_id
+        )
+        conv.initials = ''.join(part[0] for part in conv.display_name.split()[:2]).upper() if conv.display_name else 'U'
+    
+    # Get stats for this page (evaluate queryset once)
+    conversations_list = list(conversations)
+    total_conversations = len(conversations_list)
+    
+    session_ids = [conv.session_id for conv in conversations_list]
+    total_messages = Message.objects.filter(session_id__in=session_ids).count() if session_ids else 0
+    
+    active_conversations = sum(1 for conv in conversations_list if conv.closed_at is None)
+    bot_mode_conversations = sum(1 for conv in conversations_list if conv.mode == 'bot')
+    human_mode_conversations = sum(1 for conv in conversations_list if conv.mode == 'human')
+    
+    # Get all Facebook Pages for navigation
+    queryset = FacebookPage.objects.filter(is_active=True)
+    if request.user.is_authenticated and not request.user.is_superuser:
+        queryset = queryset.filter(user=request.user)
+    all_pages = queryset.order_by('-created_at')
+    
+    # Debug: Log info about conversations
+    logger.info(f"Page {page_id} ({facebook_page.page_name}): Found {total_conversations} conversations, {total_messages} messages")
+    if total_conversations == 0:
+        # Check if there are any Facebook conversations at all
+        all_facebook_count = Conversation.objects.filter(channel='facebook').count()
+        logger.info(f"Total Facebook conversations in DB: {all_facebook_count}")
+        if all_facebook_count > 0:
+            # Sample some conversations to see their metadata
+            sample_convs = Conversation.objects.filter(channel='facebook')[:10]
+            logger.info(f"Sample conversations metadata (showing page_id distribution):")
+            page_id_counts = {}
+            for conv in sample_convs:
+                metadata = conv.metadata or {}
+                conv_page_id = metadata.get('page_id')
+                if conv_page_id:
+                    page_id_counts[str(conv_page_id)] = page_id_counts.get(str(conv_page_id), 0) + 1
+                logger.info(f"  - session_id={conv.session_id}, page_id={conv_page_id}, page_name={metadata.get('page_name', 'N/A')}")
+            
+            if page_id_counts:
+                logger.info(f"Page ID distribution in conversations: {page_id_counts}")
+                logger.info(f"⚠️ No conversations found for page_id={page_id}, but found conversations for other pages: {list(page_id_counts.keys())}")
+    
+    context = {
+        'facebook_page': facebook_page,
+        'page_obj': page_obj,
+        'query': query,
+        'mode_filter': mode_filter,
+        'total_conversations': total_conversations,
+        'total_messages': total_messages,
+        'active_conversations': active_conversations,
+        'bot_mode_conversations': bot_mode_conversations,
+        'human_mode_conversations': human_mode_conversations,
+        'all_pages': all_pages,
+    }
+    
+    return render(request, 'core/facebook_page_conversations.html', context)
+
+
+@require_http_methods(["GET"])
+@login_required
+def facebook_webhook_debug(request):
+    """
+    Debug page to check Facebook webhook status and Flowise connection
+    URL: /facebook/webhook/debug/
+    """
+    from django.conf import settings
+    
+    # Test Flowise connection
+    flowise_test_result = None
+    try:
+        flowise_url = getattr(settings, 'FLOWISE_API_BASE', 'https://chat.mobilecity.vn/api/v1/prediction/')
+        flow_id = getattr(settings, 'FLOWISE_FLOW_ID', '604bb28a-c81b-4b46-aa0b-dff1d8f667b7')
+        api_token = getattr(settings, 'FLOWISE_API_TOKEN', 'REQUIRED_FLOWISE_TOKEN_AT_RUNTIME')
+        
+        url = f"{flowise_url.rstrip('/')}/{flow_id}"
+        headers = {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'Authorization': f'Bearer {api_token}'
+        }
+        
+        payload = {
+            'question': 'test',
+            'overrideConfig': {
+                'sessionId': 'test-session-debug'
+            }
+        }
+        
+        response = requests.post(url, json=payload, headers=headers, timeout=10)
+        flowise_test_result = {
+            'status_code': response.status_code,
+            'success': response.status_code == 200,
+            'response': response.text[:500] if response.text else 'No response'
+        }
+    except Exception as e:
+        flowise_test_result = {
+            'success': False,
+            'error': str(e)
+        }
+    
+    context = {
+        'facebook_pages': FacebookPage.objects.filter(is_active=True).order_by('-created_at'),
+        'flowise_url': getattr(settings, 'FLOWISE_API_BASE', 'https://chat.mobilecity.vn/api/v1/prediction/'),
+        'flow_id': getattr(settings, 'FLOWISE_FLOW_ID', '604bb28a-c81b-4b46-aa0b-dff1d8f667b7'),
+        'webhook_verify_token': getattr(settings, 'FACEBOOK_WEBHOOK_VERIFY_TOKEN', ''),
+        'flowise_test_result': flowise_test_result,
+    }
+    
+    return render(request, 'core/facebook_webhook_debug.html', context)
+
+
+# ============================================================================
+# Helper Functions
+# ============================================================================
+
+def get_active_facebook_page(page_id_from_event=None, page_id=None):
+    """
+    Pick the best matching active FacebookPage, preferring current app_id.
+    """
+    queryset = FacebookPage.objects.filter(is_active=True)
+
+    if page_id_from_event:
+        queryset = queryset.filter(page_id=str(page_id_from_event).strip())
+    elif page_id:
+        queryset = queryset.filter(page_id=str(page_id).strip())
+
+    preferred_app_id = getattr(settings, 'FACEBOOK_APP_ID', '').strip()
+    if preferred_app_id:
+        page = queryset.filter(app_id=preferred_app_id).order_by('-updated_at').first()
+        if page:
+            return page
+        logger.warning(
+            "No active FacebookPage for page_id=%s with app_id=%s; falling back to any active Page",
+            page_id_from_event or page_id or 'N/A',
+            preferred_app_id
+        )
+
+    return queryset.order_by('-updated_at').first()
+
+
+def get_facebook_user_profile(page, psid):
+    """
+    Get Facebook user profile from Graph API
+    
+    Args:
+        page: FacebookPage instance
+        psid: Page-scoped user ID
+        
+    Returns:
+        dict: User profile data or None if error
+    
+    Note:
+        Cần permission 'pages_read_engagement' trong Facebook App để lấy user profile.
+        Nếu gặp lỗi (#3) Application does not have the capability, cần:
+        1. Vào Facebook App Dashboard → App Review → Permissions and Features
+        2. Request permission 'pages_read_engagement' (Standard Access)
+        3. Xem thêm: FACEBOOK_PERMISSIONS_SETUP.md
+        
+        Workaround: Avatar sẽ tự động được lấy qua webhook khi user gửi tin nhắn
+        (không cần permission đặc biệt cho webhook).
+    """
+    try:
+        # Validate PSID - bỏ qua test data và PSID không hợp lệ
+        if not psid or not isinstance(psid, str):
+            return None
+        
+        # Bỏ qua test data
+        test_psids = ['fb_user_123', 'user123', 'user456', 'user789', 'test_user', 'demo_user']
+        if psid.lower() in [t.lower() for t in test_psids]:
+            logger.debug(f"Skipping test PSID: {psid}")
+            return None
+        
+        # PSID hợp lệ thường là số dài (ít nhất 10 chữ số)
+        # Bỏ qua nếu quá ngắn hoặc không phải số
+        if len(psid) < 10 or not psid.isdigit():
+            logger.debug(f"Skipping invalid PSID format: {psid}")
+            return None
+        
+        token = page.get_valid_token()
+        if not token:
+            logger.debug(f"No valid token to get user profile for {psid}")
+            return None
+        
+        url = f'https://graph.facebook.com/v24.0/{psid}'
+        params = {
+            'fields': 'name,profile_pic',
+            'access_token': token
+        }
+        
+        logger.debug("Fetching profile for PSID %s (page_id=%s app_id=%s)", psid, page.page_id, page.app_id)
+        response = requests.get(url, params=params, timeout=10)
+        
+        if response.status_code == 200:
+            data = response.json()
+            logger.info(f"✅ Profile fetched for PSID {psid}: name={data.get('name', 'N/A')}")
+            
+            # Xử lý profile_pic - có thể là string URL hoặc object với data.url
+            profile_pic = data.get('profile_pic', '')
+            if isinstance(profile_pic, dict):
+                # Nếu là object, lấy URL từ data.url
+                profile_pic = profile_pic.get('data', {}).get('url', '') or profile_pic.get('url', '')
+            
+            return {
+                'name': data.get('name', ''),
+                'profile_pic': profile_pic
+            }
+        else:
+            # Chỉ log warning cho lỗi permission hoặc lỗi thực sự, không log cho test data
+            try:
+                error_data = response.json()
+                error_msg = error_data.get('error', {}).get('message', '')
+                error_code = error_data.get('error', {}).get('code', '')
+                
+                # Kiểm tra lỗi permission (#3) - Application does not have the capability
+                if error_code == 3 or 'does not have the capability' in error_msg.lower():
+                    logger.warning(
+                        "⚠️ PERMISSION ISSUE - psid=%s page_id=%s: %s. "
+                        "Token có thể được tạo trước khi permission 'pages_read_engagement' được approve. "
+                        "Cần re-authenticate OAuth để token mới có permission này. "
+                        "Xem: /facebook/pages/ để kết nối lại.",
+                        psid,
+                        page.page_id,
+                        error_msg[:100]
+                    )
+                    # Return None để webhook biết là lỗi permission
+                    return None
+                # Bỏ qua một số lỗi phổ biến (object không tồn tại, permission, etc.)
+                elif error_code in [100, 803] or 'does not exist' in error_msg.lower() or 'missing permission' in error_msg.lower():
+                    logger.debug(f"Profile not available for PSID {psid}: {error_msg[:100]}")
+                else:
+                    logger.warning(
+                        "Failed to get user profile for psid=%s page_id=%s app_id=%s: %s - %s",
+                        psid,
+                        page.page_id,
+                        page.app_id,
+                        response.status_code,
+                        error_msg[:200]
+                    )
+            except:
+                logger.debug(f"Failed to get user profile for PSID {psid}: HTTP {response.status_code}")
+            return None
+    except Exception as e:
+        logger.debug(f"Error getting Facebook user profile for {psid}: {str(e)}")
+        return None
+
+
+def get_customer_context(conversation):
+    """
+    Lấy thông tin khách hàng từ CSDL để gửi làm context cho Flowise
+    
+    Args:
+        conversation: Conversation instance
+        
+    Returns:
+        dict: Customer context data với các thông tin:
+            - customer_exists: True/False
+            - name: Tên khách hàng
+            - phone: Số điện thoại
+            - products_latest: Sản phẩm quan tâm mới nhất
+            - products_list: Danh sách sản phẩm quan tâm
+            - products_interested: Chi tiết sản phẩm quan tâm từ CustomerProductInterest
+    """
+    try:
+        from .models import Customer
+        
+        # Tìm customer profile từ conversation
+        try:
+            customer = conversation.customer_profile
+            customer_exists = True
+            
+            # Lấy danh sách sản phẩm quan tâm chi tiết
+            products_interested = []
+            try:
+                interests = customer.get_interested_products()
+                for interest in interests[:10]:  # Giới hạn 10 sản phẩm để tránh payload quá lớn
+                    product_info = {
+                        'product_name': interest.product.base_name if interest.product else '',
+                        'interest_level': interest.get_interest_level_display(),
+                        'mentioned_at': interest.mentioned_at.strftime('%Y-%m-%d %H:%M') if interest.mentioned_at else '',
+                    }
+                    if interest.config_interested:
+                        product_info['config'] = interest.config_interested.ten_san_pham
+                    products_interested.append(product_info)
+            except Exception as e:
+                logger.warning(f"Failed to get interested products: {str(e)}")
+                products_interested = []
+            
+            context = {
+                'customer_exists': True,
+                'name': customer.name or '',
+                'phone': customer.phone or '',
+                'products_latest': customer.products_latest or '',
+                'products_list': customer.products_list or [],
+                'products_interested': products_interested,
+            }
+            
+            print(f"✅ Customer context: {context}")
+            
+        except Customer.DoesNotExist:
+            # Customer chưa có trong CSDL
+            customer_exists = False
+            context = {
+                'customer_exists': False,
+                'name': '',
+                'phone': '',
+                'products_latest': '',
+                'products_list': [],
+                'products_interested': [],
+            }
+            logger.info(f"ℹ️ Customer not found in database for session: {conversation.session_id}")
+            print(f"ℹ️ New customer - no existing data")
+        
+        return context
+        
+    except Exception as e:
+        logger.error(f"❌ Error getting customer context: {str(e)}", exc_info=True)
+        print(f"❌ Error getting customer context: {str(e)}")
+        # Return empty context on error
+        return {
+            'customer_exists': False,
+            'name': '',
+            'phone': '',
+            'products_latest': '',
+            'products_list': [],
+            'products_interested': [],
+        }
+
+
+# ============================================================================
+# OAuth Views
+# ============================================================================
+
+@csrf_exempt
+@require_http_methods(["GET"])
+def facebook_oauth_list_apps(request):
+    """
+    Get list of Facebook apps with App ID and App Secret for dropdown
+    GET /facebook/oauth/apps/
+    """
+    try:
+        pages = FacebookPage.objects.filter(
+            app_id__isnull=False
+        ).exclude(
+            app_id=''
+        ).exclude(
+            app_secret=''
+        ).values('app_id', 'app_secret', 'page_name', 'page_id').order_by('app_id', '-created_at')
+        
+        apps = []
+        seen_app_ids = set()
+        
+        for page in pages:
+            app_id = page['app_id']
+            if app_id not in seen_app_ids:
+                seen_app_ids.add(app_id)
+                apps.append({
+                    'app_id': app_id,
+                    'app_secret': page['app_secret'],
+                    'page_name': page.get('page_name', ''),
+                    'page_id': page.get('page_id', ''),
+                    'display_name': f"{page.get('page_name', 'Page')} ({app_id[:10]}...)" if page.get('page_name') else f"App {app_id[:10]}..."
+                })
+        
+        return JsonResponse({
+            'success': True,
+            'apps': apps
+        })
+    except Exception as e:
+        logger.error(f'Error listing apps: {str(e)}', exc_info=True)
+        return JsonResponse({
+            'success': False,
+            'error': str(e)
+        }, status=500)
+
+
+@require_http_methods(["GET"])
+def facebook_oauth_start(request):
+    """
+    Start OAuth flow for Facebook Page
+    """
+    app_id = request.GET.get('app_id') or request.session.get('facebook_app_id') or getattr(settings, 'FACEBOOK_APP_ID', '')
+    app_secret = request.GET.get('app_secret') or request.session.get('facebook_app_secret') or getattr(settings, 'FACEBOOK_APP_SECRET', '')
+    
+    if not app_id or not app_secret:
+        try:
+            page = FacebookPage.objects.filter(
+                app_id__isnull=False
+            ).exclude(app_id='').exclude(app_secret='').first()
+            if page:
+                app_id = page.app_id
+                app_secret = page.app_secret
+        except Exception:
+            pass
+    
+    if not app_id or not app_secret:
+        return JsonResponse({
+            'error': 'Missing app_id or app_secret'
+        }, status=400)
+    
+    app_id = str(app_id).strip()
+    app_secret = str(app_secret).strip()
+    
+    request.session['facebook_app_id'] = app_id
+    request.session['facebook_app_secret'] = app_secret
+    
+    oauth_client = FacebookOAuthClient(app_id, app_secret)
+    auth_url, state = oauth_client.get_authorization_url()
+    
+    request.session['facebook_oauth_state'] = state
+    
+    return redirect(auth_url)
+
+
+@require_http_methods(["GET"])
+def facebook_oauth_connect(request):
+    """
+    Simple endpoint to connect Facebook Page
+    """
+    return redirect('/facebook/oauth/start/')
+
+
+@require_http_methods(["GET"])
+def facebook_oauth_callback(request):
+    """
+    OAuth callback endpoint
+    """
+    try:
+        code = request.GET.get('code')
+        state = request.GET.get('state')
+        error = request.GET.get('error')
+        
+        if error:
+            logger.error(f'OAuth error from Facebook: {error}')
+            return render(request, 'core/facebook_oauth_result.html', {
+                'success': False,
+                'error': error
+            })
+        
+        if not code:
+            return render(request, 'core/facebook_oauth_result.html', {
+                'success': False,
+                'error': 'No authorization code received'
+            })
+        
+        app_id = request.session.get('facebook_app_id')
+        app_secret = request.session.get('facebook_app_secret')
+        
+        if not app_id or not app_secret:
+            return render(request, 'core/facebook_oauth_result.html', {
+                'success': False,
+                'error': 'Missing app credentials in session'
+            })
+        
+        page, error_msg = create_or_update_page_from_oauth(
+            app_id, app_secret, code,
+            user=request.user if request.user.is_authenticated else None
+        )
+        
+        if page:
+            return render(request, 'core/facebook_oauth_result.html', {
+                'success': True,
+                'page': page
+            })
+        else:
+            return render(request, 'core/facebook_oauth_result.html', {
+                'success': False,
+                'error': error_msg or 'Failed to connect page'
+            })
+    except Exception as e:
+        logger.error(f'Error in OAuth callback: {str(e)}', exc_info=True)
+        return render(request, 'core/facebook_oauth_result.html', {
+            'success': False,
+            'error': str(e)
+        })
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+def facebook_sync_profiles(request):
+    """
+    Sync user profiles for all Facebook conversations
+    POST /facebook/sync-profiles/
+    """
+    try:
+        force = request.GET.get('force', 'false').lower() == 'true'
+        session_id = request.GET.get('session_id', '').strip()
+        try:
+            limit = int(request.GET.get('limit', 50))
+        except (TypeError, ValueError):
+            limit = 50
+
+        conversations = Conversation.objects.filter(
+            session_id__startswith='facebook:'
+        )
+        if session_id:
+            conversations = conversations.filter(session_id=session_id)
+        
+        updated = 0
+        failed = 0
+        
+        active_pages = FacebookPage.objects.filter(is_active=True)
+        preferred_app_id = getattr(settings, 'FACEBOOK_APP_ID', '').strip()
+        if preferred_app_id:
+            pages_for_app = active_pages.filter(app_id=preferred_app_id)
+            if pages_for_app.exists():
+                active_pages = pages_for_app
+        default_page = active_pages.first() if active_pages.count() == 1 else None
+        
+        if not active_pages.exists():
+            return JsonResponse({
+                'success': False,
+                'error': 'No active Facebook Pages found'
+            }, status=400)
+        
+        for conv in conversations[:limit]:  # Limit sync size
+            try:
+                psid = conv.user_id
+                if not psid:
+                    continue
+                
+                metadata = conv.metadata or {}
+                if not force and metadata.get('user_avatar') and metadata.get('user_name'):
+                    continue
+
+                page_id = metadata.get('page_id')
+                pages_to_try = []
+                if page_id:
+                    page = get_active_facebook_page(page_id=page_id)
+                    if page:
+                        pages_to_try = [page]
+                elif default_page:
+                    pages_to_try = [default_page]
+                else:
+                    pages_to_try = list(active_pages)
+
+                if not pages_to_try:
+                    failed += 1
+                    continue
+
+                user_profile = None
+                matched_page = None
+                for page in pages_to_try:
+                    user_profile = get_facebook_user_profile(page, psid)
+                    if user_profile:
+                        matched_page = page
+                        break
+
+                if user_profile and matched_page:
+                    metadata.update({
+                        'user_avatar': user_profile.get('profile_pic', ''),
+                        'user_name': user_profile.get('name', ''),
+                        'page_id': matched_page.page_id,
+                        'page_name': matched_page.page_name,
+                    })
+                    conv.metadata = metadata
+                    conv.save()
+                    updated += 1
+                else:
+                    failed += 1
+            except Exception as e:
+                logger.warning(f"Error syncing profile: {str(e)}")
+                failed += 1
+        
+        return JsonResponse({
+            'success': True,
+            'message': f'Synced {updated} profiles, {failed} failed',
+            'data': {
+                'updated': updated,
+                'failed': failed
+            }
+        })
+    except Exception as e:
+        logger.error(f"Error syncing profiles: {str(e)}", exc_info=True)
+        return JsonResponse({
+            'success': False,
+            'error': str(e)
+        }, status=500)
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+def facebook_sync_conversations(request):
+    """
+    Sync Facebook conversations and messages from Graph API
+    POST /facebook/sync-conversations/
+    Body: {"page_id": "...", "limit": 25, "messages_limit": 50, "since": "...", "sync_profiles": false}
+    """
+    try:
+        payload = json.loads(request.body) if request.body else {}
+    except json.JSONDecodeError:
+        return JsonResponse({'success': False, 'error': 'Invalid JSON'}, status=400)
+
+    page_id = payload.get('page_id') or request.GET.get('page_id')
+    limit = payload.get('limit') or request.GET.get('limit') or 25
+    messages_limit = payload.get('messages_limit') or request.GET.get('messages_limit') or 50
+    since = payload.get('since') or request.GET.get('since')
+    sync_profiles = str(payload.get('sync_profiles') or request.GET.get('sync_profiles') or 'false').lower() == 'true'
+
+    try:
+        limit = int(limit)
+    except (TypeError, ValueError):
+        limit = 25
+    try:
+        messages_limit = int(messages_limit)
+    except (TypeError, ValueError):
+        messages_limit = 50
+
+    limit = max(1, min(limit, 200))
+    messages_limit = max(1, min(messages_limit, 200))
+
+    since_ts = None
+    if since:
+        since_value = str(since).strip()
+        if since_value.isdigit():
+            since_ts = int(since_value)
+        else:
+            for fmt in ("%Y-%m-%dT%H:%M:%S%z", "%Y-%m-%dT%H:%M:%S"):
+                try:
+                    parsed = datetime.strptime(since_value, fmt)
+                    if parsed.tzinfo is None:
+                        parsed = timezone.make_aware(parsed, timezone.get_current_timezone())
+                    since_ts = int(parsed.timestamp())
+                    break
+                except ValueError:
+                    continue
+
+    if page_id:
+        pages = FacebookPage.objects.filter(page_id=str(page_id).strip(), is_active=True)
+    else:
+        pages = FacebookPage.objects.filter(is_active=True)
+        if request.user.is_authenticated:
+            pages = pages.filter(user=request.user)
+
+    preferred_app_id = getattr(settings, 'FACEBOOK_APP_ID', '').strip()
+    if preferred_app_id:
+        pages_for_app = pages.filter(app_id=preferred_app_id)
+        if pages_for_app.exists():
+            pages = pages_for_app
+        elif page_id:
+            return JsonResponse({
+                'success': False,
+                'error': f'No active Facebook Page for app_id {preferred_app_id}'
+            }, status=404)
+        else:
+            logger.warning(
+                "No active FacebookPage with app_id=%s; falling back to all active Pages",
+                preferred_app_id
+            )
+
+    if not pages.exists():
+        return JsonResponse({'success': False, 'error': 'No active Facebook Pages found'}, status=404)
+
+    def fetch_paginated(url, params, max_items):
+        items = []
+        next_url = url
+        next_params = params
+        while next_url and len(items) < max_items:
+            response = requests.get(next_url, params=next_params, timeout=15)
+            if response.status_code != 200:
+                raise ValueError(f"HTTP {response.status_code}: {response.text[:200]}")
+            data = response.json()
+            batch = data.get('data', [])
+            if isinstance(batch, list) and batch:
+                remaining = max_items - len(items)
+                items.extend(batch[:remaining])
+            next_url = data.get('paging', {}).get('next')
+            next_params = None
+        return items
+
+    def parse_fb_time(value):
+        if not value:
+            return None
+        try:
+            parsed = datetime.strptime(value, "%Y-%m-%dT%H:%M:%S%z")
+            return parsed.astimezone(timezone.get_current_timezone())
+        except ValueError:
+            return None
+
+    results = []
+    for page in pages:
+        page_result = {
+            'page_id': page.page_id,
+            'page_name': page.page_name,
+            'conversations_fetched': 0,
+            'conversations_upserted': 0,
+            'messages_saved': 0,
+            'messages_skipped': 0,
+            'errors': [],
+        }
+
+        token = page.get_valid_token()
+        if not token:
+            page_result['errors'].append('No valid page access token')
+            results.append(page_result)
+            continue
+
+        conv_url = f"https://graph.facebook.com/v19.0/{page.page_id}/conversations"
+        conv_params = {
+            'access_token': token,
+            'limit': limit,
+            'fields': 'participants,updated_time,unread_count,link'
+        }
+        if since_ts:
+            conv_params['since'] = since_ts
+
+        try:
+            conversations = fetch_paginated(conv_url, conv_params, limit)
+        except Exception as e:
+            page_result['errors'].append(str(e))
+            results.append(page_result)
+            continue
+
+        page_result['conversations_fetched'] = len(conversations)
+
+        for conv in conversations:
+            conv_id = conv.get('id')
+            participants = conv.get('participants', {}).get('data', [])
+            user_participant = None
+
+            for participant in participants:
+                participant_id = participant.get('id')
+                if participant_id and str(participant_id) != str(page.page_id):
+                    user_participant = participant
+                    break
+
+            if not user_participant:
+                continue
+
+            psid = user_participant.get('id')
+            if not psid:
+                continue
+
+            session_id = f"facebook:{psid}"
+            conversation, created = Conversation.objects.get_or_create(
+                session_id=session_id,
+                defaults={
+                    'channel': 'facebook',
+                    'user_id': psid,
+                    'mode': 'bot',
+                    'metadata': {
+                        'page_id': page.page_id,
+                        'page_name': page.page_name,
+                        'fb_conversation_id': conv_id,
+                        'user_name': user_participant.get('name', ''),
+                    }
+                }
+            )
+
+            if created:
+                page_result['conversations_upserted'] += 1
+
+            metadata = conversation.metadata or {}
+            metadata_updates = {}
+            if metadata.get('page_id') != page.page_id:
+                metadata_updates['page_id'] = page.page_id
+            if metadata.get('page_name') != page.page_name:
+                metadata_updates['page_name'] = page.page_name
+            if conv_id and metadata.get('fb_conversation_id') != conv_id:
+                metadata_updates['fb_conversation_id'] = conv_id
+            if user_participant.get('name') and not metadata.get('user_name'):
+                metadata_updates['user_name'] = user_participant.get('name')
+
+            if sync_profiles and (not metadata.get('user_name') or not metadata.get('user_avatar')):
+                user_profile = get_facebook_user_profile(page, psid)
+                if user_profile:
+                    metadata_updates['user_name'] = user_profile.get('name', metadata.get('user_name', ''))
+                    metadata_updates['user_avatar'] = user_profile.get('profile_pic', metadata.get('user_avatar', ''))
+
+            if metadata_updates:
+                metadata.update(metadata_updates)
+                conversation.metadata = metadata
+                conversation.save(update_fields=['metadata'])
+
+            if not conv_id:
+                continue
+
+            msg_url = f"https://graph.facebook.com/v19.0/{conv_id}/messages"
+            msg_params = {
+                'access_token': token,
+                'limit': messages_limit,
+                'fields': 'id,message,from,to,created_time,attachments'
+            }
+            if since_ts:
+                msg_params['since'] = since_ts
+
+            try:
+                messages = fetch_paginated(msg_url, msg_params, messages_limit)
+            except Exception as e:
+                page_result['errors'].append(f"{conv_id}: {str(e)}")
+                continue
+
+            latest_message_ts = None
+            for msg in messages:
+                msg_id = msg.get('id')
+                # Kiểm tra duplicate theo nhiều cách
+                is_duplicate = False
+                if msg_id:
+                    # Check theo raw__id, raw__mid, raw__message__mid
+                    existing = Message.objects.filter(
+                        session_id=session_id
+                    ).filter(
+                        Q(raw__id=msg_id) | 
+                        Q(raw__mid=msg_id) | 
+                        Q(raw__message__mid=msg_id) |
+                        Q(raw__message__id=msg_id)
+                    ).first()
+                    if existing:
+                        is_duplicate = True
+                
+                # Kiểm tra duplicate theo text và timestamp (nếu không có msg_id)
+                if not is_duplicate:
+                    text = msg.get('message') or ''
+                    created_time = msg.get('created_time')
+                    if text and created_time:
+                        msg_ts = parse_fb_time(created_time)
+                        if msg_ts:
+                            # Kiểm tra message có cùng text và timestamp gần nhau (trong 5 giây)
+                            similar_msg = Message.objects.filter(
+                                session_id=session_id,
+                                text=text,
+                                ts__gte=msg_ts - timedelta(seconds=5),
+                                ts__lte=msg_ts + timedelta(seconds=5)
+                            ).first()
+                            if similar_msg:
+                                is_duplicate = True
+                
+                if is_duplicate:
+                    page_result['messages_skipped'] += 1
+                    continue
+
+                from_info = msg.get('from') or {}
+                from_id = from_info.get('id')
+                direction = 'out' if from_id and str(from_id) == str(page.page_id) else 'in'
+                text = msg.get('message') or ''
+
+                attachments = []
+                attachments_data = msg.get('attachments', {}).get('data', [])
+                if isinstance(attachments_data, list):
+                    attachments = attachments_data
+
+                message_ts = parse_fb_time(msg.get('created_time')) or timezone.now()
+                if not latest_message_ts or message_ts > latest_message_ts:
+                    latest_message_ts = message_ts
+
+                message_type = 'text' if text else ('file' if attachments else 'text')
+
+                raw_payload = dict(msg)
+                raw_payload['source'] = 'facebook-graph'
+                raw_payload['conversation_id'] = conv_id
+                if msg_id and 'mid' not in raw_payload:
+                    raw_payload['mid'] = msg_id
+
+                Message.objects.create(
+                    session_id=session_id,
+                    direction=direction,
+                    type=message_type,
+                    text=text,
+                    attachments=attachments,
+                    raw=raw_payload,
+                    ts=message_ts
+                )
+                page_result['messages_saved'] += 1
+
+            updated_time = parse_fb_time(conv.get('updated_time'))
+            candidates = [ts for ts in [latest_message_ts, updated_time] if ts]
+            if candidates:
+                new_last = max(candidates)
+                if not conversation.last_message_at or new_last > conversation.last_message_at:
+                    conversation.last_message_at = new_last
+                    conversation.save(update_fields=['last_message_at'])
+
+        page.last_sync_at = timezone.now()
+        page.save(update_fields=['last_sync_at'])
+        results.append(page_result)
+
+    return JsonResponse({
+        'success': True,
+        'results': results
+    })
+
+
+# ============================================================================
+# Webhook Views
+# ============================================================================
+
+def verify_facebook_signature(request_body, signature, secret_key):
+    """
+    Verify Facebook webhook signature
+    """
+    if not signature or not secret_key:
+        return False
+    
+    expected = 'sha256=' + hmac.new(
+        secret_key.encode('utf-8'),
+        request_body,
+        hashlib.sha256
+    ).hexdigest()
+    
+    return hmac.compare_digest(signature, expected)
+
+
+@csrf_exempt
+@require_http_methods(["GET", "POST"])
+def facebook_webhook(request, page_id=None):
+    """
+    Facebook webhook endpoint
+    """
+    if request.method == 'GET':
+        hub_mode = request.GET.get('hub.mode')
+        hub_verify_token = request.GET.get('hub.verify_token')
+        hub_challenge = request.GET.get('hub.challenge')
+        
+        if hub_mode == 'subscribe':
+            verify_token = getattr(settings, 'FACEBOOK_WEBHOOK_VERIFY_TOKEN', '')
+            if page_id:
+                try:
+                    page = get_active_facebook_page(page_id=page_id)
+                    if page:
+                        verify_token = page.webhook_verify_token or verify_token
+                except Exception:
+                    pass
+            
+            if hub_verify_token == verify_token:
+                return HttpResponse(hub_challenge, content_type='text/plain')
+            else:
+                return HttpResponse('Verification token mismatch', status=403)
+        return HttpResponse('Invalid request', status=400)
+    
+    # Handle POST
+    try:
+        raw_body = request.body
+        if not raw_body:
+            return JsonResponse({'error': 'Empty request body'}, status=400)
+        
+        data = json.loads(raw_body.decode('utf-8'))
+        
+        # Debug: In ra webhook payload từ Facebook
+        logger.info(f"📥 Facebook Webhook received: {json.dumps(data, ensure_ascii=False, indent=2)}")
+        
+        entries = data.get('entry', [])
+        for entry in entries:
+            messaging = entry.get('messaging', [])
+            for event in messaging:
+                if 'message' in event:
+                    message_data = event.get('message', {})
+                    # Xử lý echo messages (tin nhắn từ page)
+                    if message_data.get('is_echo'):
+                        handle_echo_message(page_id, event)
+                    else:
+                        # Tin nhắn từ user
+                        handle_user_message(page_id, event)
+                elif 'postback' in event:
+                    handle_user_postback(page_id, event)
+        
+        return JsonResponse({'status': 'ok'})
+    except Exception as e:
+        logger.error(f"Error processing webhook: {str(e)}", exc_info=True)
+        return JsonResponse({'error': str(e)}, status=500)
+
+
+# ============================================================================
+# Event Handlers
+# ============================================================================
+
+def handle_user_message(page_id, event):
+    """
+    Handle user text message event and auto-reply via Flowise chatbot
+    """
+    try:
+        sender = event.get('sender', {})
+        psid = sender.get('id')
+        recipient = event.get('recipient', {})
+        page_id_from_event = recipient.get('id')
+        message_data = event.get('message', {})
+        text = message_data.get('text', '')
+        mid = message_data.get('mid', '')
+        timestamp = event.get('timestamp', '')
+
+        if message_data.get('is_echo'):
+            logger.info(f"Ignoring echo message mid={mid or 'N/A'} sender={psid} recipient={page_id_from_event}")
+            return
+
+        if not psid or not text:
+            return
+        
+        session_id = f"facebook:{psid}"
+        
+        # Check duplicate
+        if mid:
+            existing = Message.objects.filter(
+                session_id=session_id,
+                direction='in'
+            ).filter(
+                Q(raw__message__mid=mid) | Q(raw__mid=mid)
+            ).first()
+            if existing:
+                return
+        
+        # Get Page
+        page = get_active_facebook_page(page_id_from_event=page_id_from_event, page_id=page_id)
+        
+        if not page:
+            return
+        
+        # Create/get conversation
+        conversation, created = Conversation.objects.get_or_create(
+            session_id=session_id,
+            defaults={
+                'channel': 'facebook',
+                'user_id': psid,
+                'mode': 'bot',
+                'metadata': {
+                    'page_id': page.page_id,
+                    'page_name': page.page_name,
+                }
+            }
+        )
+        
+        if not created:
+            metadata = conversation.metadata or {}
+            metadata.update({
+                'page_id': page.page_id,
+                'page_name': page.page_name,
+            })
+            conversation.metadata = metadata
+            conversation.save(update_fields=['metadata'])
+        
+        # Get user profile if needed
+        needs_profile = not conversation.metadata.get('user_avatar') or not conversation.metadata.get('user_name')
+        if needs_profile:
+            logger.info(f"🔄 Fetching profile for PSID {psid} (has_avatar={bool(conversation.metadata.get('user_avatar'))}, has_name={bool(conversation.metadata.get('user_name'))})")
+            user_profile = get_facebook_user_profile(page, psid)
+            if user_profile:
+                profile_pic = user_profile.get('profile_pic', '')
+                user_name = user_profile.get('name', '')
+                if profile_pic or user_name:
+                    metadata = conversation.metadata or {}
+                    if profile_pic:
+                        metadata['user_avatar'] = profile_pic
+                        logger.info(f"✅ Avatar fetched for PSID {psid}: {profile_pic[:50]}...")
+                    if user_name:
+                        metadata['user_name'] = user_name
+                        logger.info(f"✅ Name fetched for PSID {psid}: {user_name}")
+                    conversation.metadata = metadata
+                    conversation.save(update_fields=['metadata'])
+                else:
+                    logger.warning(f"⚠️ Profile fetched but no avatar/name for PSID {psid}")
+            else:
+                logger.info(f"⚠️ Could not fetch profile for PSID {psid}. "
+                           f"Kiểm tra log trên để xem chi tiết lỗi. "
+                           f"Nếu gặp lỗi permission (#3), cần re-authenticate OAuth tại /facebook/pages/")
+        
+        conversation.refresh_from_db()
+        conversation.last_message_at = timezone.now()
+        conversation.save()
+        
+        # Broadcast new conversation to dashboard if this is a new one
+        if created:
+            try:
+                conv_data = {
+                    'session_id': session_id,
+                    'channel': 'facebook',
+                    'user_id': psid,
+                    'mode': 'bot',
+                    'metadata': conversation.metadata,
+                    'created_at': conversation.created_at.isoformat() if conversation.created_at else None,
+                    'last_message_at': conversation.last_message_at.isoformat() if conversation.last_message_at else None,
+                }
+                sync_broadcast_new_conversation_to_dashboard(conv_data)
+            except Exception as e:
+                logger.warning(f"Failed to broadcast new conversation: {e}")
+        
+        # Save message
+        message_ts = timezone.now()
+        if timestamp:
+            try:
+                message_ts = datetime.fromtimestamp(int(timestamp), tz=timezone.get_current_timezone())
+            except (ValueError, TypeError):
+                pass
+        
+        incoming_message = Message.objects.create(
+            session_id=session_id,
+            direction='in',
+            type='text',
+            text=text,
+            raw=event,
+            ts=message_ts
+        )
+        
+        # Broadcast to WebSocket
+        try:
+            message_data = {
+                'id': str(incoming_message.id),
+                'session_id': session_id,
+                'direction': 'in',
+                'type': 'text',
+                'text': text,
+                'ts': message_ts.isoformat(),
+            }
+            sync_broadcast_message_to_websocket(session_id, message_data)
+        except Exception:
+            pass
+        
+        # Auto-reply if bot mode
+        if conversation.mode == 'bot':
+            # Lấy customer context trước khi gọi Flowise
+            customer_context = get_customer_context(conversation)
+            bot_reply = get_flowise_response(text, session_id, customer_context)
+            if bot_reply:
+                send_result = page.send_text_message(psid, bot_reply)
+                if send_result.get('success'):
+                    # Check duplicate for outgoing message
+                    # Avoid saving same message twice if there's a retry
+                    recent_out_msg = Message.objects.filter(
+                        session_id=session_id,
+                        direction='out',
+                        text=bot_reply,
+                        ts__gte=timezone.now() - timedelta(seconds=30)
+                    ).first()
+                    
+                    if not recent_out_msg:
+                        out_message = Message.objects.create(
+                            session_id=session_id,
+                            direction='out',
+                            type='text',
+                            text=bot_reply,
+                            raw={'source': 'flowise-bot', 'fb_message_id': send_result.get('message_id')},
+                            ts=timezone.now()
+                        )
+                        
+                        # Broadcast to WebSocket
+                        try:
+                            out_message_data = {
+                                'id': str(out_message.id),
+                                'session_id': session_id,
+                                'direction': 'out',
+                                'type': 'text',
+                                'text': bot_reply,
+                                'ts': out_message.ts.isoformat(),
+                            }
+                            sync_broadcast_message_to_websocket(session_id, out_message_data)
+                        except Exception:
+                            pass
+                    else:
+                        logger.info(f"Skipping duplicate outgoing message for session {session_id}")
+    except Exception as e:
+        logger.error(f"Error handling user message: {str(e)}", exc_info=True)
+
+
+def handle_echo_message(page_id, event):
+    """
+    Handle echo message (tin nhắn từ page gửi đi)
+    Khi page gửi tin nhắn, Facebook sẽ gửi webhook với is_echo=true
+    """
+    try:
+        sender = event.get('sender', {})
+        psid = sender.get('id')  # Đây là page_id trong echo message
+        recipient = event.get('recipient', {})
+        user_psid = recipient.get('id')  # Đây là PSID của user nhận tin nhắn
+        message_data = event.get('message', {})
+        text = message_data.get('text', '')
+        mid = message_data.get('mid', '')
+        timestamp = event.get('timestamp', '')
+        
+        if not user_psid or not text or not mid:
+            return
+        
+        session_id = f"facebook:{user_psid}"
+        
+        # Check duplicate - kiểm tra theo mid và text+timestamp
+        # Kiểm tra theo nhiều cách vì message có thể được lưu từ dashboard hoặc bot
+        existing = Message.objects.filter(
+            session_id=session_id,
+            direction='out'
+        ).filter(
+            Q(raw__message__mid=mid) | 
+            Q(raw__mid=mid) | 
+            Q(raw__fb_message_id=mid) |
+            Q(raw__message_id=mid) |
+            Q(raw__facebook_response__message_id=mid)
+        ).first()
+        
+        # Nếu không tìm thấy theo mid, kiểm tra theo text và timestamp (trong 10 giây)
+        if not existing and text:
+            message_ts = timezone.now()
+            if timestamp:
+                try:
+                    message_ts = datetime.fromtimestamp(int(timestamp), tz=timezone.get_current_timezone())
+                except (ValueError, TypeError):
+                    pass
+            
+            # Kiểm tra message có cùng text và timestamp gần nhau
+            similar_msg = Message.objects.filter(
+                session_id=session_id,
+                direction='out',
+                text=text,
+                ts__gte=message_ts - timedelta(seconds=10),
+                ts__lte=message_ts + timedelta(seconds=10)
+            ).first()
+            
+            if similar_msg:
+                existing = similar_msg
+                logger.info(f"Duplicate echo message detected by text+timestamp, skipping mid={mid}")
+        
+        if existing:
+            logger.info(f"Duplicate echo message detected, skipping mid={mid} (existing_id={existing.id})")
+            return
+        
+        # Get Page
+        page = get_active_facebook_page(page_id_from_event=psid, page_id=page_id)
+        if not page:
+            return
+        
+        # Get or create conversation
+        conversation, _ = Conversation.objects.get_or_create(
+            session_id=session_id,
+            defaults={
+                'channel': 'facebook',
+                'user_id': user_psid,
+                'mode': 'bot',
+                'metadata': {
+                    'page_id': page.page_id,
+                    'page_name': page.page_name,
+                }
+            }
+        )
+        
+        # Update conversation metadata
+        if conversation:
+            metadata = conversation.metadata or {}
+            metadata.update({
+                'page_id': page.page_id,
+                'page_name': page.page_name,
+            })
+            conversation.metadata = metadata
+            conversation.last_message_at = timezone.now()
+            conversation.save(update_fields=['metadata', 'last_message_at'])
+        
+        # Parse timestamp
+        message_ts = timezone.now()
+        if timestamp:
+            try:
+                message_ts = datetime.fromtimestamp(int(timestamp), tz=timezone.get_current_timezone())
+            except (ValueError, TypeError):
+                pass
+        
+        # Save message
+        out_message = Message.objects.create(
+            session_id=session_id,
+            direction='out',
+            type='text',
+            text=text,
+            raw={
+                **event,
+                'source': 'facebook-echo',
+                'is_echo': True
+            },
+            ts=message_ts
+        )
+        
+        # Broadcast to WebSocket
+        try:
+            message_data = {
+                'id': str(out_message.id),
+                'session_id': session_id,
+                'direction': 'out',
+                'type': 'text',
+                'text': text,
+                'ts': message_ts.isoformat(),
+            }
+            sync_broadcast_message_to_websocket(session_id, message_data)
+        except Exception:
+            pass
+        
+        logger.info(f"✅ Echo message saved: session={session_id}, mid={mid}, text={text[:50]}")
+        
+    except Exception as e:
+        logger.error(f"Error handling echo message: {str(e)}", exc_info=True)
+
+
+def handle_user_postback(page_id, event):
+    """
+    Handle user postback event
+    """
+    sender = event.get('sender', {})
+    psid = sender.get('id')
+    postback = event.get('postback', {})
+    payload = postback.get('payload', '')
+    
+    logger.info(f"Facebook postback from {psid}: {payload}")
+
+
+def get_flowise_response(question, session_id, customer_context=None):
+    """
+    Get response from Flowise chatbot API
+    
+    Args:
+        question: User's question/message
+        session_id: Conversation session ID for context
+        customer_context: Dict chứa thông tin khách hàng (name, phone, products)
+        
+    Returns:
+        str: Bot response text, or None if error
+    """
+    try:
+        flowise_url = getattr(settings, 'FLOWISE_API_BASE', 'https://chat.mobilecity.vn/api/v1/prediction/')
+        flow_id = getattr(settings, 'FLOWISE_FLOW_ID', '604bb28a-c81b-4b46-aa0b-dff1d8f667b7')
+        api_token = getattr(settings, 'FLOWISE_API_TOKEN', 'REQUIRED_FLOWISE_TOKEN_AT_RUNTIME')
+        
+        url = f"{flowise_url.rstrip('/')}/{flow_id}"
+        headers = {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'Authorization': f'Bearer {api_token}'
+        }
+        
+        # Chuẩn bị question với customer context
+        final_question = question
+        
+        # Thêm customer info vào question nếu có
+        if customer_context:
+            customer_info_parts = []
+            
+            if customer_context.get('customer_exists'):
+                if customer_context.get('name'):
+                    customer_info_parts.append(f"Tên: {customer_context['name']}")
+                if customer_context.get('phone'):
+                    customer_info_parts.append(f"SĐT: {customer_context['phone']}")
+                if customer_context.get('products_latest'):
+                    customer_info_parts.append(f"Sản phẩm đã hỏi: {customer_context['products_latest']}")
+                
+                # Thêm danh sách sản phẩm chi tiết nếu có
+                if customer_context.get('products_interested'):
+                    products_list = []
+                    for p in customer_context['products_interested'][:5]:  # Top 5 sản phẩm
+                        products_list.append(f"{p['product_name']} ({p['interest_level']})")
+                    if products_list:
+                        customer_info_parts.append(f"Lịch sử quan tâm: {', '.join(products_list)}")
+            
+            # Gộp thông tin customer thành chuỗi
+            if customer_info_parts:
+                customer_info_text = " | ".join(customer_info_parts)
+                
+                # PREFIX customer context vào question
+                final_question = f"""[CONTEXT: {customer_info_text}]
+
+Khách hàng hỏi: {question}"""
+                
+                logger.info(f"📝 Customer context prefixed to question: {customer_info_text}")
+                print(f"📝 Customer context: {customer_info_text}")
+            else:
+                logger.info("ℹ️ No existing customer info - treating as new customer")
+                print("ℹ️ New customer - no existing data")
+        
+        payload = {
+            'question': final_question,
+            'overrideConfig': {
+                'sessionId': session_id
+            }
+        }
+        
+        api_msg = f"🤖 Calling Flowise API: url={url}, session_id={session_id}"
+        logger.info(api_msg)
+        print(api_msg)
+        
+        # Flowise đôi khi phản hồi chậm >30s, tăng timeout để tránh bot fallback quá sớm
+        response = requests.post(url, json=payload, headers=headers, timeout=60)
+        
+        status_msg = f"📡 Flowise API response: status={response.status_code}"
+        logger.info(status_msg)
+        print(status_msg)
+        
+        if response.status_code == 200:
+            data = response.json()
+            if isinstance(data, dict):
+                text = (
+                    data.get('text') or
+                    data.get('response') or
+                    data.get('message') or
+                    data.get('answer') or
+                    str(data.get('data', ''))
+                )
+                if text:
+                    formatted_text = format_flowise_message(text)
+                    # Loại bỏ markdown vì Facebook Messenger không hỗ trợ
+                    clean_text = strip_markdown(formatted_text or str(text).strip())
+                    return clean_text
+        return None
+    except Exception as e:
+        logger.error(f"Error calling Flowise: {str(e)}", exc_info=True)
+        return None

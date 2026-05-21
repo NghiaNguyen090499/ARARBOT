@@ -1,0 +1,53 @@
+{
+  "name": "Set Mode (bot/human) for sessionId",
+  "nodes": [
+    {
+      "id": "MODE_WEBHOOK",
+      "name": "Webhook (POST /mode)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [120, 200],
+      "parameters": {
+        "path": "mode",
+        "methods": ["POST"],
+        "responseMode": "lastNode"
+      }
+    },
+    {
+      "id": "VALIDATE",
+      "name": "Validate body",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 2,
+      "position": [340, 200],
+      "parameters": {
+        "functionCode": "const b = $json.body || $json; if(!b.sessionId || !b.mode) throw new Error('Missing sessionId/mode'); if(!['bot','human'].includes(b.mode)) throw new Error('mode invalid'); return [{json:{sessionId:b.sessionId, mode:b.mode}}];"
+      }
+    },
+    {
+      "id": "UPSERT_MODE",
+      "name": "Upsert Data Store",
+      "type": "n8n-nodes-base.dataStore",
+      "typeVersion": 1,
+      "position": [560, 200],
+      "parameters": {
+        "operation": "upsert",
+        "dataStoreId": "REPLACE_WITH_DATA_STORE_ID",
+        "key": "={{$json.sessionId}}",
+        "value": "={{$json}}"
+      }
+    },
+    {
+      "id": "RESP_MODE",
+      "name": "Respond 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [780, 200],
+      "parameters": { "responseBody": "{\"ok\":true}" }
+    }
+  ],
+  "connections": {
+    "Webhook (POST /mode)": { "main": [ [ { "node": "Validate body", "type": "main", "index": 0 } ] ] },
+    "Validate body": { "main": [ [ { "node": "Upsert Data Store", "type": "main", "index": 0 } ] ] },
+    "Upsert Data Store": { "main": [ [ { "node": "Respond 200", "type": "main", "index": 0 } ] ] }
+  }
+}

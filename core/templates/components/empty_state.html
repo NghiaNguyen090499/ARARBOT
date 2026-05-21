@@ -1,0 +1,10 @@
+<div class="component-empty-state{% if class_name %} {{ class_name }}{% endif %}">
+    {% if icon %}<div class="component-empty-state__icon">{{ icon }}</div>{% endif %}
+    {% if title %}<div class="component-empty-state__title">{{ title }}</div>{% endif %}
+    {% if description %}<div class="component-empty-state__description">{{ description }}</div>{% endif %}
+    {% if cta_text %}
+    <div class="component-empty-state__action">
+        {% include "components/button.html" with href=cta_href text=cta_text variant=cta_variant|default:"primary" %}
+    </div>
+    {% endif %}
+</div>

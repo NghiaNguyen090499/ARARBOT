@@ -1,0 +1,130 @@
+<!doctype html>
+<html>
+<head>
+    <title>Direct API Test</title>
+    <style>
+        body { font-family: Arial, sans-serif; padding: 20px; }
+        .result { background: #f0f0f0; padding: 10px; margin: 10px 0; border-radius: 5px; }
+        button { padding: 10px 20px; margin: 5px; background: #007bff; color: white; border: none; border-radius: 5px; cursor: pointer; }
+        button:hover { background: #0056b3; }
+        pre { white-space: pre-wrap; word-break: break-all; }
+    </style>
+</head>
+<body>
+    <h1>Direct API Test</h1>
+    
+    <div>
+        <button onclick="test1()">Test 1: https://chat.mobilecity.vn/</button>
+        <button onclick="test2()">Test 2: https://chat.mobilecity.vn/api/</button>
+        <button onclick="test3()">Test 3: https://chat.mobilecity.vn/api/inbound/</button>
+        <button onclick="test4()">Test 4: https://chat.mobilecity.vn/api/messages/</button>
+        <button onclick="test5()">Test 5: POST to /api/inbound/</button>
+    </div>
+    
+    <div id="result" class="result">
+        Click buttons above to test URLs
+    </div>
+
+    <script>
+        async function testUrl(url, method = 'GET', headers = {}, body = null) {
+            try {
+                console.log(`Testing: ${url}`);
+                const fetchOptions = { method, headers };
+                if (body) {
+                    fetchOptions.body = body;
+                }
+                
+                const response = await fetch(url, fetchOptions);
+                
+                const result = {
+                    url: url,
+                    method: method,
+                    status: response.status,
+                    statusText: response.statusText,
+                    contentType: response.headers.get('content-type'),
+                    headers: Object.fromEntries(response.headers.entries())
+                };
+                
+                // Try to get text content
+                try {
+                    const text = await response.text();
+                    result.content = text.substring(0, 500); // First 500 chars
+                    result.isHtml = text.includes('<!DOCTYPE') || text.includes('<html');
+                    
+                    // Try to parse as JSON if not HTML
+                    if (!result.isHtml && result.contentType?.includes('application/json')) {
+                        try {
+                            result.json = JSON.parse(text);
+                        } catch (e) {
+                            result.jsonError = e.message;
+                        }
+                    }
+                } catch (e) {
+                    result.contentError = e.message;
+                }
+                
+                return result;
+            } catch (error) {
+                return {
+                    url: url,
+                    method: method,
+                    error: error.message
+                };
+            }
+        }
+        
+        function displayResult(result) {
+            const resultDiv = document.getElementById('result');
+            resultDiv.innerHTML = `<pre>${JSON.stringify(result, null, 2)}</pre>`;
+        }
+        
+        async function test1() {
+            const result = await testUrl('https://chat.mobilecity.vn/');
+            displayResult(result);
+        }
+        
+        async function test2() {
+            const result = await testUrl('https://chat.mobilecity.vn/api/');
+            displayResult(result);
+        }
+        
+        async function test3() {
+            const result = await testUrl('https://chat.mobilecity.vn/api/inbound/');
+            displayResult(result);
+        }
+        
+        async function test4() {
+            const result = await testUrl('https://chat.mobilecity.vn/api/messages/');
+            displayResult(result);
+        }
+        
+        async function test5() {
+            const testData = {
+                channel: 'web',
+                user_id: 'test_user',
+                session_id: 'web:test_123',
+                message: {
+                    type: 'text',
+                    text: 'Test message from browser',
+                    attachments: []
+                },
+                timestamp: Date.now(),
+                raw: {
+                    source: 'test-direct'
+                }
+            };
+            
+            const result = await testUrl('https://chat.mobilecity.vn/api/inbound/', 'POST', {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer REQUIRED_API_TOKEN_AT_RUNTIME'
+            }, JSON.stringify(testData));
+            displayResult(result);
+        }
+        
+        // Auto-test on load
+        window.addEventListener('load', () => {
+            test1();
+        });
+    </script>
+</body>
+</html>

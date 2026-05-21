@@ -1,0 +1,22 @@
+[Unit]
+Description=ChatDash Celery Worker for Google Sheet Sync
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/chatdash
+EnvironmentFile=/var/www/chatdash/.env
+Environment="PATH=/var/www/chatdash/dashboard-env/bin"
+Environment="PYTHONUNBUFFERED=1"
+ExecStart=/bin/bash -lc '/var/www/chatdash/dashboard-env/bin/celery -A chatdash worker -l ${GSHEET_CELERY_LOG_LEVEL:-INFO} --concurrency=${GSHEET_CELERY_CONCURRENCY:-1} --prefetch-multiplier=1 --max-tasks-per-child=${GSHEET_CELERY_MAX_TASKS_PER_CHILD:-500} -Q ${GSHEET_SYNC_QUEUE:-gsheet_sync}'
+TimeoutStopSec=60
+KillSignal=SIGTERM
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

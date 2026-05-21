@@ -1,0 +1,212 @@
+{% extends "core/base.html" %}
+{% load static %}
+
+{% block title %}Admin Console - Danh sách công ty{% endblock %}
+
+{% block extra_css %}
+<style>
+    .page-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 2rem;
+    }
+    .page-header h1 {
+        font-size: 1.8rem;
+        font-weight: 800;
+    }
+    .company-table {
+        width: 100%;
+        border-collapse: collapse;
+        background: var(--card);
+        border-radius: 1rem;
+        overflow: hidden;
+        box-shadow: var(--shadow-lg);
+    }
+    .company-table th, .company-table td {
+        padding: 1.1rem 1.25rem;
+        text-align: left;
+        border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+    }
+    .company-table th {
+        background: rgba(17, 68, 115, 0.08);
+        font-weight: 700;
+        color: var(--primary);
+        letter-spacing: 0.01em;
+    }
+    .company-table tr:hover {
+        background: rgba(17, 68, 115, 0.05);
+    }
+    .status-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.35rem 0.8rem;
+        border-radius: 999px;
+        font-size: 0.85rem;
+        font-weight: 600;
+        background: rgba(15, 185, 129, 0.12);
+        color: #059669;
+    }
+    .status-pill.inactive {
+        background: rgba(239, 68, 68, 0.12);
+        color: #dc2626;
+    }
+    .create-form {
+        background: var(--card);
+        padding: 1.75rem;
+        border-radius: 1rem;
+        box-shadow: var(--shadow-lg);
+        margin-bottom: 2.5rem;
+    }
+    .form-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 1rem 1.5rem;
+    }
+    .form-grid label {
+        display: block;
+        font-weight: 600;
+        margin-bottom: 0.4rem;
+        color: var(--text-light);
+    }
+    .form-grid input, .form-grid textarea {
+        width: 100%;
+        padding: 0.85rem 1rem;
+        border-radius: 0.9rem;
+        border: 1px solid rgba(15, 23, 42, 0.12);
+        background: #f8fafc;
+        transition: all 0.2s ease;
+    }
+    .form-grid input:focus, .form-grid textarea:focus {
+        outline: none;
+        border-color: var(--primary);
+        background: #fff;
+        box-shadow: 0 0 0 4px rgba(17, 68, 115, 0.12);
+    }
+    .btn-primary {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        background: var(--primary);
+        color: #fff;
+        border: none;
+        padding: 0.9rem 1.5rem;
+        border-radius: 0.9rem;
+        font-weight: 600;
+        cursor: pointer;
+        box-shadow: 0 12px 30px rgba(17, 68, 115, 0.25);
+        transition: transform 0.2s ease;
+        margin-top: 1rem;
+    }
+    .pagination {
+        display: flex;
+        justify-content: center;
+        gap: 0.75rem;
+        margin-top: 2rem;
+    }
+    .pagination a, .pagination span {
+        padding: 0.6rem 1rem;
+        border-radius: 0.8rem;
+        background: rgba(17, 68, 115, 0.08);
+        color: var(--primary);
+        font-weight: 600;
+        text-decoration: none;
+    }
+    .pagination span.current {
+        background: var(--primary);
+        color: #fff;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>Danh sách công ty</h1>
+    <a class="btn-primary" href="{% url 'admin_dashboard' %}">⬅ Quay lại Dashboard</a>
+</div>
+
+<div class="create-form">
+    <h2 style="margin-bottom:1.2rem; font-size:1.2rem; font-weight:700;">Tạo công ty mới</h2>
+    <form method="post">
+        {% csrf_token %}
+        <div class="form-grid">
+            <div>
+                <label for="name">Tên công ty</label>
+                <input type="text" id="name" name="name" placeholder="VD: MobileCity" required>
+            </div>
+            <div>
+                <label for="code">Mã công ty</label>
+                <input type="text" id="code" name="code" placeholder="VD: MC001" required>
+            </div>
+            <div>
+                <label for="contact_email">Email liên hệ</label>
+                <input type="email" id="contact_email" name="contact_email" placeholder="company@example.com">
+            </div>
+            <div>
+                <label for="contact_phone">Số điện thoại</label>
+                <input type="text" id="contact_phone" name="contact_phone" placeholder="(+84) 0987 654 321">
+            </div>
+        </div>
+        <div style="margin-top:1rem;">
+            <label for="description">Mô tả</label>
+            <textarea id="description" name="description" rows="3" placeholder="Giới thiệu ngắn về công ty"></textarea>
+        </div>
+        <button type="submit" class="btn-primary">➕ Tạo công ty</button>
+    </form>
+</div>
+
+<div class="card-section">
+    <table class="company-table">
+        <thead>
+            <tr>
+                <th>Tên công ty</th>
+                <th>Mã</th>
+                <th>Liên hệ</th>
+                <th>Trạng thái</th>
+                <th>Ngày tạo</th>
+                <th></th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for company in page_obj %}
+            <tr>
+                <td>{{ company.name }}</td>
+                <td>{{ company.code }}</td>
+                <td>
+                    {% if company.contact_email %}📧 {{ company.contact_email }}<br>{% endif %}
+                    {% if company.contact_phone %}📞 {{ company.contact_phone }}{% endif %}
+                </td>
+                <td>
+                    <span class="status-pill {% if not company.is_active %}inactive{% endif %}">
+                        {{ company.is_active|yesno:"Đang hoạt động,Ngừng hoạt động" }}
+                    </span>
+                </td>
+                <td>{{ company.created_at|date:"d/m/Y" }}</td>
+                <td>
+                    <a class="btn-primary" style="padding:0.55rem 1.1rem; font-size:0.9rem;" href="{% url 'admin_company_detail' company.id %}">Chi tiết</a>
+                </td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="6" style="text-align:center; padding:2rem;">
+                    Chưa có công ty nào được tạo.
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+
+    {% if page_obj.has_other_pages %}
+    <div class="pagination">
+        {% if page_obj.has_previous %}
+            <a href="?page={{ page_obj.previous_page_number }}">« Trước</a>
+        {% endif %}
+        <span class="current">Trang {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+        {% if page_obj.has_next %}
+            <a href="?page={{ page_obj.next_page_number }}">Sau »</a>
+        {% endif %}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

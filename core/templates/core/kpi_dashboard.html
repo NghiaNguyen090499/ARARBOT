@@ -1,0 +1,364 @@
+{% extends "core/base.html" %}
+{% load static %}
+
+{% block title %}KPI Dashboard - ChatDash{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'core/css/kpi-dashboard-modal.css' %}?v=20260510">
+{% endblock %}
+
+{% block content %}
+<section class="kpi-page" aria-labelledby="kpiDashboardTitle">
+    <div class="kpi-shell">
+        <header class="kpi-toolbar">
+            <div>
+                <p class="kpi-eyebrow">Chatbot performance</p>
+                <h1 id="kpiDashboardTitle">KPI Dashboard</h1>
+                <p class="kpi-period">{{ period_label }}</p>
+            </div>
+            <form class="kpi-filter" method="get">
+                <label for="days">Khoảng thời gian</label>
+                <select id="days" name="days">
+                    {% for option in period_options %}
+                    <option value="{{ option.value }}"{% if option.value == days_value %} selected{% endif %}>{{ option.label }}</option>
+                    {% endfor %}
+                </select>
+                <button type="submit" aria-label="Áp dụng bộ lọc">
+                    <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
+                        <path d="M5.75 4h12.5a.75.75 0 0 1 .6 1.2l-4.85 6.47v5.58a.75.75 0 0 1-.42.67l-3 1.5A.75.75 0 0 1 9.5 18.75v-7.08L4.65 5.2A.75.75 0 0 1 5.75 4Z"></path>
+                    </svg>
+                    <span>Lọc</span>
+                </button>
+            </form>
+        </header>
+
+        <div class="kpi-overview" aria-label="Tổng quan KPI">
+            <div class="kpi-overview-item">
+                <span>Hội thoại</span>
+                <strong>{{ totals.conversations }}</strong>
+            </div>
+            <div class="kpi-overview-item">
+                <span>Lead</span>
+                <strong>{{ totals.leads }}</strong>
+            </div>
+            <div class="kpi-overview-item">
+                <span>KPI events</span>
+                <strong>{{ totals.events }}</strong>
+            </div>
+            <div class="kpi-overview-item">
+                <span>Chi phí AI</span>
+                <strong>{{ totals.cost }}</strong>
+            </div>
+            <div class="kpi-overview-item">
+                <span>Full DB rate</span>
+                <strong>{{ totals.full_db_rate }}</strong>
+            </div>
+            <div class="kpi-overview-item">
+                <span>Miss rate</span>
+                <strong>{{ totals.miss_rate }}</strong>
+            </div>
+        </div>
+
+        <div class="kpi-status-strip">
+            <div class="kpi-status-item kpi-status-item--good">
+                <span></span>
+                <strong>{{ status_summary.good }}</strong>
+                <em>Ổn</em>
+            </div>
+            <div class="kpi-status-item kpi-status-item--warn">
+                <span></span>
+                <strong>{{ status_summary.warn }}</strong>
+                <em>Cần theo dõi</em>
+            </div>
+            <div class="kpi-status-item kpi-status-item--bad">
+                <span></span>
+                <strong>{{ status_summary.bad }}</strong>
+                <em>Rủi ro</em>
+            </div>
+            <div class="kpi-status-item kpi-status-item--info">
+                <span></span>
+                <strong>{{ status_summary.info }}</strong>
+                <em>Theo dõi</em>
+            </div>
+        </div>
+
+        <div class="kpi-grid">
+            {% for kpi in kpis %}
+            <article class="kpi-card kpi-card--{{ kpi.state }}" data-kpi-open="{{ kpi.key }}" style="--chart-percent: {{ kpi.chart_percent }};">
+                <div class="kpi-card-top">
+                    <span>KPI {{ kpi.number }}</span>
+                    <em>{{ kpi.state_label }}</em>
+                </div>
+                <h2>{{ kpi.title }}</h2>
+                <div class="kpi-chart-area">
+                    <div class="kpi-ring" role="img" aria-label="{{ kpi.chart_caption }}: {{ kpi.chart_percent }}">
+                        <span>{{ kpi.chart_label }}</span>
+                    </div>
+                    <div class="kpi-chart-copy">
+                        <strong>{{ kpi.value }}</strong>
+                        <small>{{ kpi.chart_caption }}</small>
+                    </div>
+                </div>
+                <div class="kpi-chart-track" aria-hidden="true">
+                    <span style="width: {{ kpi.chart_percent }};"></span>
+                </div>
+                <p>{{ kpi.meta }}</p>
+                <button class="kpi-card-detail" type="button" data-kpi-open="{{ kpi.key }}" aria-label="Xem chi tiết KPI {{ kpi.number }}">
+                    Chi tiết
+                </button>
+            </article>
+            {% endfor %}
+        </div>
+
+        <div class="kpi-detail-source" hidden>
+            {% for kpi in kpis %}
+            <article id="kpi-detail-{{ kpi.key }}" class="kpi-detail-content" data-modal-title="KPI {{ kpi.number }} · {{ kpi.title }}">
+                <header class="kpi-detail-hero">
+                    <div>
+                        <p>KPI {{ kpi.number }} · {{ kpi.state_label }}</p>
+                        <h2>{{ kpi.title }}</h2>
+                    </div>
+                    <strong>{{ kpi.value }}</strong>
+                </header>
+
+                <div class="kpi-detail-grid">
+                    <section class="kpi-detail-section">
+                        <h3>Định nghĩa</h3>
+                        <p>{{ kpi.definition }}</p>
+                    </section>
+                    <section class="kpi-detail-section">
+                        <h3>Công thức</h3>
+                        <p>{{ kpi.formula }}</p>
+                    </section>
+                </div>
+
+                <section class="kpi-detail-section">
+                    <h3>Số liệu thành phần</h3>
+                    <dl class="kpi-detail-metrics">
+                        {% for metric in kpi.detail_metrics %}
+                        <div>
+                            <dt>{{ metric.label }}</dt>
+                            <dd>{{ metric.value }}</dd>
+                        </div>
+                        {% endfor %}
+                    </dl>
+                </section>
+
+                <section class="kpi-detail-section">
+                    <h3>Dẫn chứng gần nhất</h3>
+                    <div class="kpi-evidence-list">
+                        {% for row in kpi.evidence %}
+                        {% if row.url %}
+                        <a class="kpi-evidence-row" href="{{ row.url }}">
+                        {% else %}
+                        <div class="kpi-evidence-row">
+                        {% endif %}
+                            <span>{{ row.label }}</span>
+                            {% if row.value %}<strong>{{ row.value }}</strong>{% endif %}
+                            {% if row.meta %}<small>{{ row.meta }}</small>{% endif %}
+                        {% if row.url %}
+                        </a>
+                        {% else %}
+                        </div>
+                        {% endif %}
+                        {% empty %}
+                        <p class="kpi-empty">Chưa có dẫn chứng trong khoảng thời gian đang chọn.</p>
+                        {% endfor %}
+                    </div>
+                </section>
+
+                <div class="kpi-detail-grid">
+                    <section class="kpi-detail-section">
+                        <h3>Nguồn dữ liệu</h3>
+                        <ul class="kpi-source-list">
+                            {% for source in kpi.sources %}
+                            <li>{{ source }}</li>
+                            {% endfor %}
+                        </ul>
+                    </section>
+                    <section class="kpi-detail-section">
+                        <h3>Gợi ý đọc số</h3>
+                        <p>{{ kpi.recommendation }}</p>
+                    </section>
+                </div>
+            </article>
+            {% endfor %}
+        </div>
+
+        <div class="kpi-main-layout">
+            <section class="kpi-panel kpi-panel--wide" aria-labelledby="dailyActivityTitle">
+                <div class="kpi-panel-header">
+                    <div>
+                        <p>Trend</p>
+                        <h2 id="dailyActivityTitle">Hội thoại và lead theo ngày</h2>
+                    </div>
+                    <div class="kpi-legend">
+                        <span class="kpi-legend-item kpi-legend-item--conversation">Hội thoại</span>
+                        <span class="kpi-legend-item kpi-legend-item--lead">Lead</span>
+                    </div>
+                </div>
+                <div class="kpi-daily-chart">
+                    {% for point in daily_points %}
+                    <div class="kpi-day" title="{{ point.label }}: {{ point.conversations }} hội thoại, {{ point.leads }} lead, {{ point.cost_label }}">
+                        <div class="kpi-day-bars">
+                            <span class="kpi-bar kpi-bar--conversation" style="height: {{ point.conversation_height }}px;"></span>
+                            <span class="kpi-bar kpi-bar--lead" style="height: {{ point.lead_height }}px;"></span>
+                        </div>
+                        <small>{{ point.label }}</small>
+                    </div>
+                    {% endfor %}
+                </div>
+            </section>
+
+            <section class="kpi-panel" aria-labelledby="eventMixTitle">
+                <div class="kpi-panel-header">
+                    <div>
+                        <p>Event stream</p>
+                        <h2 id="eventMixTitle">Top KPI events</h2>
+                    </div>
+                </div>
+                <div class="kpi-event-mix">
+                    {% for row in event_mix %}
+                    <div class="kpi-event-row">
+                        <div class="kpi-event-label">
+                            <span>{{ row.label }}</span>
+                            <code>{{ row.event_type }}</code>
+                        </div>
+                        <div class="kpi-event-track">
+                            <span style="width: {{ row.width }}%;"></span>
+                        </div>
+                        <strong>{{ row.count }}</strong>
+                    </div>
+                    {% empty %}
+                    <p class="kpi-empty">Chưa có KPI event trong kỳ này.</p>
+                    {% endfor %}
+                </div>
+            </section>
+        </div>
+
+        <section class="kpi-panel" aria-labelledby="recentEventsTitle">
+            <div class="kpi-panel-header">
+                <div>
+                    <p>Audit trail</p>
+                    <h2 id="recentEventsTitle">Sự kiện gần nhất</h2>
+                </div>
+            </div>
+            <div class="kpi-table-wrap">
+                <table class="kpi-table">
+                    <thead>
+                        <tr>
+                            <th>Thời gian</th>
+                            <th>Event</th>
+                            <th>Actor</th>
+                            <th>Target</th>
+                            <th>Chi tiết</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for event in recent_events %}
+                        <tr>
+                            <td>{{ event.time }}</td>
+                            <td>
+                                <span class="kpi-event-name">{{ event.label }}</span>
+                                <code>{{ event.event_type }}</code>
+                            </td>
+                            <td>{{ event.actor }} · {{ event.source }}</td>
+                            <td>
+                                {% if event.conversation_url %}
+                                <a href="{{ event.conversation_url }}">{{ event.target }}</a>
+                                {% elif event.lead_url %}
+                                <a href="{{ event.lead_url }}">{{ event.target }}</a>
+                                {% else %}
+                                {{ event.target }}
+                                {% endif %}
+                            </td>
+                            <td>{{ event.metadata|default:"-" }}</td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="5" class="kpi-empty">Chưa có sự kiện gần nhất.</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+
+    <div class="kpi-modal-backdrop" id="kpiDetailModal" hidden>
+        <div class="kpi-modal" role="dialog" aria-modal="true" aria-labelledby="kpiDetailTitle">
+            <header class="kpi-modal-header">
+                <div>
+                    <p>Chi tiết KPI</p>
+                    <h2 id="kpiDetailTitle">KPI</h2>
+                </div>
+                <button class="kpi-modal-close" type="button" aria-label="Đóng chi tiết KPI">×</button>
+            </header>
+            <div class="kpi-modal-body" id="kpiDetailBody"></div>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const modal = document.getElementById('kpiDetailModal');
+    const modalTitle = document.getElementById('kpiDetailTitle');
+    const modalBody = document.getElementById('kpiDetailBody');
+    const closeButton = modal ? modal.querySelector('.kpi-modal-close') : null;
+    let lastTrigger = null;
+
+    if (!modal || !modalTitle || !modalBody || !closeButton) {
+        return;
+    }
+
+    function openModal(key, trigger) {
+        const source = document.getElementById(`kpi-detail-${key}`);
+        if (!source) {
+            return;
+        }
+        lastTrigger = trigger;
+        modalTitle.textContent = source.dataset.modalTitle || 'Chi tiết KPI';
+        const content = source.cloneNode(true);
+        content.removeAttribute('id');
+        modalBody.replaceChildren(content);
+        modal.hidden = false;
+        document.body.classList.add('kpi-modal-open');
+        closeButton.focus();
+    }
+
+    function closeModal() {
+        modal.hidden = true;
+        modalBody.replaceChildren();
+        document.body.classList.remove('kpi-modal-open');
+        if (lastTrigger) {
+            lastTrigger.focus();
+        }
+    }
+
+    document.querySelectorAll('[data-kpi-open]').forEach(function (trigger) {
+        trigger.addEventListener('click', function (event) {
+            if (event.target.closest('a')) {
+                return;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+            openModal(trigger.dataset.kpiOpen, trigger);
+        });
+    });
+
+    closeButton.addEventListener('click', closeModal);
+    modal.addEventListener('click', function (event) {
+        if (event.target === modal) {
+            closeModal();
+        }
+    });
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && !modal.hidden) {
+            closeModal();
+        }
+    });
+})();
+</script>
+{% endblock %}

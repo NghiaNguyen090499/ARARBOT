@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Mobile City Chat Widget - Smart Config</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: linear-gradient(135deg, #2d5e87 0%, #16625d 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 900px;
+            background: white;
+            border-radius: 24px;
+            padding: 60px 50px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+        }
+        
+        .header {
+            text-align: center;
+            margin-bottom: 50px;
+        }
+        
+        .logo { font-size: 64px; margin-bottom: 20px; }
+        
+        h1 {
+            color: #1a202c;
+            font-size: 2.8rem;
+            margin-bottom: 1rem;
+            background: linear-gradient(135deg, #2d5e87 0%, #16625d 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        
+        .subtitle { color: #4a5568; font-size: 1.3rem; margin-bottom: 10px; }
+        
+        .badge {
+            display: inline-block;
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: white;
+            padding: 8px 20px;
+            border-radius: 20px;
+            font-size: 0.9rem;
+            font-weight: 600;
+            margin-top: 10px;
+        }
+        
+        .alert {
+            background: #fef3c7;
+            border-left: 4px solid #f59e0b;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 30px;
+        }
+        
+        .alert-title {
+            font-weight: bold;
+            color: #92400e;
+            margin-bottom: 10px;
+            font-size: 1.1rem;
+        }
+        
+        .alert-text {
+            color: #78350f;
+            line-height: 1.6;
+        }
+        
+        .info-box {
+            background: #e0e7ff;
+            border-left: 4px solid #114473;
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 30px;
+        }
+        
+        .info-title {
+            font-weight: bold;
+            color: #3730a3;
+            margin-bottom: 10px;
+            font-size: 1.1rem;
+        }
+        
+        .info-text {
+            color: #0c3357;
+            line-height: 1.6;
+            font-size: 0.95rem;
+        }
+        
+        .code-box {
+            background: #1e293b;
+            color: #e2e8f0;
+            padding: 25px;
+            border-radius: 12px;
+            margin-bottom: 30px;
+            overflow-x: auto;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+        
+        .code-box pre {
+            margin: 0;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9rem;
+            line-height: 1.6;
+        }
+        
+        .code-header {
+            color: #94a3b8;
+            font-size: 0.85rem;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        
+        .cta {
+            background: linear-gradient(135deg, #2d5e87 0%, #16625d 100%);
+            color: white;
+            padding: 30px;
+            border-radius: 16px;
+            text-align: center;
+            box-shadow: 0 10px 30px rgba(102, 126, 234, 0.3);
+        }
+        
+        .cta h2 { font-size: 1.8rem; margin-bottom: 15px; }
+        .cta p { font-size: 1.15rem; opacity: 0.95; margin-bottom: 20px; }
+        
+        .highlight {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 2px 8px;
+            border-radius: 4px;
+        }
+        
+        @media (max-width: 768px) {
+            .container { padding: 40px 25px; }
+            h1 { font-size: 2.2rem; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <div class="logo">💬</div>
+            <h1>Mobile City Widget</h1>
+            <p class="subtitle">Trợ lý ảo thông minh - Smart Config</p>
+            <span class="badge">✨ Smart Detection • Auto Config</span>
+        </div>
+        
+        <div class="alert">
+            <div class="alert-title">⚠️ Quan trọng: Phân biệt 2 servers</div>
+            <div class="alert-text">
+                🔹 <strong>Flowise Server</strong> (chat.mobilecity.vn): Chỉ xử lý AI chatbot<br>
+                🔹 <strong>Django Backend</strong> (160.191.48.144:8004): Xử lý dashboard, lưu tin nhắn<br>
+                ➡️ Widget cần 2 URL riêng biệt cho 2 servers này!
+            </div>
+        </div>
+        
+        <div class="info-box">
+            <div class="info-title">🎯 Config hiện tại</div>
+            <div class="info-text" id="current-config">
+                Loading...
+            </div>
+        </div>
+        
+        <div class="code-box">
+            <div class="code-header">📝 Cấu hình thông minh (Auto-detect environment)</div>
+            <pre>&lt;script&gt;
+  // ✅ Smart environment detection
+  const isDjangoServer = window.location.port === '8004';
+  const isFlowise = window.location.hostname === 'chat.mobilecity.vn';
+  
+  let dashboardUrl;
+  if (isDjangoServer) {
+    // Đang chạy trên Django server
+    dashboardUrl = '/api';
+  } else if (isFlowise) {
+    // Đang chạy trên Flowise server
+    // ⚠️ KHÔNG DÙNG chat.mobilecity.vn/api (đó là Flowise)
+    dashboardUrl = '<span class="highlight">https://chat.mobilecity.vn/api</span>';
+  } else {
+    // Local development
+    dashboardUrl = '<span class="highlight">https://chat.mobilecity.vn/api</span>';
+  }
+  
+  window.MOBILECITY_CONFIG = {
+    // Flowise API (AI Chatbot)
+    flowiseUrl: 'https://chat.mobilecity.vn/api/v1/prediction/',
+    flowId: '578b97cb-7363-4f31-bfc9-02747e8d0cb5',
+    apiToken: 'YOUR_FLOWISE_TOKEN',
+    
+    // Django Dashboard API (Lưu tin nhắn, quản lý)
+    dashboardUrl: dashboardUrl,
+    dashboardToken: 'YOUR_DASHBOARD_TOKEN',
+    enableDashboardSync: true,
+    
+    // Widget settings
+    title: 'Trợ lý ảo Mobile City',
+    channel: 'web',
+    debug: true
+  };
+&lt;/script&gt;
+
+&lt;script src="https://chat.mobilecity.vn/static/js/mobilecity-widget.min.js" async&gt;&lt;/script&gt;</pre>
+        </div>
+        
+        <div class="cta">
+            <h2>Thử ngay! 👇</h2>
+            <p>Nhấn vào nút chat ở góc dưới bên phải</p>
+            <p style="font-size: 0.95rem; opacity: 0.85; margin-top: 15px;">
+                ⭐ Widget đã tự động phát hiện môi trường<br>
+                ⭐ Mở Console (F12) để xem logs chi tiết
+            </p>
+        </div>
+    </div>
+    
+    <!-- ===== MOBILE CITY CHAT WIDGET ===== -->
+    <script>
+      // ✅ Smart environment detection
+      const hostname = window.location.hostname;
+      const port = window.location.port;
+      
+      const isDjangoServer = port === '8004' || port === '8002';
+      const isFlowise = hostname === 'chat.mobilecity.vn';
+      const isLocal = hostname === 'localhost' || hostname === '127.0.0.1';
+      
+      // ✅ Determine dashboard URL based on environment
+      let dashboardUrl;
+      
+      if (isDjangoServer) {
+        // Running on Django server - use relative URL
+        dashboardUrl = '/api';
+      } else if (isFlowise) {
+        // Running on Flowise server
+        // ⚠️ CRITICAL: chat.mobilecity.vn is Flowise, not Django!
+        // Must use Django server IP:port
+        dashboardUrl = 'https://chat.mobilecity.vn/api';
+      } else if (isLocal) {
+        // Local development
+        dashboardUrl = 'http://127.0.0.1:8004/api';
+      } else {
+        // Default fallback
+         dashboardUrl = 'https://chat.mobilecity.vn/api/';
+      }
+      
+      // ✅ Widget configuration
+      window.MOBILECITY_CONFIG = {
+        // Flowise API Configuration (AI Chatbot)
+        flowiseUrl: 'https://chat.mobilecity.vn/api/v1/prediction/',
+        flowId: '578b97cb-7363-4f31-bfc9-02747e8d0cb5',
+        apiToken: 'REQUIRED_FLOWISE_TOKEN_AT_RUNTIME',
+        
+        // Django Dashboard API Configuration (Save messages, management)
+        dashboardUrl: dashboardUrl,
+        dashboardToken: 'REQUIRED_API_TOKEN_AT_RUNTIME',
+        enableDashboardSync: true,
+        
+        // Widget Settings
+        title: 'Trợ lý ảo Mobile City',
+        subtitle: 'Trực tuyến • Hãy để tôi được phục vụ bạn',
+        welcomeMessage: 'Xin chào! Tôi là trợ lý ảo của Mobile City. Hãy để tôi được phục vụ bạn! Bạn cần hỗ trợ gì?',
+        position: 'right',
+        channel: 'web',
+        
+        // Debug
+        debug: true,
+        logLevel: 'debug',
+        
+        // Environment info
+        _env: {
+          hostname: hostname,
+          port: port,
+          isDjangoServer: isDjangoServer,
+          isFlowise: isFlowise,
+          isLocal: isLocal,
+          dashboardUrl: dashboardUrl,
+          detectedAs: isDjangoServer ? 'Django Server' : (isFlowise ? 'Flowise Server' : 'Local/Other')
+        }
+      };
+      
+      // Log configuration
+      console.log('🎯 Widget Smart Configuration:');
+      console.log('   Environment:', window.MOBILECITY_CONFIG._env.detectedAs);
+      console.log('   Hostname:', window.MOBILECITY_CONFIG._env.hostname);
+      console.log('   Port:', window.MOBILECITY_CONFIG._env.port || '(none)');
+      console.log('   Dashboard URL:', window.MOBILECITY_CONFIG.dashboardUrl);
+      console.log('   Flowise URL:', window.MOBILECITY_CONFIG.flowiseUrl);
+      
+      // Update info box
+      document.addEventListener('DOMContentLoaded', function() {
+        const configBox = document.getElementById('current-config');
+        if (configBox) {
+          configBox.innerHTML = `
+            <strong>Môi trường:</strong> ${window.MOBILECITY_CONFIG._env.detectedAs}<br>
+            <strong>Hostname:</strong> ${window.MOBILECITY_CONFIG._env.hostname}<br>
+            <strong>Port:</strong> ${window.MOBILECITY_CONFIG._env.port || '(none)'}<br>
+            <strong>Dashboard URL:</strong> ${window.MOBILECITY_CONFIG.dashboardUrl}<br>
+            <strong>Flowise URL:</strong> ${window.MOBILECITY_CONFIG.flowiseUrl}
+          `;
+        }
+      });
+    </script>
+    
+    <!-- Load widget script -->
+    <script src="https://chat.mobilecity.vn/static/js/mobilecity-widget.min.js" async></script>
+    
+    <!-- Widget loaded check -->
+    <script>
+      window.addEventListener('load', function() {
+        setTimeout(function() {
+          const widget = document.getElementById('mc-container');
+          if (widget) {
+            console.log('✅ Widget loaded successfully!');
+            console.log('✅ Dashboard API will be called at:', window.MOBILECITY_CONFIG.dashboardUrl);
+          } else {
+            console.error('❌ Widget failed to load');
+          }
+        }, 2000);
+      });
+    </script>
+</body>
+</html>

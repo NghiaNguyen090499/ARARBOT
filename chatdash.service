@@ -1,0 +1,24 @@
+[Unit]
+Description=ChatDash Django Application
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/chatdash
+EnvironmentFile=/var/www/chatdash/.env
+Environment="ENVIRONMENT=production"
+Environment="DEBUG=False"
+Environment="PATH=/var/www/chatdash/dashboard-env/bin"
+ExecStart=/bin/bash -lc '/var/www/chatdash/dashboard-env/bin/gunicorn chatdash.asgi:application --worker-class uvicorn.workers.UvicornWorker --bind 127.0.0.1:8000 --workers ${WEB_CONCURRENCY:-4} --keep-alive ${GUNICORN_KEEPALIVE:-5} --timeout ${GUNICORN_TIMEOUT:-60} --graceful-timeout ${GUNICORN_GRACEFUL_TIMEOUT:-30} --max-requests ${GUNICORN_MAX_REQUESTS:-2000} --max-requests-jitter ${GUNICORN_MAX_REQUESTS_JITTER:-200} --worker-tmp-dir /dev/shm'
+ExecReload=/bin/kill -s HUP $MAINPID
+TimeoutStopSec=30
+KillSignal=SIGTERM
+NoNewPrivileges=true
+PrivateTmp=true
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

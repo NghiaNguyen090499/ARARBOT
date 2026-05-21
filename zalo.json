@@ -1,0 +1,165 @@
+{
+  "name": "Zalo Inbound → (bot/human) → Flowise → Zalo",
+  "nodes": [
+    {
+      "id": "ZALO_WEBHOOK",
+      "name": "Zalo User Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [120, 200],
+      "parameters": {
+        "path": "zalo",
+        "methods": ["POST"],
+        "responseMode": "lastNode",
+        "options": { "rawBody": true }
+      }
+    },
+    {
+      "id": "VERIFY_NORMALIZE",
+      "name": "Check chính minh (Verify + Normalize)",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 2,
+      "position": [340, 200],
+      "parameters": {
+        "functionCode": "const crypto = require('crypto');\nconst sig = $json.headers['x-zsignature'];\nconst expected = crypto.createHmac('sha256', $env.ZALO_SECRET_KEY).update($json.rawBody).digest('hex');\nif (sig !== expected) { throw new Error('Invalid Zalo signature'); }\nconst body = $json.body || {};\nconst userId = body?.sender?.id || body?.sender?.user_id;\nconst msg = body?.message || {};\nconst type = msg?.text ? 'text' : (msg?.sticker ? 'sticker' : 'unknown');\nconst text = msg?.text || '';\nreturn [{ json: { channel: 'zalo', userId, sessionId: `zalo:${userId}`, message: { type, text }, timestamp: Date.now(), raw: body } }];"
+      }
+    },
+    {
+      "id": "GET_MODE",
+      "name": "Get mode (Data Store)",
+      "type": "n8n-nodes-base.dataStore",
+      "typeVersion": 1,
+      "position": [560, 200],
+      "parameters": {
+        "operation": "get",
+        "dataStoreId": "REPLACE_WITH_DATA_STORE_ID",
+        "key": "={{$json.sessionId}}"
+      }
+    },
+    {
+      "id": "RESOLVE_MODE",
+      "name": "Resolve mode",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 2,
+      "position": [780, 200],
+      "parameters": {
+        "functionCode": "const base = $item(0).$node[\"Check chính minh (Verify + Normalize)\"].json;\nconst mode = $json.value && $json.value.mode ? $json.value.mode : 'bot';\nreturn [{ json: { ...base, mode } }];"
+      }
+    },
+    {
+      "id": "IF_HUMAN",
+      "name": "mode == human ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1000, 200],
+      "parameters": {
+        "conditions": { "boolean": [ { "value1": "={{$json.mode === 'human'}}"} ] }
+      }
+    },
+    {
+      "id": "HUMAN_REPLY",
+      "name": "Zalo User Interact (sendMessage – human)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [1220, 100],
+      "parameters": {
+        "url": "https://openapi.zalo.me/v3.0/oa/message",
+        "options": {},
+        "authentication": "none",
+        "method": "POST",
+        "jsonParameters": true,
+        "headerParametersJson": "{\"Authorization\":\"Bearer {{$env.ZALO_OA_TOKEN}}\"}",
+        "bodyParametersJson": "{\"recipient\":{\"user_id\":\"={{$json.userId}}\"},\"message\":{\"text\":\"👩‍💻 Nhân viên đang hỗ trợ bạn, vui lòng chờ trong giây lát…\"}}"
+      }
+    },
+    {
+      "id": "SWITCH_TYPE",
+      "name": "Switch (Sticker/Text)",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 2,
+      "position": [1220, 300],
+      "parameters": {
+        "value": "={{$json.message.type}}",
+        "rules": [
+          { "operation": "equal", "value": "sticker" },
+          { "operation": "equal", "value": "text" }
+        ]
+      }
+    },
+    {
+      "id": "REPLY_STICKER",
+      "name": "Zalo User Interact (sendMessage – sticker)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [1440, 240],
+      "parameters": {
+        "url": "https://openapi.zalo.me/v3.0/oa/message",
+        "method": "POST",
+        "jsonParameters": true,
+        "headerParametersJson": "{\"Authorization\":\"Bearer {{$env.ZALO_OA_TOKEN}}\"}",
+        "bodyParametersJson": "{\"recipient\":{\"user_id\":\"={{$json.userId}}\"},\"message\":{\"text\":\"Dạ em thấy sticker xinh quá ạ 🥰\"}}"
+      }
+    },
+    {
+      "id": "FLOWISE",
+      "name": "HTTP → Flowise",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [1440, 360],
+      "parameters": {
+        "url": "={{$env.FLOWISE_URL}}",
+        "method": "POST",
+        "jsonParameters": true,
+        "options": { "timeout": 120000 },
+        "bodyParametersJson": "{\"question\":\"={{$json.message.text}}\",\"overrideConfig\":{\"sessionId\":\"={{$json.sessionId}}\"},\"streaming\":false}"
+      }
+    },
+    {
+      "id": "MAP_ANSWER",
+      "name": "Map answer",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 2,
+      "position": [1650, 360],
+      "parameters": {
+        "functionCode": "return [{ json: { userId: $item(0).$node[\"Resolve mode\"].json.userId, text: $json.answer || $json.text || 'Dạ vâng ạ.' } }];"
+      }
+    },
+    {
+      "id": "REPLY_TEXT",
+      "name": "Zalo User Interact1 (sendMessage – text)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [1860, 360],
+      "parameters": {
+        "url": "https://openapi.zalo.me/v3.0/oa/message",
+        "method": "POST",
+        "jsonParameters": true,
+        "headerParametersJson": "{\"Authorization\":\"Bearer {{$env.ZALO_OA_TOKEN}}\"}",
+        "bodyParametersJson": "{\"recipient\":{\"user_id\":\"={{$json.userId}}\"},\"message\":{\"text\":\"={{$json.text}}\"}}"
+      }
+    },
+    {
+      "id": "RESP",
+      "name": "Respond 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [2080, 260],
+      "parameters": {
+        "responseBody": "{\"ok\":true}"
+      }
+    }
+  ],
+  "connections": {
+    "Zalo User Trigger": { "main": [ [ { "node": "Check chính minh (Verify + Normalize)", "type": "main", "index": 0 } ] ] },
+    "Check chính minh (Verify + Normalize)": { "main": [ [ { "node": "Get mode (Data Store)", "type": "main", "index": 0 } ] ] },
+    "Get mode (Data Store)": { "main": [ [ { "node": "Resolve mode", "type": "main", "index": 0 } ] ] },
+    "Resolve mode": { "main": [ [ { "node": "mode == human ?", "type": "main", "index": 0 } ] ] },
+    "mode == human ?": { "main": [ [ { "node": "Zalo User Interact (sendMessage – human)", "type": "main", "index": 0 } ], [ { "node": "Switch (Sticker/Text)", "type": "main", "index": 0 } ] ] },
+    "Zalo User Interact (sendMessage – human)": { "main": [ [ { "node": "Respond 200", "type": "main", "index": 0 } ] ] },
+    "Switch (Sticker/Text)": { "main": [ [ { "node": "Zalo User Interact (sendMessage – sticker)", "type": "main", "index": 0 } ], [ { "node": "HTTP → Flowise", "type": "main", "index": 0 } ] ] },
+    "Zalo User Interact (sendMessage – sticker)": { "main": [ [ { "node": "Respond 200", "type": "main", "index": 0 } ] ] },
+    "HTTP → Flowise": { "main": [ [ { "node": "Map answer", "type": "main", "index": 0 } ] ] },
+    "Map answer": { "main": [ [ { "node": "Zalo User Interact1 (sendMessage – text)", "type": "main", "index": 0 } ] ] },
+    "Zalo User Interact1 (sendMessage – text)": { "main": [ [ { "node": "Respond 200", "type": "main", "index": 0 } ] ] }
+  }
+}

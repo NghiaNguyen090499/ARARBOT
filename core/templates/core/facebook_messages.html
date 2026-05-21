@@ -1,0 +1,522 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>💬 Tin Nhắn Facebook - ChatDash</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #1877f2 0%, #42a5f5 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        
+        .header {
+            background: white;
+            border-radius: 16px;
+            padding: 24px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        
+        .header h1 {
+            color: #1877f2;
+            font-size: 28px;
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-top: 16px;
+        }
+        
+        .stat-card {
+            background: linear-gradient(135deg, #1877f2 0%, #42a5f5 100%);
+            color: white;
+            padding: 16px;
+            border-radius: 12px;
+            text-align: center;
+        }
+        
+        .stat-card .number {
+            font-size: 32px;
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+        
+        .stat-card .label {
+            font-size: 14px;
+            opacity: 0.9;
+        }
+        
+        .filters {
+            background: white;
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        
+        .filters form {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            align-items: end;
+        }
+        
+        .filter-group {
+            flex: 1;
+            min-width: 200px;
+        }
+        
+        .filter-group label {
+            display: block;
+            margin-bottom: 8px;
+            color: #374151;
+            font-weight: 500;
+            font-size: 14px;
+        }
+        
+        .filter-group input,
+        .filter-group select {
+            width: 100%;
+            padding: 10px 14px;
+            border: 2px solid #e5e7eb;
+            border-radius: 8px;
+            font-size: 14px;
+            transition: border-color 0.3s;
+        }
+        
+        .filter-group input:focus,
+        .filter-group select:focus {
+            outline: none;
+            border-color: #1877f2;
+        }
+        
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, #1877f2 0%, #42a5f5 100%);
+            color: white;
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(24, 119, 242, 0.4);
+        }
+        
+        .btn-secondary {
+            background: #f3f4f6;
+            color: #374151;
+        }
+        
+        .btn-secondary:hover {
+            background: #e5e7eb;
+        }
+        
+        .conversations-list {
+            background: white;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        
+        .conversation-item {
+            border-bottom: 1px solid #e5e7eb;
+            padding: 16px 20px;
+            cursor: pointer;
+            transition: background 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+        
+        .conversation-item:hover {
+            background: #f5f7fa;
+        }
+        
+        .conversation-item:last-child {
+            border-bottom: none;
+        }
+        
+        .user-avatar {
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            flex-shrink: 0;
+            object-fit: cover;
+            border: 2px solid #e5e7eb;
+            background: linear-gradient(135deg, #1877f2 0%, #42a5f5 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 700;
+            font-size: 20px;
+            position: relative;
+        }
+        
+        .user-avatar img {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            object-fit: cover;
+        }
+        
+        .conversation-header {
+            flex: 1;
+            min-width: 0;
+        }
+        
+        .conversation-info {
+            display: flex;
+            justify-content: space-between;
+            align-items: start;
+            margin-bottom: 8px;
+        }
+        
+        .conversation-user {
+            font-size: 16px;
+            font-weight: 600;
+            color: #111827;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex: 1;
+            min-width: 0;
+        }
+        
+        .user-name {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        
+        .conversation-meta {
+            display: flex;
+            gap: 12px;
+            font-size: 13px;
+            color: #6b7280;
+        }
+        
+        .badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        
+        .badge-page {
+            background: #dbeafe;
+            color: #1e40af;
+        }
+        
+        .badge-mode {
+            background: #fef3c7;
+            color: #92400e;
+        }
+        
+        .badge-mode.human {
+            background: #d1fae5;
+            color: #065f46;
+        }
+        
+        .conversation-time {
+            font-size: 12px;
+            color: #9ca3af;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        
+        .conversation-preview {
+            margin-top: 4px;
+        }
+        
+        .conversation-preview .preview-text {
+            color: #6b7280;
+            font-size: 14px;
+            line-height: 1.4;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            line-clamp: 2;
+            -webkit-box-orient: vertical;
+        }
+        
+        .conversation-preview .preview-meta {
+            margin-top: 4px;
+            font-size: 12px;
+            color: #9ca3af;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .message-count {
+            background: #1877f2;
+            color: white;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+        
+        .pagination {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 12px;
+            margin-top: 20px;
+            padding: 20px;
+        }
+        
+        .pagination a {
+            padding: 8px 16px;
+            background: white;
+            border: 2px solid #e5e7eb;
+            border-radius: 8px;
+            color: #374151;
+            text-decoration: none;
+            font-weight: 500;
+            transition: all 0.3s;
+        }
+        
+        .pagination a:hover {
+            border-color: #1877f2;
+            color: #1877f2;
+        }
+        
+        .pagination .current {
+            padding: 8px 16px;
+            background: linear-gradient(135deg, #1877f2 0%, #42a5f5 100%);
+            color: white;
+            border-radius: 8px;
+            font-weight: 600;
+        }
+        
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #6b7280;
+        }
+        
+        .empty-state-icon {
+            font-size: 64px;
+            margin-bottom: 16px;
+        }
+        
+        .back-link {
+            display: inline-block;
+            margin-bottom: 20px;
+            color: white;
+            text-decoration: none;
+            font-weight: 500;
+            padding: 8px 16px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            transition: background 0.3s;
+        }
+        
+        .back-link:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <a href="/" class="back-link">← Về Dashboard</a>
+        
+        <div class="header">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                <h1 style="margin: 0;">
+                    <span>💬</span>
+                    <span>Tin Nhắn Facebook</span>
+                </h1>
+                <div style="display: flex; gap: 8px;">
+                    <a href="{% url 'facebook:oauth_connect' %}" class="btn btn-primary" style="padding: 8px 16px; font-size: 13px; text-decoration: none; display: inline-block;">
+                        ➕ Kết Nối Page
+                    </a>
+                    <button onclick="location.reload()" class="btn btn-secondary" style="padding: 8px 16px; font-size: 13px;">
+                        🔃 Refresh
+                    </button>
+                </div>
+            </div>
+            
+            <div class="stats">
+                <div class="stat-card">
+                    <div class="number">{{ total_conversations }}</div>
+                    <div class="label">Hội Thoại</div>
+                </div>
+                <div class="stat-card">
+                    <div class="number">{{ total_messages }}</div>
+                    <div class="label">Tin Nhắn</div>
+                </div>
+                <div class="stat-card">
+                    <div class="number">{{ facebook_pages|length }}</div>
+                    <div class="label">Facebook Pages</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="filters">
+            <form method="GET" action="{% url 'facebook:facebook_messages' %}">
+                <div class="filter-group">
+                    <label>Tìm kiếm</label>
+                    <input type="text" name="q" value="{{ query }}" placeholder="Tìm theo user ID, session ID...">
+                </div>
+                <div class="filter-group">
+                    <label>Facebook Page</label>
+                    <select name="page_id" onchange="this.form.submit()">
+                        <option value="">Tất cả</option>
+                        {% for page in facebook_pages %}
+                        <option value="{{ page.page_id }}" {% if page_id_filter == page.page_id %}selected{% endif %}>
+                            {{ page.page_name|default:page.page_id }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                {% if page_id_filter %}
+                <div class="filter-group" style="display: flex; align-items: end;">
+                    <a href="{% url 'facebook:facebook_page_conversations' page_id_filter %}" 
+                       class="btn btn-primary" 
+                       style="padding: 10px 20px; text-decoration: none; display: inline-block;">
+                        📋 Xem Conversations của Page này
+                    </a>
+                </div>
+                {% endif %}
+                <div class="filter-group">
+                    <label>&nbsp;</label>
+                    <div style="display: flex; gap: 8px;">
+                        <button type="submit" class="btn btn-primary">🔍 Tìm Kiếm</button>
+                        <a href="{% url 'facebook:facebook_messages' %}" class="btn btn-secondary">🔄 Reset</a>
+                    </div>
+                </div>
+            </form>
+        </div>
+        
+        <div class="conversations-list">
+            {% for conv in page_obj %}
+            <div class="conversation-item" onclick="window.location.href='/c/{{ conv.session_id }}'">
+                <div class="user-avatar">
+                    {% if conv.metadata.user_avatar %}
+                        <img src="{{ conv.metadata.user_avatar }}" alt="User">
+                    {% elif conv.metadata.user_name %}
+                        {{ conv.metadata.user_name|first|upper }}
+                    {% elif conv.metadata.customer_name %}
+                        {{ conv.metadata.customer_name|first|upper }}
+                    {% else %}
+                        {{ conv.user_id|slice:":1"|upper }}
+                    {% endif %}
+                </div>
+                
+                <div class="conversation-header">
+                    <div class="conversation-info">
+                        <div class="conversation-user">
+                            <span class="user-name">
+                                {% if conv.metadata.user_name %}
+                                    {{ conv.metadata.user_name }}
+                                {% elif conv.metadata.customer_name %}
+                                    {{ conv.metadata.customer_name }}
+                                {% else %}
+                                    User {{ conv.user_id|slice:":8" }}
+                                {% endif %}
+                            </span>
+                            {% if conv.metadata.page_name %}
+                            <span class="badge badge-page" style="font-size: 11px; padding: 2px 6px;">
+                                {{ conv.metadata.page_name|truncatewords:2 }}
+                            </span>
+                            {% endif %}
+                        </div>
+                        <div class="conversation-time">
+                            {{ conv.last_message_at|date:"H:i" }}
+                        </div>
+                    </div>
+                    
+                    {% if conv.latest_message %}
+                    <div class="conversation-preview">
+                        <div class="preview-text">
+                            {{ conv.latest_message.text|truncatewords:25 }}
+                        </div>
+                        <div class="preview-meta">
+                            <span class="badge badge-mode {% if conv.mode == 'human' %}human{% endif %}" style="font-size: 10px; padding: 2px 6px;">
+                                {% if conv.mode == 'bot' %}🤖 Bot{% else %}👨‍💼 Human{% endif %}
+                            </span>
+                            {% if conv.message_count %}
+                            <span style="color: #6b7280; font-size: 11px;">{{ conv.message_count }} tin nhắn</span>
+                            {% endif %}
+                            <span>{{ conv.last_message_at|date:"d/m/Y" }}</span>
+                        </div>
+                    </div>
+                    {% else %}
+                    <div class="conversation-preview">
+                        <div class="preview-text" style="color: #9ca3af; font-style: italic;">
+                            Chưa có tin nhắn
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            {% empty %}
+            <div class="empty-state">
+                <div class="empty-state-icon">💬</div>
+                <div style="font-size: 18px; margin-bottom: 8px;">Không có hội thoại nào</div>
+                <div style="font-size: 14px; margin-bottom: 16px;">Hãy gửi tin nhắn từ Facebook để bắt đầu</div>
+                {% if page_id_filter %}
+                <div style="font-size: 14px; color: #6b7280;">
+                    Đang lọc theo Page ID: <strong>{{ page_id_filter }}</strong>
+                </div>
+                <div style="margin-top: 12px;">
+                    <a href="{% url 'facebook:facebook_messages' %}" class="btn btn-secondary" style="text-decoration: none; display: inline-block;">
+                        Xem tất cả conversations
+                    </a>
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        
+        {% if page_obj.has_other_pages %}
+        <div class="pagination">
+            {% if page_obj.has_previous %}
+                <a href="?page={{ page_obj.previous_page_number }}{% if query %}&q={{ query }}{% endif %}{% if page_id_filter %}&page_id={{ page_id_filter }}{% endif %}">« Trước</a>
+            {% endif %}
+            
+            <span class="current">Trang {{ page_obj.number }} / {{ page_obj.num_pages }}</span>
+            
+            {% if page_obj.has_next %}
+                <a href="?page={{ page_obj.next_page_number }}{% if query %}&q={{ query }}{% endif %}{% if page_id_filter %}&page_id={{ page_id_filter }}{% endif %}">Sau »</a>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+</body>
+</html>
+

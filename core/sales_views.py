@@ -1,0 +1,917 @@
+"""
+Sales Dashboard Views
+Giao diện quản lý KH Sales, Leads, Activities, Price Quotes
+"""
+import json
+import re
+from django.conf import settings
+from django.http import JsonResponse
+from django.shortcuts import render, get_object_or_404
+from django.contrib.auth.decorators import login_required
+from django.views.decorators.http import require_http_methods
+from django.core.paginator import Paginator
+from django.db.models import Q, Count, F, Sum
+from django.utils import timezone
+from datetime import timedelta
+
+from .sales_models import SalesCustomer, SalesLead, SalesActivity, PriceQuote, SalesProductInterest
+from .utils import format_local_datetime
+
+
+_INTEREST_STRIP_RE = re.compile(
+    r'\b(cũ|cu|mới|moi|chính hãng|chinh hang|xách tay|xach tay|'
+    r'like new|likenew|99%|98%|fullbox|chưa kích|vn/?a|quốc tế|quoc te)\b',
+    re.IGNORECASE,
+)
+
+
+def _normalize_interest_text(text):
+    """Normalize customer product interest text before matching."""
+    if not text:
+        return ''
+    normalized = _INTEREST_STRIP_RE.sub('', text).strip()
+    normalized = re.sub(r'\s+', ' ', normalized).strip()
+    return normalized.strip(' -–·•,')
+
+
+def _truncate_text(value, limit):
+    """Clamp text before writing into CharField-backed columns."""
+    value = (value or '').strip()
+    if len(value) <= limit:
+        return value
+    return value[:limit].rstrip()
+
+
+def _find_product_for_interest_name(interest_name):
+    """
+    Match a Product for the customer's free-text interest.
+
+    Avoid broad icontains fallbacks like "iphone 13" -> "iPhone 13 Pro Max cũ".
+    """
+    from .product_models import Product
+
+    normalized = _normalize_interest_text(interest_name)
+    if not normalized:
+        return None
+
+    product = Product.objects.filter(
+        base_name__iexact=normalized,
+        is_active=True,
+    ).first()
+    if product:
+        return product
+
+    candidates = list(
+        Product.objects.filter(
+            base_name__icontains=normalized,
+            is_active=True,
+        ).order_by('base_name')[:25]
+    )
+    normalized_lower = normalized.lower()
+    normalized_matches = [
+        p for p in candidates
+        if _normalize_interest_text(p.base_name).lower() == normalized_lower
+    ]
+    if not normalized_matches:
+        return None
+
+    return sorted(normalized_matches, key=lambda p: (len(p.base_name), p.base_name))[0]
+
+
+def _customer_activity_range_filter(start=None, end=None):
+    """
+    Filter customers by the day they were active, not only by creation day.
+    Returning customers should appear in the new day's Sales view when they message again.
+    """
+    filters = Q()
+    if start:
+        filters &= Q(last_contact_at__gte=start) | Q(last_contact_at__isnull=True, created_at__gte=start)
+    if end:
+        filters &= Q(last_contact_at__lte=end) | Q(last_contact_at__isnull=True, created_at__lte=end)
+    return filters
+
+
+@login_required
+@require_http_methods(["GET"])
+def sales_dashboard(request):
+    """
+    Trang tổng quan Sales: thống kê, pipeline, danh sách khách hàng
+    URL: /sales/
+    """
+    # === FILTERS ===
+    search_query = request.GET.get('q', '').strip()
+    status_filter = request.GET.get('status', '')
+    need_filter = request.GET.get('need', '')
+    source_filter = request.GET.get('source', '')
+    date_from = request.GET.get('date_from', '').strip()
+    date_to = request.GET.get('date_to', '').strip()
+
+    filter_date_start = None
+    filter_date_end = None
+    from datetime import datetime
+    
+    if date_from:
+        try:
+            date_from_obj = datetime.strptime(date_from, '%Y-%m-%d').date()
+            local_tz = timezone.get_current_timezone()
+            naive_dt = datetime.combine(date_from_obj, datetime.min.time())
+            filter_date_start = timezone.make_aware(naive_dt, local_tz)
+        except Exception:
+            pass
+            
+    if date_to:
+        try:
+            date_to_obj = datetime.strptime(date_to, '%Y-%m-%d').date()
+            local_tz = timezone.get_current_timezone()
+            naive_dt = datetime.combine(date_to_obj, datetime.max.time())
+            filter_date_end = timezone.make_aware(naive_dt, local_tz)
+        except Exception:
+            pass
+
+    # === STATS ===
+    customers_base = SalesCustomer.objects.all()
+    leads_base = SalesLead.objects.all()
+
+    if filter_date_start or filter_date_end:
+        customers_base = customers_base.filter(
+            _customer_activity_range_filter(filter_date_start, filter_date_end)
+        )
+    if filter_date_start:
+        leads_base = leads_base.filter(created_at__gte=filter_date_start)
+    if filter_date_end:
+        leads_base = leads_base.filter(created_at__lte=filter_date_end)
+
+    total_customers = customers_base.count()
+    total_leads = leads_base.count()
+    open_leads = leads_base.exclude(status__in=('won', 'lost', 'dormant')).count()
+    won_leads = leads_base.filter(status='won').count()
+
+    # Pipeline counts
+    pipeline = []
+    for status_code, status_label in SalesLead.STATUS_CHOICES:
+        count = leads_base.filter(status=status_code).count()
+        pipeline.append({
+            'code': status_code,
+            'label': status_label,
+            'count': count,
+        })
+
+    # Revenue
+    total_revenue = leads_base.filter(
+        status='won', deal_value__isnull=False
+    ).aggregate(total=Sum('deal_value'))['total'] or 0
+
+    # Recent 7 days
+    week_ago = timezone.now() - timedelta(days=7)
+    new_leads_7d = SalesLead.objects.filter(created_at__gte=week_ago).count()
+    new_customers_7d = SalesCustomer.objects.filter(created_at__gte=week_ago).count()
+
+    # === CUSTOMERS LIST ===
+    customers_qs = customers_base.annotate(
+        leads_count=Count('leads'),
+        open_leads_total=Count('leads', filter=Q(
+            leads__status__in=('new', 'contacted', 'qualified', 'proposal', 'negotiation', 'deposit')
+        )),
+    ).order_by(
+        F('last_contact_at').desc(nulls_last=True),
+        F('updated_at').desc(nulls_last=True),
+    )
+
+    if search_query:
+        customers_qs = customers_qs.filter(
+            Q(name__icontains=search_query) |
+            Q(phone__icontains=search_query) |
+            Q(product_interest_latest__icontains=search_query)
+        )
+
+    if source_filter:
+        customers_qs = customers_qs.filter(source=source_filter)
+
+    paginator = Paginator(customers_qs, 20)
+    page_number = request.GET.get('page', 1)
+    page_obj = paginator.get_page(page_number)
+
+    # === LEADS LIST (filtered) ===
+    leads_qs = leads_base.select_related('customer', 'product').order_by('-updated_at')
+
+    if status_filter:
+        leads_qs = leads_qs.filter(status=status_filter)
+    if need_filter:
+        leads_qs = leads_qs.filter(need_type=need_filter)
+    if search_query:
+        leads_qs = leads_qs.filter(
+            Q(customer__name__icontains=search_query) |
+            Q(customer__phone__icontains=search_query) |
+            Q(product_interest_text__icontains=search_query)
+        )
+
+    leads_paginator = Paginator(leads_qs, 20)
+    leads_page = leads_paginator.get_page(request.GET.get('leads_page', 1))
+
+    # === WORKSPACE TASKS ===
+    now = timezone.now()
+    local_now = timezone.localtime(now)
+    today_start = local_now.replace(hour=0, minute=0, second=0, microsecond=0)
+    today_end = today_start + timedelta(days=1)
+    open_statuses = ('new', 'contacted', 'qualified', 'proposal', 'negotiation', 'deposit')
+
+    active_leads = SalesLead.objects.filter(
+        status__in=open_statuses
+    ).select_related('customer', 'assigned_to')
+
+    overdue_leads_qs = active_leads.filter(
+        next_follow_up__lt=now
+    ).order_by('next_follow_up', '-updated_at')
+    overdue_leads = overdue_leads_qs[:8]
+
+    today_followups_qs = active_leads.filter(
+        next_follow_up__lt=today_end,
+        next_follow_up__gte=now,
+    ).order_by('next_follow_up', '-updated_at')
+    today_followups = today_followups_qs[:8]
+
+    uncontacted_leads_qs = active_leads.filter(
+        status='new'
+    ).order_by('-created_at')
+    uncontacted_leads = uncontacted_leads_qs[:8]
+
+    # Hot leads (need to compute in Python due to property-based scoring)
+    open_lead_objs = list(active_leads.order_by('-updated_at')[:80])
+    hot_leads_list = sorted(
+        [l for l in open_lead_objs if l.lead_score >= 50],
+        key=lambda l: -l.lead_score
+    )[:8]
+
+    workspace_counts = {
+        'today_followups': today_followups_qs.count(),
+        'overdue': overdue_leads_qs.count(),
+        'uncontacted': uncontacted_leads_qs.count(),
+        'hot': len(hot_leads_list),
+    }
+
+    # === KPI ===
+    month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    leads_this_month = SalesLead.objects.filter(created_at__gte=month_start)
+    won_this_month = leads_this_month.filter(status='won').count()
+    total_leads_month = leads_this_month.count()
+    conversion_rate = round((won_this_month / total_leads_month * 100), 1) if total_leads_month > 0 else 0
+    revenue_month = SalesLead.objects.filter(
+        status='won', closed_at__gte=month_start, deal_value__isnull=False
+    ).aggregate(total=Sum('deal_value'))['total'] or 0
+
+    context = {
+        # Stats
+        'total_customers': total_customers,
+        'total_leads': total_leads,
+        'open_leads': open_leads,
+        'won_leads': won_leads,
+        'total_revenue': total_revenue,
+        'new_leads_7d': new_leads_7d,
+        'new_customers_7d': new_customers_7d,
+        'pipeline': pipeline,
+        # Urgent tasks
+        'today_followups': today_followups,
+        'overdue_leads': overdue_leads,
+        'uncontacted_leads': uncontacted_leads,
+        'hot_leads_list': hot_leads_list,
+        'workspace_counts': workspace_counts,
+        # KPI
+        'conversion_rate': conversion_rate,
+        'revenue_month': revenue_month,
+        'won_this_month': won_this_month,
+        'total_leads_month': total_leads_month,
+        'search_query': search_query,
+        'status_filter': status_filter,
+        'need_filter': need_filter,
+        'source_filter': source_filter,
+        'date_from': date_from,
+        'date_to': date_to,
+        'status_choices': SalesLead.STATUS_CHOICES,
+        'need_choices': SalesLead.NEED_TYPE_CHOICES,
+        'source_choices': SalesCustomer.SOURCE_CHOICES,
+        'gsheet_master_url': (
+            getattr(settings, 'GSHEET_SPREADSHEET_URL', '').strip()
+            or 'https://docs.google.com/spreadsheets/d/14iL3wz_8MpjMVY5rXUgBLAzFRGz1vUKTdR5fVzX_jeo/edit?gid=0#gid=0'
+        ),
+        'gsheet_daily_url': getattr(settings, 'GSHEET_DAILY_SPREADSHEET_URL', '').strip(),
+        'gsheet_sync_poll_timeout_ms': max(
+            int(getattr(settings, 'GSHEET_SYNC_STATUS_POLL_TIMEOUT_SECONDS', 780)),
+            60,
+        ) * 1000,
+        # Data
+        'page_obj': page_obj,
+        'leads_page': leads_page,
+    }
+
+    return render(request, 'core/sales_dashboard.html', context)
+
+
+@login_required
+@require_http_methods(["GET"])
+def sales_customer_detail(request, customer_id):
+    """
+    Chi tiết 1 KH Sales: info, leads, activities, quotes
+    URL: /sales/customer/<uuid>/
+    """
+    customer = get_object_or_404(SalesCustomer, id=customer_id)
+
+    leads = SalesLead.objects.filter(
+        customer=customer
+    ).select_related('product', 'assigned_to').order_by('-updated_at')
+
+    # All activities across all leads
+    activities = SalesActivity.objects.filter(
+        lead__customer=customer
+    ).select_related('lead', 'performed_by').order_by('-created_at')[:50]
+
+    # All quotes across all leads
+    quotes = PriceQuote.objects.filter(
+        lead__customer=customer
+    ).select_related('lead', 'product', 'product_config').order_by('-created_at')[:20]
+
+    # === SP QUAN TÂM (linked to Product/ProductConfig) ===
+    product_interests = SalesProductInterest.objects.filter(
+        customer=customer
+    ).select_related('product', 'config').order_by('-last_asked_at')
+
+    # === UNMATCHED INTERESTS ===
+    # Items in product_interest_list that don't have a SalesProductInterest record
+    existing_texts = set()
+    for pi in product_interests:
+        if pi.original_text:
+            existing_texts.add(pi.original_text.strip().lower())
+        existing_texts.add(pi.product.base_name.strip().lower())
+
+    unmatched_interests = []
+    for text in (customer.product_interest_list or []):
+        if isinstance(text, str) and text.strip():
+            text_lower = text.strip().lower()
+            if text_lower not in existing_texts:
+                unmatched_interests.append(text.strip())
+
+    # === LINKED CONVERSATIONS ===
+    # Find conversations linked via social_ids or phone
+    from .models import Conversation
+    conversations = []
+    social_ids = customer.social_ids or {}
+
+    user_id_filters = Q()
+    if social_ids.get('zalo_user_id'):
+        user_id_filters |= Q(channel='zalo', user_id=social_ids['zalo_user_id'])
+    if social_ids.get('facebook_psid'):
+        user_id_filters |= Q(channel='facebook', user_id=social_ids['facebook_psid'])
+
+    if user_id_filters:
+        conversations = Conversation.objects.filter(
+            user_id_filters
+        ).order_by('-last_message_at')[:20]
+
+    # === REFERENCE PRICES STATS ===
+    from .product_models import ReferencePrice
+    ref_price_count = ReferencePrice.objects.count()
+    ref_brand_count = ReferencePrice.objects.values('brand').distinct().count()
+
+    # === AUTO-SYNC: Fill empty customer fields from linked interests ===
+    _sync_fields = []
+    if product_interests.exists():
+        # Find first interest with a linked config
+        linked_pi = product_interests.filter(config__isnull=False).first()
+
+        if linked_pi and linked_pi.config:
+            cfg = linked_pi.config
+            if not customer.preferred_config:
+                # Build detailed config text: "iPhone 11 128GB" + cấu hình nếu có
+                config_text = (cfg.ten_san_pham or '').strip()
+                extra_config = (cfg.cau_hinh or '').strip()
+                if extra_config and extra_config not in config_text:
+                    config_text = f'{config_text} ({extra_config})' if config_text else extra_config
+                config_text = _truncate_text(config_text, 255)
+                if config_text:
+                    customer.preferred_config = config_text
+                    _sync_fields.append('preferred_config')
+            if not customer.product_interest_latest and linked_pi.product:
+                customer.product_interest_latest = linked_pi.product.base_name
+                _sync_fields.append('product_interest_latest')
+            if not customer.preferred_storage and linked_pi.preferred_storage:
+                customer.preferred_storage = linked_pi.preferred_storage
+                _sync_fields.append('preferred_storage')
+
+        # Also sync product_interest_latest from any product
+        if not customer.product_interest_latest:
+            first_pi = product_interests.first()
+            if first_pi and first_pi.product:
+                customer.product_interest_latest = first_pi.product.base_name
+                if 'product_interest_latest' not in _sync_fields:
+                    _sync_fields.append('product_interest_latest')
+
+        if _sync_fields:
+            _sync_fields.append('updated_at')
+            customer.save(update_fields=_sync_fields)
+
+    # === REFERENCE PRICE for this customer's interest ===
+    ref_prices_for_customer = []
+    interest_name = customer.product_interest_latest or ''
+    if interest_name:
+        normalized = _normalize_interest_text(interest_name)
+        if normalized:
+            # Try exact model match first (e.g. "iPhone 11" not "iPhone 11 Pro")
+            ref_prices_for_customer = list(
+                ReferencePrice.objects.filter(
+                    model_name__iexact=normalized
+                ).order_by('price')[:10]
+            )
+            # If no exact match, try contains but only with word boundary
+            if not ref_prices_for_customer:
+                # Add space after to avoid "iPhone 11" matching "iPhone 11 Pro"
+                candidates = ReferencePrice.objects.filter(
+                    model_name__icontains=normalized
+                ).order_by('price')
+                # Filter: only keep entries where model_name matches exactly
+                # (normalized is a complete word prefix)
+                exact_matches = [
+                    r for r in candidates
+                    if r.model_name.lower().strip() == normalized.lower()
+                ]
+                if exact_matches:
+                    ref_prices_for_customer = exact_matches[:10]
+                else:
+                    ref_prices_for_customer = list(candidates[:10])
+
+    # === PRODUCT SPEC for customer's interest ===
+    from .product_models import ProductSpec
+    product_spec = None
+    if interest_name:
+        # Try from linked product interest first
+        if product_interests.exists():
+            first_pi = product_interests.first()
+            if first_pi and first_pi.product:
+                product_spec = ProductSpec.objects.filter(product=first_pi.product).first()
+
+        # If no spec from linked interest, try by name
+        if not product_spec:
+            product_match = _find_product_for_interest_name(interest_name)
+            if product_match:
+                product_spec = ProductSpec.objects.filter(product=product_match).first()
+    # ProductSpec on the detail page is display-only; do not persist it into preferred_config.
+
+    context = {
+        'customer': customer,
+        'leads': leads,
+        'activities': activities,
+        'quotes': quotes,
+        'product_interests': product_interests,
+        'unmatched_interests': unmatched_interests,
+        # History lists
+        'product_interest_list': customer.product_interest_list or [],
+        'need_type_list': customer.need_type_list or [],
+        'intent_list': customer.intent_list or [],
+        'intent_detail_list': customer.intent_detail_list or [],
+        'conversations': conversations,
+        # Reference prices & specs
+        'ref_price_count': ref_price_count,
+        'ref_brand_count': ref_brand_count,
+        'ref_prices_for_customer': ref_prices_for_customer,
+        'product_spec': product_spec,
+    }
+
+    return render(request, 'core/sales_customer_detail.html', context)
+
+
+@login_required
+@require_http_methods(["GET"])
+def sales_lead_detail(request, lead_id):
+    """
+    Chi tiết 1 Lead: info, activities timeline, quotes
+    URL: /sales/lead/<uuid>/
+    """
+    lead = get_object_or_404(
+        SalesLead.objects.select_related('customer', 'product', 'assigned_to'),
+        id=lead_id
+    )
+
+    activities = SalesActivity.objects.filter(
+        lead=lead
+    ).select_related('performed_by').order_by('-created_at')
+
+    quotes = PriceQuote.objects.filter(
+        lead=lead
+    ).select_related('product', 'product_config').order_by('-created_at')
+
+    context = {
+        'lead': lead,
+        'customer': lead.customer,
+        'activities': activities,
+        'quotes': quotes,
+        'status_choices': SalesLead.STATUS_CHOICES,
+    }
+
+    return render(request, 'core/sales_lead_detail.html', context)
+
+
+# ==================================================================
+# CSV Export / Import — FileDBchuan format
+# ==================================================================
+
+@login_required
+def sales_export_csv(request):
+    """
+    GET /sales/export-csv/
+    Export all SalesCustomer to beautifully formatted XLSX.
+    """
+    from django.http import HttpResponse
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side, numbers
+    from openpyxl.utils import get_column_letter
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = 'Khách hàng'
+
+    # ── Styles ──
+    header_fill = PatternFill(start_color='1E3A5F', end_color='1E3A5F', fill_type='solid')
+    header_font = Font(name='Arial', size=11, bold=True, color='FFFFFF')
+    header_align = Alignment(horizontal='center', vertical='center', wrap_text=True)
+
+    data_font = Font(name='Arial', size=10)
+    data_align = Alignment(vertical='top', wrap_text=True)
+    center_align = Alignment(horizontal='center', vertical='top', wrap_text=True)
+
+    thin_border = Border(
+        left=Side(style='thin', color='D0D5DD'),
+        right=Side(style='thin', color='D0D5DD'),
+        top=Side(style='thin', color='D0D5DD'),
+        bottom=Side(style='thin', color='D0D5DD'),
+    )
+
+    row_even_fill = PatternFill(start_color='F0F4F8', end_color='F0F4F8', fill_type='solid')
+    row_odd_fill = PatternFill(fill_type=None)
+
+    # Need type colors
+    need_colors = {
+        'Mua hàng mới': PatternFill(start_color='DCFCE7', end_color='DCFCE7', fill_type='solid'),
+        'Hỏi giá': PatternFill(start_color='FEF3C7', end_color='FEF3C7', fill_type='solid'),
+        'Sửa chữa': PatternFill(start_color='FEE2E2', end_color='FEE2E2', fill_type='solid'),
+        'Bảo hành': PatternFill(start_color='FED7AA', end_color='FED7AA', fill_type='solid'),
+        'Tìm cửa hàng': PatternFill(start_color='E0E7FF', end_color='E0E7FF', fill_type='solid'),
+        'Không rõ nhu cầu': PatternFill(start_color='F3F4F6', end_color='F3F4F6', fill_type='solid'),
+    }
+
+    phone_font = Font(name='Arial', size=10, color='1D4ED8')
+
+    # ── Headers ──
+    headers = [
+        'Họ tên', 'SĐT', 'Địa chỉ', 'Nguồn', 'Cửa hàng',
+        'SP quan tâm', 'Cấu hình', 'Dung lượng',
+        'Budget min', 'Budget max', 'Nhu cầu', 'Tổng chi tiêu',
+        'Liên hệ gần nhất', 'Ngày tạo', 'Ghi chú',
+        'Dung lượng SP', 'Giá tham khảo',
+        'Màn hình', 'Chip', 'RAM', 'ROM', 'Cam sau', 'Cam trước',
+    ]
+
+    # Column widths
+    col_widths = [18, 16, 20, 12, 28, 22, 25, 12, 14, 14, 15, 14, 16, 16, 20, 12, 28, 30, 30, 10, 18, 30, 30]
+
+    for col_idx, (header, width) in enumerate(zip(headers, col_widths), 1):
+        cell = ws.cell(row=1, column=col_idx, value=header)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = header_align
+        cell.border = thin_border
+        ws.column_dimensions[get_column_letter(col_idx)].width = width
+
+    # ── Data ──
+    customers = SalesCustomer.objects.all().order_by(
+        F('last_contact_at').desc(nulls_last=True),
+        F('updated_at').desc(nulls_last=True),
+    )
+
+    for row_idx, c in enumerate(customers, 2):
+        spec = _get_spec_for_customer(c)
+        ref_price_text = _get_ref_price_text(c)
+
+        # Normalize phone
+        phone_raw = c.phone or ''
+        if phone_raw:
+            phone_clean = phone_raw.replace('.0', '').strip()
+            if phone_clean.isdigit() and len(phone_clean) == 9:
+                phone_clean = '0' + phone_clean
+            phone_raw = phone_clean
+
+        need_display = c.get_need_type_latest_display() if c.need_type_latest else ''
+
+        row_data = [
+            c.name or '',
+            phone_raw,
+            c.address or '',
+            c.get_source_display() if c.source else '',
+            c.get_preferred_store_display() if c.preferred_store else '',
+            c.product_interest_latest or '',
+            c.preferred_config or '',
+            c.preferred_storage or '',
+            int(c.budget_min) if c.budget_min else None,
+            int(c.budget_max) if c.budget_max else None,
+            need_display,
+            int(c.total_spent) if c.total_spent else 0,
+            format_local_datetime(c.last_contact_at),
+            format_local_datetime(c.created_at),
+            c.notes or '',
+            c.preferred_storage or '',
+            ref_price_text,
+            (spec.man_hinh or '') if spec else '',
+            (spec.chip or '') if spec else '',
+            (spec.ram or '') if spec else '',
+            (spec.rom_specs or '') if spec else '',
+            (spec.camera_sau or '') if spec else '',
+            (spec.camera_truoc or '') if spec else '',
+        ]
+
+        bg_fill = row_even_fill if row_idx % 2 == 0 else row_odd_fill
+
+        for col_idx, value in enumerate(row_data, 1):
+            cell = ws.cell(row=row_idx, column=col_idx, value=value)
+            cell.font = data_font
+            cell.alignment = data_align
+            cell.border = thin_border
+            if bg_fill.fill_type:
+                cell.fill = bg_fill
+
+        # Phone column: text format + blue color
+        phone_cell = ws.cell(row=row_idx, column=2)
+        phone_cell.font = phone_font
+        phone_cell.number_format = '@'  # Text format
+        phone_cell.alignment = center_align
+
+        # Budget columns: VNĐ number format
+        for budget_col in [9, 10, 12]:
+            budget_cell = ws.cell(row=row_idx, column=budget_col)
+            if budget_cell.value is not None and budget_cell.value != 0:
+                budget_cell.number_format = '#,##0'
+            budget_cell.alignment = center_align
+
+        # Need type: colored background
+        need_cell = ws.cell(row=row_idx, column=11)
+        need_cell.alignment = center_align
+        if need_display in need_colors:
+            need_cell.fill = need_colors[need_display]
+            need_cell.font = Font(name='Arial', size=10, bold=True)
+
+        # Center-align some columns
+        for center_col in [4, 5, 8, 13, 14, 16, 20]:
+            ws.cell(row=row_idx, column=center_col).alignment = center_align
+
+    # ── Freeze top row ──
+    ws.freeze_panes = 'A2'
+
+    # ── Auto-filter ──
+    ws.auto_filter.ref = f'A1:{get_column_letter(len(headers))}{ws.max_row}'
+
+    # ── Row height ──
+    ws.row_dimensions[1].height = 32
+    for r in range(2, ws.max_row + 1):
+        ws.row_dimensions[r].height = 22
+
+    # ── Response ──
+    response = HttpResponse(
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    )
+    filename = 'KhachHang_DB_{}.xlsx'.format(
+        format_local_datetime(timezone.now(), fmt='%Y%m%d_%H%M')
+    )
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    wb.save(response)
+    return response
+
+
+@login_required
+@require_http_methods(["POST"])
+def sales_sync_gsheet(request):
+    """POST /sales/sync-gsheet/ — Start async sync for master + daily workbook"""
+    from .gsheet_sync import start_sheet_targets_background
+    try:
+        result = start_sheet_targets_background()
+        return JsonResponse(result)
+    except Exception as exc:
+        return JsonResponse({
+            'ok': False,
+            'error': str(exc),
+            'message': 'Sync Google Sheet thất bại',
+        }, status=500)
+
+
+@login_required
+@require_http_methods(["POST"])
+def sales_sync_gsheet_master(request):
+    """POST /sales/sync-gsheet/master/ — Start async sync for the master workbook"""
+    from .gsheet_sync import start_master_sync_background
+    try:
+        result = start_master_sync_background()
+        return JsonResponse(result)
+    except Exception as exc:
+        return JsonResponse({
+            'ok': False,
+            'error': str(exc),
+            'message': 'Sync Google Sheet master thất bại',
+        }, status=500)
+
+
+@login_required
+@require_http_methods(["POST"])
+def sales_sync_gsheet_daily(request):
+    """POST /sales/sync-gsheet/daily/ — Start async sync for the daily workbook"""
+    from .gsheet_sync import start_daily_sync_background
+    try:
+        result = start_daily_sync_background()
+        return JsonResponse(result)
+    except Exception as exc:
+        return JsonResponse({
+            'ok': False,
+            'error': str(exc),
+            'message': 'Sync Google Sheet daily thất bại',
+        }, status=500)
+
+
+@login_required
+@require_http_methods(["GET"])
+def sales_sync_gsheet_daily_status(request):
+    """GET /sales/sync-gsheet/daily/status/ — Read async status for the daily workbook"""
+    from .gsheet_sync import get_daily_sync_status
+    try:
+        return JsonResponse(get_daily_sync_status())
+    except Exception as exc:
+        return JsonResponse({
+            'ok': False,
+            'state': 'failed',
+            'error': str(exc),
+            'message': 'Không đọc được trạng thái sync daily',
+        }, status=500)
+
+
+@login_required
+@require_http_methods(["GET"])
+def sales_sync_gsheet_status(request):
+    """GET /sales/sync-gsheet/status/ — Read async status for the combined Google Sheet sync"""
+    from .gsheet_sync import get_sheet_targets_sync_status
+    try:
+        return JsonResponse(get_sheet_targets_sync_status())
+    except Exception as exc:
+        return JsonResponse({
+            'ok': False,
+            'state': 'failed',
+            'error': str(exc),
+            'message': 'Không đọc được trạng thái sync Google Sheet',
+        }, status=500)
+
+
+@login_required
+@require_http_methods(["POST"])
+def sales_import_csv(request):
+    """
+    POST /sales/import-csv/
+    Import SalesCustomer from CSV. Match by SĐT (phone).
+    """
+    import csv
+    import io
+    from django.http import JsonResponse
+
+    csv_file = request.FILES.get('csv_file')
+    if not csv_file:
+        return JsonResponse({'ok': False, 'error': 'Chưa chọn file CSV'})
+
+    try:
+        content = csv_file.read().decode('utf-8-sig')
+    except UnicodeDecodeError:
+        content = csv_file.read().decode('latin-1')
+
+    reader = csv.DictReader(io.StringIO(content))
+
+    created = 0
+    updated = 0
+    skipped = 0
+    errors = []
+
+    for i, row in enumerate(reader, start=2):
+        phone = (row.get('SĐT') or row.get('SDT') or '').strip()
+        name = (row.get('Họ tên') or row.get('Ho ten') or '').strip()
+
+        if not phone and not name:
+            skipped += 1
+            continue
+
+        # Prepare data
+        data = {}
+        if name:
+            data['name'] = name
+        if row.get('Địa chỉ', '').strip():
+            data['address'] = row['Địa chỉ'].strip()
+        if row.get('Cửa hàng', '').strip() or row.get('Cửa hàng ', '').strip():
+            store_text = (row.get('Cửa hàng') or row.get('Cửa hàng ')).strip()
+            norm = SalesCustomer.normalize_store(store_text)
+            if norm:
+                data['preferred_store'] = norm
+        if row.get('SP quan tâm mới nhất', '').strip():
+            data['product_interest_latest'] = row['SP quan tâm mới nhất'].strip()
+        if row.get('Cấu hình mong muốn', '').strip():
+            data['preferred_config'] = row['Cấu hình mong muốn'].strip()
+        if row.get('Dung lượng mong muốn', '').strip():
+            data['preferred_storage'] = row['Dung lượng mong muốn'].strip()
+        if row.get('Nhu cầu mới nhất', '').strip():
+            data['need_type_latest'] = row['Nhu cầu mới nhất'].strip()
+        if row.get('Ghi chú', '').strip():
+            data['notes'] = row['Ghi chú'].strip()
+
+        # Parse budget
+        for field, key in [('budget_min', 'Budget min'), ('budget_max', 'Budget max')]:
+            val = (row.get(key) or '').strip().replace('.', '').replace(',', '')
+            if val:
+                try:
+                    data[field] = int(val)
+                except ValueError:
+                    pass
+
+        # Parse total_spent
+        spent_val = (row.get('Tổng chi tiêu') or '').strip().replace('.', '').replace(',', '')
+        if spent_val:
+            try:
+                data['total_spent'] = int(spent_val)
+            except ValueError:
+                pass
+
+        # Source mapping
+        source_text = (row.get('Nguồn') or '').strip().lower()
+        source_map = {
+            'facebook': 'facebook', 'fb': 'facebook', 'facebook messenger': 'facebook',
+            'zalo': 'zalo',
+            'website': 'web', 'web': 'web',
+            'cửa hàng': 'walk_in', 'walk_in': 'walk_in',
+            'giới thiệu': 'referral', 'referral': 'referral',
+            'quảng cáo': 'ads', 'ads': 'ads',
+            'hotline': 'hotline',
+        }
+        if source_text in source_map:
+            data['source'] = source_map[source_text]
+
+        if not data:
+            skipped += 1
+            continue
+
+        try:
+            if phone:
+                obj, is_created = SalesCustomer.objects.update_or_create(
+                    phone=phone,
+                    defaults=data
+                )
+            else:
+                # No phone — create with a placeholder
+                obj = SalesCustomer.objects.create(
+                    phone=f"unknown_{i}_{timezone.now().strftime('%H%M%S')}",
+                    **data
+                )
+                is_created = True
+
+            if is_created:
+                created += 1
+            else:
+                updated += 1
+        except Exception as e:
+            errors.append(f"Row {i}: {str(e)[:80]}")
+            skipped += 1
+
+    return JsonResponse({
+        'ok': True,
+        'created': created,
+        'updated': updated,
+        'skipped': skipped,
+        'errors': errors[:20],
+        'message': f'Import xong! Tạo mới: {created}, Cập nhật: {updated}, Bỏ qua: {skipped}',
+    })
+
+
+def _get_spec_for_customer(customer):
+    """Helper: get ProductSpec for customer's product interest"""
+    from .product_models import ProductSpec
+
+    product = _find_product_for_interest_name(customer.product_interest_latest)
+    if product:
+        return ProductSpec.objects.filter(product=product).first()
+    return None
+
+
+def _get_ref_price_text(customer):
+    """Helper: get reference price range text"""
+    from .product_models import ReferencePrice
+
+    interest = customer.product_interest_latest
+    if not interest:
+        return ''
+
+    normalized = _normalize_interest_text(interest)
+
+    prices = ReferencePrice.objects.filter(
+        model_name__iexact=normalized
+    ).order_by('price')
+
+    if not prices.exists():
+        return ''
+
+    items = [f"{p.rom}: {p.get_price_display()}" for p in prices[:5]]
+    return '\n'.join(items)

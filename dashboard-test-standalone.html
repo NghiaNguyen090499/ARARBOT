@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard Test - Standalone</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; background: #f5f5f5; padding: 20px; }
+        .container { max-width: 1200px; margin: 0 auto; }
+        .header { background: #2c3e50; color: white; padding: 20px; border-radius: 5px; margin-bottom: 20px; }
+        .section { background: white; padding: 20px; margin-bottom: 20px; border-radius: 5px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); }
+        .section h2 { color: #2c3e50; margin-bottom: 15px; border-bottom: 2px solid #3498db; padding-bottom: 10px; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; color: #333; }
+        input, textarea, select { width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 4px; font-family: monospace; }
+        button { background: #3498db; color: white; padding: 10px 20px; border: none; border-radius: 4px; cursor: pointer; margin-right: 10px; margin-top: 10px; }
+        button:hover { background: #2980b9; }
+        button.danger { background: #e74c3c; }
+        button.danger:hover { background: #c0392b; }
+        button.success { background: #27ae60; }
+        button.success:hover { background: #229954; }
+        .output { background: #ecf0f1; padding: 15px; border-radius: 4px; margin-top: 10px; max-height: 400px; overflow-y: auto; font-size: 12px; }
+        .log-entry { margin-bottom: 10px; padding: 10px; background: white; border-left: 3px solid #3498db; }
+        .log-entry.success { border-left-color: #27ae60; }
+        .log-entry.error { border-left-color: #e74c3c; }
+        .log-entry.warning { border-left-color: #f39c12; }
+        .log-entry.info { border-left-color: #3498db; }
+        .timestamp { color: #7f8c8d; font-size: 11px; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        @media (max-width: 768px) { .grid { grid-template-columns: 1fr; } }
+        .status { padding: 10px; border-radius: 4px; margin-bottom: 10px; }
+        .status.ok { background: #d4edda; color: #155724; }
+        .status.error { background: #f8d7da; color: #721c24; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🧪 Dashboard API Test - Standalone</h1>
+            <p>Test tương tác với Dashboard API để debug message deduplication</p>
+        </div>
+
+        <div class="grid">
+            <!-- LEFT COLUMN: Configuration -->
+            <div>
+                <div class="section">
+                    <h2>⚙️ Configuration</h2>
+                    <div class="form-group">
+                        <label>Dashboard URL:</label>
+                        <input type="text" id="dashboardUrl" value="http://localhost:8000" placeholder="http://localhost:8000">
+                    </div>
+                    <div class="form-group">
+                        <label>API Token:</label>
+                        <input type="text" id="apiToken" placeholder="Your Bearer Token">
+                    </div>
+                    <div class="form-group">
+                        <label>Session ID:</label>
+                        <input type="text" id="sessionId" value="web:test_user_123" placeholder="web:test_user_123">
+                    </div>
+                    <div class="form-group">
+                        <label>User ID:</label>
+                        <input type="text" id="userId" value="test_user_123" placeholder="test_user_123">
+                    </div>
+                    <button class="success" onclick="testConnection()">🔗 Test Connection</button>
+                    <button onclick="clearLogs()">🗑️ Clear Logs</button>
+                </div>
+
+                <div class="section">
+                    <h2>📤 Send Message (Inbound)</h2>
+                    <div class="form-group">
+                        <label>Message Text:</label>
+                        <textarea id="messageText" placeholder="Enter message text" rows="3">Hello from test</textarea>
+                    </div>
+                    <div class="form-group">
+                        <label>Channel:</label>
+                        <select id="channel">
+                            <option value="web">Web</option>
+                            <option value="facebook">Facebook</option>
+                            <option value="zalo">Zalo</option>
+                        </select>
+                    </div>
+                    <button class="success" onclick="sendMessage()">📨 Send Message</button>
+                </div>
+
+                <div class="section">
+                    <h2>🤖 Send Bot Response</h2>
+                    <div class="form-group">
+                        <label>Bot Response Text:</label>
+                        <textarea id="botResponseText" placeholder="Enter bot response" rows="3">Bot response message</textarea>
+                    </div>
+                    <button class="success" onclick="sendBotResponse()">🤖 Send Bot Response</button>
+                </div>
+            </div>
+
+            <!-- RIGHT COLUMN: Actions & Logs -->
+            <div>
+                <div class="section">
+                    <h2>🔍 Get Messages</h2>
+                    <div class="form-group">
+                        <label>Since (ISO timestamp, optional):</label>
+                        <input type="text" id="sinceTimestamp" placeholder="2025-10-25T08:00:00Z">
+                    </div>
+                    <button onclick="getMessages()">📥 Get All Messages</button>
+                    <button onclick="getNewMessages()">📥 Get New Messages (Since)</button>
+                    <button onclick="getConversation()">📋 Get Conversation Info</button>
+                </div>
+
+                <div class="section">
+                    <h2>🧹 Utilities</h2>
+                    <button onclick="generateSessionId()">🆔 Generate New Session ID</button>
+                    <button onclick="getCurrentTimestamp()">⏰ Get Current Timestamp</button>
+                    <button onclick="copyLastMessageId()">📋 Copy Last Message ID</button>
+                    <button class="danger" onclick="deleteAllMessages()">🗑️ Delete All Messages (Dangerous!)</button>
+                </div>
+
+                <div class="section">
+                    <h2>📊 Logs</h2>
+                    <div id="status" class="status" style="display:none;"></div>
+                    <div id="logs" class="output"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let lastMessageId = null;
+        let lastResponse = null;
+
+        function log(message, type = 'info') {
+            const logsDiv = document.getElementById('logs');
+            const entry = document.createElement('div');
+            entry.className = `log-entry ${type}`;
+            const timestamp = new Date().toLocaleTimeString();
+            entry.innerHTML = `<span class="timestamp">${timestamp}</span><br>${escapeHtml(message)}`;
+            logsDiv.insertBefore(entry, logsDiv.firstChild);
+            
+            // Keep only last 50 logs
+            while (logsDiv.children.length > 50) {
+                logsDiv.removeChild(logsDiv.lastChild);
+            }
+        }
+
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+
+        function showStatus(message, type = 'ok') {
+            const statusDiv = document.getElementById('status');
+            statusDiv.className = `status ${type}`;
+            statusDiv.textContent = message;
+            statusDiv.style.display = 'block';
+            setTimeout(() => { statusDiv.style.display = 'none'; }, 5000);
+        }
+
+        function clearLogs() {
+            document.getElementById('logs').innerHTML = '';
+            log('Logs cleared', 'info');
+        }
+
+        async function testConnection() {
+            const url = document.getElementById('dashboardUrl').value;
+            const token = document.getElementById('apiToken').value;
+            
+            if (!token) {
+                showStatus('❌ API Token is required', 'error');
+                return;
+            }
+
+            try {
+                log(`🔗 Testing connection to ${url}...`, 'info');
+                const response = await fetch(`${url}/api_dashboard/`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    log(`✅ Connection successful: ${JSON.stringify(data)}`, 'success');
+                    showStatus('✅ Connection successful', 'ok');
+                } else {
+                    log(`❌ Connection failed: ${response.status} ${response.statusText}`, 'error');
+                    showStatus('❌ Connection failed', 'error');
+                }
+            } catch (error) {
+                log(`❌ Error: ${error.message}`, 'error');
+                showStatus('❌ Error: ' + error.message, 'error');
+            }
+        }
+
+        async function sendMessage() {
+            const url = document.getElementById('dashboardUrl').value;
+            const token = document.getElementById('apiToken').value;
+            const sessionId = document.getElementById('sessionId').value;
+            const userId = document.getElementById('userId').value;
+            const channel = document.getElementById('channel').value;
+            const text = document.getElementById('messageText').value;
+
+            if (!token || !sessionId || !text) {
+                showStatus('❌ Missing required fields', 'error');
+                return;
+            }
+
+            try {
+                log(`📨 Sending message: "${text}"`, 'info');
+                const response = await fetch(`${url}/api_dashboard/inbound/`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        channel: channel,
+                        user_id: userId,
+                        session_id: sessionId,
+                        message: {
+                            type: 'text',
+                            text: text,
+                            attachments: []
+                        },
+                        timestamp: Date.now(),
+                        raw: { source: 'test-standalone' }
+                    })
+                });
+
+                const data = await response.json();
+                if (response.ok) {
+                    log(`✅ Message sent: ${JSON.stringify(data)}`, 'success');
+                    showStatus('✅ Message sent', 'ok');
+                } else {
+                    log(`❌ Failed: ${JSON.stringify(data)}`, 'error');
+                    showStatus('❌ Failed to send message', 'error');
+                }
+            } catch (error) {
+                log(`❌ Error: ${error.message}`, 'error');
+                showStatus('❌ Error: ' + error.message, 'error');
+            }
+        }
+
+        async function sendBotResponse() {
+            const url = document.getElementById('dashboardUrl').value;
+            const token = document.getElementById('apiToken').value;
+            const sessionId = document.getElementById('sessionId').value;
+            const text = document.getElementById('botResponseText').value;
+
+            if (!token || !sessionId || !text) {
+                showStatus('❌ Missing required fields', 'error');
+                return;
+            }
+
+            try {
+                log(`🤖 Sending bot response: "${text}"`, 'info');
+                const response = await fetch(`${url}/api_dashboard/send/`, {
+                    method: 'POST',
+                    headers: {
+                        'Authorization': `Bearer ${token}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        session_id: sessionId,
+                        text: text
+                    })
+                });
+
+                const data = await response.json();
+                if (response.ok) {
+                    log(`✅ Bot response sent: ${JSON.stringify(data)}`, 'success');
+                    lastResponse = data;
+                    showStatus('✅ Bot response sent', 'ok');
+                } else {
+                    log(`❌ Failed: ${JSON.stringify(data)}`, 'error');
+                    showStatus('❌ Failed to send bot response', 'error');
+                }
+            } catch (error) {
+                log(`❌ Error: ${error.message}`, 'error');
+                showStatus('❌ Error: ' + error.message, 'error');
+            }
+        }
+
+        async function getMessages() {
+            const url = document.getElementById('dashboardUrl').value;
+            const token = document.getElementById('apiToken').value;
+            const sessionId = document.getElementById('sessionId').value;
+
+            if (!token || !sessionId) {
+                showStatus('❌ Missing required fields', 'error');
+                return;
+            }
+
+            try {
+                log(`📥 Fetching all messages for session: ${sessionId}`, 'info');
+                const response = await fetch(`${url}/api_dashboard/messages/?session_id=${encodeURIComponent(sessionId)}`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                const data = await response.json();
+                if (response.ok) {
+                    log(`✅ Got ${data.messages.length} messages:`, 'success');
+                    data.messages.forEach((msg, idx) => {
+                        lastMessageId = msg.id;
+                        log(`  [${idx}] ${msg.direction.toUpperCase()}: ${msg.text?.substring(0, 50)} (ID: ${msg.id})`, 'info');
+                    });
+                    showStatus(`✅ Got ${data.messages.length} messages`, 'ok');
+                } else {
+                    log(`❌ Failed: ${JSON.stringify(data)}`, 'error');
+                    showStatus('❌ Failed to get messages', 'error');
+                }
+            } catch (error) {
+                log(`❌ Error: ${error.message}`, 'error');
+                showStatus('❌ Error: ' + error.message, 'error');
+            }
+        }
+
+        async function getNewMessages() {
+            const url = document.getElementById('dashboardUrl').value;
+            const token = document.getElementById('apiToken').value;
+            const sessionId = document.getElementById('sessionId').value;
+            const since = document.getElementById('sinceTimestamp').value;
+
+            if (!token || !sessionId) {
+                showStatus('❌ Missing required fields', 'error');
+                return;
+            }
+
+            try {
+                let queryUrl = `${url}/api_dashboard/messages/?session_id=${encodeURIComponent(sessionId)}`;
+                if (since) {
+                    queryUrl += `&since=${encodeURIComponent(since)}`;
+                    log(`📥 Fetching messages since: ${since}`, 'info');
+                } else {
+                    log(`📥 Fetching new messages (no since filter)`, 'info');
+                }
+
+                const response = await fetch(queryUrl, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                const data = await response.json();
+                if (response.ok) {
+                    log(`✅ Got ${data.messages.length} new messages:`, 'success');
+                    data.messages.forEach((msg, idx) => {
+                        lastMessageId = msg.id;
+                        log(`  [${idx}] ${msg.direction.toUpperCase()}: ${msg.text?.substring(0, 50)} (ID: ${msg.id})`, 'info');
+                    });
+                    showStatus(`✅ Got ${data.messages.length} new messages`, 'ok');
+                } else {
+                    log(`❌ Failed: ${JSON.stringify(data)}`, 'error');
+                    showStatus('❌ Failed to get messages', 'error');
+                }
+            } catch (error) {
+                log(`❌ Error: ${error.message}`, 'error');
+                showStatus('❌ Error: ' + error.message, 'error');
+            }
+        }
+
+        async function getConversation() {
+            const url = document.getElementById('dashboardUrl').value;
+            const token = document.getElementById('apiToken').value;
+            const sessionId = document.getElementById('sessionId').value;
+
+            if (!token || !sessionId) {
+                showStatus('❌ Missing required fields', 'error');
+                return;
+            }
+
+            try {
+                log(`📋 Fetching conversation info for: ${sessionId}`, 'info');
+                const response = await fetch(`${url}/api_dashboard/conversation/?session_id=${encodeURIComponent(sessionId)}`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+
+                const data = await response.json();
+                if (response.ok) {
+                    log(`✅ Conversation info: ${JSON.stringify(data.conversation, null, 2)}`, 'success');
+                    showStatus('✅ Got conversation info', 'ok');
+                } else {
+                    log(`❌ Failed: ${JSON.stringify(data)}`, 'error');
+                    showStatus('❌ Failed to get conversation', 'error');
+                }
+            } catch (error) {
+                log(`❌ Error: ${error.message}`, 'error');
+                showStatus('❌ Error: ' + error.message, 'error');
+            }
+        }
+
+        function generateSessionId() {
+            const newId = `web:test_${Date.now()}`;
+            document.getElementById('sessionId').value = newId;
+            log(`🆔 Generated new session ID: ${newId}`, 'info');
+        }
+
+        function getCurrentTimestamp() {
+            const ts = new Date().toISOString();
+            document.getElementById('sinceTimestamp').value = ts;
+            log(`⏰ Current timestamp: ${ts}`, 'info');
+        }
+
+        function copyLastMessageId() {
+            if (lastMessageId) {
+                navigator.clipboard.writeText(lastMessageId);
+                log(`📋 Copied message ID: ${lastMessageId}`, 'success');
+                showStatus('✅ Message ID copied', 'ok');
+            } else {
+                log(`❌ No message ID to copy`, 'error');
+                showStatus('❌ No message ID available', 'error');
+            }
+        }
+
+        function deleteAllMessages() {
+            if (confirm('⚠️ Are you sure? This will delete all messages for this session!')) {
+                log('🗑️ Delete functionality not implemented yet', 'warning');
+            }
+        }
+
+        // Initialize
+        log('🚀 Dashboard Test Tool Ready', 'success');
+    </script>
+</body>
+</html>
+

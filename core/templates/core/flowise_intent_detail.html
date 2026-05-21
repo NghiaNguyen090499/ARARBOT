@@ -1,0 +1,331 @@
+{% extends 'core/base.html' %}
+
+{% block title %}Chi tiết Intent Flowise{% endblock %}
+
+{% block extra_css %}
+<style>
+    .intent-detail-page {
+        max-width: 1280px;
+        margin: 0 auto;
+        padding: 1rem 1.25rem 1.5rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.95rem;
+    }
+
+    .top-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.6rem;
+        flex-wrap: wrap;
+    }
+
+    .back-link {
+        color: #0c3357;
+        text-decoration: none;
+        font-weight: 650;
+        font-size: 0.84rem;
+    }
+
+    .record-time {
+        font-size: 0.76rem;
+        color: #64748b;
+    }
+
+    .grid {
+        display: grid;
+        grid-template-columns: 1.6fr 1fr;
+        gap: 0.9rem;
+    }
+
+    .card {
+        background: var(--card);
+        border: 1px solid rgba(148, 163, 184, 0.24);
+        border-radius: 1rem;
+        padding: 0.95rem;
+        box-shadow: 0 10px 22px rgba(15, 23, 42, 0.08);
+    }
+
+    .card h3 {
+        margin: 0 0 0.55rem;
+        font-size: 0.9rem;
+        color: #0f172a;
+    }
+
+    .meta-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.55rem;
+    }
+
+    .meta-item {
+        padding: 0.5rem 0.55rem;
+        border-radius: 0.7rem;
+        background: #f8fafc;
+        border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+
+    .meta-label {
+        font-size: 0.66rem;
+        color: #64748b;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        font-weight: 650;
+    }
+
+    .meta-value {
+        margin-top: 0.24rem;
+        font-size: 0.8rem;
+        color: #0f172a;
+        word-break: break-word;
+    }
+
+    .content-block {
+        margin-top: 0.7rem;
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        border-radius: 0.82rem;
+        padding: 0.72rem 0.75rem;
+        background: #ffffff;
+    }
+
+    .content-label {
+        font-size: 0.68rem;
+        color: #64748b;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        font-weight: 650;
+    }
+
+    .content-text {
+        margin-top: 0.35rem;
+        font-size: 0.85rem;
+        line-height: 1.6;
+        color: #0f172a;
+        white-space: pre-wrap;
+        word-break: break-word;
+    }
+
+    .review-form {
+        display: flex;
+        flex-direction: column;
+        gap: 0.72rem;
+    }
+
+    .field {
+        display: flex;
+        flex-direction: column;
+        gap: 0.28rem;
+    }
+
+    .field label {
+        font-size: 0.68rem;
+        color: #64748b;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        font-weight: 650;
+    }
+
+    .field select,
+    .field textarea {
+        width: 100%;
+        border: 1px solid rgba(148, 163, 184, 0.4);
+        border-radius: 0.72rem;
+        font-size: 0.82rem;
+        color: #0f172a;
+        background: #ffffff;
+        padding: 0.55rem 0.68rem;
+    }
+
+    .field select {
+        height: 40px;
+    }
+
+    .field textarea {
+        min-height: 130px;
+        resize: vertical;
+        line-height: 1.45;
+    }
+
+    .field select:focus,
+    .field textarea:focus {
+        outline: none;
+        border-color: #2b628f;
+        box-shadow: 0 0 0 4px rgba(43, 98, 143, 0.14);
+    }
+
+    .btn-row {
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+    }
+
+    .btn-primary {
+        height: 40px;
+        border: 1px solid transparent;
+        border-radius: 0.72rem;
+        padding: 0 0.95rem;
+        font-size: 0.8rem;
+        font-weight: 650;
+        cursor: pointer;
+        background: linear-gradient(135deg, #114473 0%, #0c3357 100%);
+        color: #ffffff;
+    }
+
+    .payload-box {
+        border: 1px solid rgba(148, 163, 184, 0.24);
+        border-radius: 0.86rem;
+        background: #0f172a;
+        color: #e2e8f0;
+        padding: 0.78rem;
+        font-size: 0.74rem;
+        line-height: 1.55;
+        max-height: 420px;
+        overflow: auto;
+        white-space: pre-wrap;
+        word-break: break-word;
+    }
+
+    .helper-note {
+        margin-top: 0.34rem;
+        font-size: 0.72rem;
+        color: #64748b;
+    }
+
+    @media (max-width: 1024px) {
+        .grid {
+            grid-template-columns: 1fr;
+        }
+
+        .meta-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="intent-detail-page">
+    <div class="top-bar">
+        <a href="{% url 'flowise_intents' %}" class="back-link">&larr; Quay lại danh sách intent Flowise</a>
+        <div class="record-time">Tạo lúc: {{ record.created_at|date:"d/m/Y H:i:s" }}</div>
+    </div>
+
+    {% if messages %}
+    <div class="card">
+        {% for message in messages %}
+        <div>{{ message }}</div>
+        {% endfor %}
+    </div>
+    {% endif %}
+
+    <div class="grid">
+        <section class="card">
+            <h3>Thông tin intent</h3>
+            <div class="meta-grid">
+                <div class="meta-item">
+                    <div class="meta-label">Mã phiên</div>
+                    <div class="meta-value">{{ record.session_id }}</div>
+                </div>
+                <div class="meta-item">
+                    <div class="meta-label">Kênh</div>
+                    <div class="meta-value">{{ record.channel|default:"-" }}</div>
+                </div>
+                <div class="meta-item">
+                    <div class="meta-label">Intent</div>
+                    <div class="meta-value">{{ record.intent|default:"-" }}</div>
+                </div>
+                <div class="meta-item">
+                    <div class="meta-label">Loại sự kiện</div>
+                    <div class="meta-value">{{ record.event_type|default:"-" }}</div>
+                </div>
+                <div class="meta-item">
+                    <div class="meta-label">Chi tiết intent</div>
+                    <div class="meta-value">{{ record.intent_detail|default:"-" }}</div>
+                </div>
+                <div class="meta-item">
+                    <div class="meta-label">Intent chi tiết user/bot</div>
+                    <div class="meta-value">{{ record.intent_detail_user|default:"-" }} / {{ record.intent_detail_bot|default:"-" }}</div>
+                </div>
+                <div class="meta-item">
+                    <div class="meta-label">Dừng bot</div>
+                    <div class="meta-value">
+                        {% if record.stop_bot == True %}Có{% elif record.stop_bot == False %}Không{% else %}N/A{% endif %}
+                    </div>
+                </div>
+                <div class="meta-item">
+                    <div class="meta-label">Confidence</div>
+                    <div class="meta-value">{{ record.confidence|default:"-" }}</div>
+                </div>
+            </div>
+
+            <div class="content-block">
+                <div class="content-label">Nội dung sự kiện</div>
+                <div class="content-text">{{ record.event_text|default:"-" }}</div>
+            </div>
+
+            <div class="content-block">
+                <div class="content-label">Câu hỏi khách hàng</div>
+                <div class="content-text">{{ record.user_question|default:"-" }}</div>
+            </div>
+
+            <div class="content-block">
+                <div class="content-label">Trả lời bot</div>
+                <div class="content-text">{{ record.bot_response|default:"-" }}</div>
+                {% if record.reply_source %}
+                <div class="helper-note">nguồn: {{ record.reply_source }}</div>
+                {% endif %}
+            </div>
+
+            <div class="content-block">
+                <div class="content-label">Entities</div>
+                <div class="content-text">{{ record.entities|default:"{}" }}</div>
+            </div>
+        </section>
+
+        <aside class="card">
+            <h3>Đánh giá trả lời tự động</h3>
+            <form method="post" class="review-form">
+                {% csrf_token %}
+                <div class="field">
+                    <label>Trạng thái đánh giá</label>
+                    <select name="review_status">
+                        {% for value, label in review_status_choices %}
+                        <option value="{{ value }}" {% if record.review_status == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="field">
+                    <label>Auto-reply có thể chấp nhận</label>
+                    <select name="auto_reply_acceptable">
+                        <option value="" {% if record.auto_reply_acceptable != True and record.auto_reply_acceptable != False %}selected{% endif %}>Chưa đánh giá</option>
+                        <option value="true" {% if record.auto_reply_acceptable == True %}selected{% endif %}>Có</option>
+                        <option value="false" {% if record.auto_reply_acceptable == False %}selected{% endif %}>Không</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label>Ghi chú đánh giá</label>
+                    <textarea name="review_note" placeholder="Nhập nhận xét để xác định bot có được phép tự động trả lời ở intent này...">{{ record.review_note }}</textarea>
+                </div>
+                <div class="btn-row">
+                    <button type="submit" class="btn-primary">Lưu đánh giá</button>
+                </div>
+            </form>
+
+            <div class="helper-note">
+                Người đánh giá:
+                {% if record.reviewed_by %}
+                {{ record.reviewed_by.username }} ({{ record.reviewed_at|date:"d/m/Y H:i:s" }})
+                {% else %}
+                Chưa có
+                {% endif %}
+            </div>
+
+            <div class="content-block" style="margin-top:0.75rem;">
+                <div class="content-label">Payload</div>
+                <div class="payload-box">{{ payload_json }}</div>
+            </div>
+        </aside>
+    </div>
+</div>
+{% endblock %}

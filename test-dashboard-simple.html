@@ -1,0 +1,954 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Test Dashboard Simple</title>
+  <style>
+    :root{ 
+      --bg:#f7f8fb; 
+      --card:#fff; 
+      --accent:#4f46e5; 
+      --muted:#6b7280; 
+      --radius:12px;
+      --shadow: 0 8px 32px rgba(0,0,0,0.12);
+    }
+    
+    *{box-sizing:border-box}
+    
+    body{
+      font-family:Inter, Roboto, Arial, sans-serif; 
+      margin:0; 
+      background:linear-gradient(180deg,#f8fafc,#ffffff); 
+      color:#0f172a;
+      padding: 20px;
+      min-height: 100vh;
+    }
+    
+    /* Demo content */
+    .demo-content {
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 40px 20px;
+      text-align: center;
+    }
+    
+    .demo-content h1 {
+      color: var(--accent);
+      margin-bottom: 20px;
+    }
+    
+    .demo-content p {
+      color: var(--muted);
+      line-height: 1.6;
+      margin-bottom: 15px;
+    }
+    
+    /* Chat Widget Styles */
+    .chat-widget {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 1000;
+      font-family: Inter, Roboto, Arial, sans-serif;
+    }
+    
+    .widget-toggle {
+      width: 65px;
+      height: 65px;
+      border-radius: 0;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      box-shadow: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      font-size: 28px;
+      transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+      position: relative;
+      overflow: hidden;
+    }
+    
+    .widget-toggle::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: linear-gradient(45deg, transparent, rgba(255,255,255,0.2), transparent);
+      transform: translateX(-100%);
+      transition: transform 0.6s ease;
+    }
+    
+    .widget-toggle:hover::before {
+      transform: translateX(100%);
+    }
+    
+    .widget-toggle:hover {
+      transform: scale(1.05);
+      box-shadow: none;
+      background: transparent;
+    }
+    
+    .widget-toggle:active {
+      transform: scale(0.95) rotate(-2deg);
+      transition: all 0.1s ease;
+    }
+    
+    /* Notification bubble */
+    .notification-bubble {
+      position: absolute;
+      bottom: 70px;
+      right: 0;
+      background: #ff4757;
+      color: white;
+      padding: 8px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+      box-shadow: 0 4px 12px rgba(255,71,87,0.3);
+      animation: bounceIn 0.6s ease-out;
+      z-index: 1001;
+      max-width: 200px;
+    }
+    
+    .notification-bubble::after {
+      content: '';
+      position: absolute;
+      top: 100%;
+      right: 20px;
+      border: 6px solid transparent;
+      border-top-color: #ff4757;
+    }
+    
+    @keyframes bounceIn {
+      0% {
+        opacity: 0;
+        transform: scale(0.3) translateY(20px);
+      }
+      50% {
+        opacity: 1;
+        transform: scale(1.1) translateY(-5px);
+      }
+      100% {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+      }
+    }
+    
+    .widget-toggle.pulse {
+      animation: pulse 2s infinite;
+    }
+    
+    @keyframes pulse {
+      0% {
+        box-shadow: none;
+      }
+      70% {
+        box-shadow: none;
+      }
+      100% {
+        box-shadow: none;
+      }
+    }
+    
+    .notification-bubble.fadeOut {
+      animation: fadeOut 0.5s ease-out forwards;
+    }
+    
+    @keyframes fadeOut {
+      from {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+      }
+      to {
+        opacity: 0;
+        transform: scale(0.8) translateY(-10px);
+      }
+    }
+    
+    .widget-toggle.minimize {
+      background: transparent;
+    }
+    
+    .widget-container {
+      position: absolute;
+      bottom: 80px;
+      right: 0;
+      width: 380px;
+      height: 500px;
+      background: var(--card);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+      border: 1px solid rgba(15,23,42,0.08);
+    }
+    
+    .widget-container.show {
+      display: flex;
+      animation: slideUp 0.3s ease;
+    }
+    
+    @keyframes slideUp {
+      from {
+        opacity: 0;
+        transform: translateY(20px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    
+    .widget-header {
+      background: var(--accent);
+      color: white;
+      padding: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    
+    .widget-title {
+      font-weight: 600;
+      font-size: 16px;
+    }
+    
+    .widget-subtitle {
+      font-size: 12px;
+      opacity: 0.8;
+    }
+    
+    .connection-status {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-left: 8px;
+      display: inline-block;
+      transition: all 0.3s ease;
+    }
+    
+    .connection-status.online {
+      background: #10b981;
+      box-shadow: 0 0 6px rgba(16, 185, 129, 0.5);
+    }
+    
+    .connection-status.offline {
+      background: #ef4444;
+      box-shadow: 0 0 6px rgba(239, 68, 68, 0.5);
+    }
+    
+    .widget-close {
+      background: none;
+      border: none;
+      color: white;
+      cursor: pointer;
+      font-size: 18px;
+      padding: 4px;
+      border-radius: 4px;
+    }
+    
+    .widget-close:hover {
+      background: rgba(255,255,255,0.1);
+    }
+    
+    .widget-messages {
+      flex: 1;
+      padding: 16px;
+      overflow-y: auto;
+      background: #fafbfc;
+    }
+    
+    .message {
+      margin-bottom: 12px;
+      display: flex;
+      opacity: 0;
+      transform: translateY(20px);
+      animation: messageSlideIn 0.5s ease-out forwards;
+    }
+    
+    @keyframes messageSlideIn {
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    
+    .message.user {
+      justify-content: flex-end;
+    }
+    
+    .message.bot {
+      justify-content: flex-start;
+    }
+    
+    .message-bubble {
+      max-width: 100%;
+      padding: 10px 14px;
+      border-radius: 18px;
+      line-height: 1.4;
+      font-size: 14px;
+    }
+    
+    .message-bubble.user {
+      background: linear-gradient(135deg, var(--accent), #8b5cf6);
+      color: white;
+      border-bottom-right-radius: 4px;
+    }
+    
+    .message-bubble.bot {
+      background: white;
+      color: #374151;
+      border: 1px solid #e5e7eb;
+      border-bottom-left-radius: 4px;
+    }
+    
+    .widget-input-container {
+      padding: 16px;
+      background: white;
+      border-top: 1px solid #e5e7eb;
+    }
+    
+    .widget-quick-actions {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    
+    .quick-chip {
+      background: linear-gradient(135deg, #f3f4f6, #ffffff);
+      color: #374151;
+      padding: 8px 16px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      border: 2px solid #e5e7eb;
+      transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+    
+    .quick-chip:hover {
+      background: linear-gradient(135deg, #4f46e5, #8b5cf6);
+      color: white;
+      transform: translateY(-2px) scale(1.05);
+      box-shadow: 0 8px 20px rgba(79,70,229,0.3);
+      border-color: #4f46e5;
+    }
+    
+    .widget-input-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    
+    .widget-input {
+      flex: 1;
+      padding: 12px 18px;
+      border: 2px solid #d1d5db;
+      border-radius: 25px;
+      font-size: 14px;
+      outline: none;
+      transition: all 0.3s ease;
+      background: linear-gradient(135deg, #ffffff, #f8fafc);
+    }
+    
+    .widget-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(79,70,229,0.1);
+      transform: scale(1.02);
+      background: #ffffff;
+    }
+    
+    .widget-send {
+      background: linear-gradient(135deg, var(--accent), #8b5cf6);
+      color: white;
+      border: none;
+      padding: 12px 20px;
+      border-radius: 25px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 600;
+      transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+      box-shadow: 0 4px 12px rgba(79,70,229,0.3);
+    }
+    
+    .widget-send:hover {
+      background: linear-gradient(135deg, #8b5cf6, var(--accent));
+      transform: translateY(-2px) scale(1.05);
+      box-shadow: 0 8px 20px rgba(79,70,229,0.4);
+    }
+    
+    .widget-send:disabled {
+      background: #9ca3af;
+      cursor: not-allowed;
+    }
+    
+    /* Typing indicator */
+    .typing-indicator {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 18px;
+      background: linear-gradient(135deg, #f8fafc, #ffffff);
+      border: 2px solid #e5e7eb;
+      border-radius: 20px;
+      border-bottom-left-radius: 6px;
+      font-size: 14px;
+      color: #6b7280;
+    }
+    
+    .typing-dots {
+      display: flex;
+      gap: 2px;
+    }
+    
+    .typing-dot {
+      width: 8px;
+      height: 8px;
+      background: linear-gradient(135deg, #4f46e5, #8b5cf6);
+      border-radius: 50%;
+      animation: typingPulse 1.4s infinite ease-in-out;
+    }
+    
+    .typing-dot:nth-child(1) { animation-delay: -0.32s; }
+    .typing-dot:nth-child(2) { animation-delay: -0.16s; }
+    .typing-dot:nth-child(3) { animation-delay: 0s; }
+    
+    @keyframes typingPulse {
+      0%, 80%, 100% {
+        transform: scale(0.8);
+        opacity: 0.5;
+      }
+      40% {
+        transform: scale(1);
+        opacity: 1;
+      }
+    }
+    
+    /* Mobile responsive */
+    @media (max-width: 480px) {
+      .widget-container {
+        width: calc(100vw - 20px);
+        height: 400px;
+        max-height: calc(100vh - 120px);
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        right: auto;
+        bottom: auto;
+        transform: translate(-50%, -50%);
+        margin: 0;
+      }
+      
+      .chat-widget {
+        right: 10px;
+        bottom: 10px;
+      }
+      
+      .widget-toggle {
+        width: 55px;
+        height: 55px;
+        font-size: 24px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Demo content -->
+  <div class="demo-content">
+    <h1>🚀 Test Dashboard Simple</h1>
+    <p>Giao diện đơn giản để test với dashboard tại <strong>https://chat.mobilecity.vn/</strong></p>
+    <p>Click vào nút chat để mở/đóng widget và trải nghiệm tính năng.</p>
+    <p>Widget sẽ kết nối trực tiếp với dashboard production.</p>
+  </div>
+
+  <!-- Chat Widget -->
+  <div class="chat-widget">
+    <button type="button" class="widget-toggle pulse" id="widgetToggle" onclick="toggleWidget(event)">
+      💬
+    </button>
+    <div class="notification-bubble" id="notificationBubble">
+      Nhấn vào đây để test!
+    </div>
+    
+    <div class="widget-container" id="widgetContainer">
+      <div class="widget-header">
+        <div>
+          <div class="widget-title">Test Dashboard<span class="connection-status" id="connectionStatus"></span></div>
+          <div class="widget-subtitle">Kết nối với https://chat.mobilecity.vn/</div>
+        </div>
+        <button type="button" class="widget-close" onclick="toggleWidget(event)">×</button>
+      </div>
+      
+      <div class="widget-messages" id="widgetMessages">
+        <!-- Messages will be added here -->
+      </div>
+      
+      <div class="widget-input-container">
+        <div class="widget-quick-actions">
+          <div class="quick-chip" onclick="testConnection()">🔧 Test API</div>
+          <div class="quick-chip" onclick="sendQuickMessage('Xin chào', event)">Xin chào</div>
+          <div class="quick-chip" onclick="sendQuickMessage('Test tin nhắn', event)">Test tin nhắn</div>
+          <div class="quick-chip" onclick="sendQuickMessage('Hỗ trợ', event)">Hỗ trợ</div>
+        </div>
+        
+        <div class="widget-input-row">
+          <input 
+            type="text" 
+            class="widget-input" 
+            id="widgetInput" 
+            placeholder="Nhập tin nhắn..." 
+          />
+          <button type="button" class="widget-send" id="widgetSend">Gửi</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // CONFIG: Dashboard Configuration - Sử dụng production URL
+    const DASHBOARD_CONFIG = {
+      base: 'https://chat.mobilecity.vn/api',
+      token: 'REQUIRED_API_TOKEN_AT_RUNTIME', 
+      channel: 'web' // Channel: web, facebook, zalo
+    };
+    
+    // State
+    let isWidgetOpen = false;
+    let isTyping = false;
+    let apiCallInProgress = false;
+    
+    // Dashboard state
+    let dashboardUserId = null;
+    let dashboardSessionId = null;
+    
+    // DOM elements
+    const widgetToggle = document.getElementById('widgetToggle');
+    const widgetContainer = document.getElementById('widgetContainer');
+    const widgetMessages = document.getElementById('widgetMessages');
+    const widgetInput = document.getElementById('widgetInput');
+    const widgetSend = document.getElementById('widgetSend');
+    const notificationBubble = document.getElementById('notificationBubble');
+    
+    // Toggle widget
+    function toggleWidget(event) {
+      if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      isWidgetOpen = !isWidgetOpen;
+      
+      if (isWidgetOpen) {
+        hideNotificationBubble();
+        widgetContainer.classList.add('show');
+        widgetToggle.innerHTML = '💬';
+        widgetToggle.classList.add('minimize');
+        widgetToggle.classList.remove('pulse');
+        widgetInput.focus();
+        
+        // Load initial message if first time
+        if (widgetMessages.children.length === 0) {
+          addMessage('Xin chào! Đây là test widget kết nối với dashboard production. Bạn có thể gửi tin nhắn để test!', 'bot');
+          // Initialize dashboard session
+          ensureDashboardSession();
+          // Start polling for agent messages
+          startDashboardPolling();
+        }
+      } else {
+        widgetContainer.classList.remove('show');
+        widgetToggle.innerHTML = '💬';
+        widgetToggle.classList.remove('minimize');
+        
+        // Stop polling when widget closes
+        stopDashboardPolling();
+        
+        // Show notification bubble again after a delay
+        setTimeout(() => {
+          showNotificationBubble();
+        }, 1000);
+      }
+    }
+    
+    // Add message to chat
+    function addMessage(text, sender = 'bot') {
+      const messageDiv = document.createElement('div');
+      messageDiv.className = `message ${sender}`;
+      
+      const bubbleDiv = document.createElement('div');
+      bubbleDiv.className = 'message-bubble';
+      bubbleDiv.textContent = text;
+      
+      messageDiv.appendChild(bubbleDiv);
+      widgetMessages.appendChild(messageDiv);
+      
+      // Scroll to bottom with smooth animation
+      setTimeout(() => {
+        widgetMessages.scrollTo({
+          top: widgetMessages.scrollHeight,
+          behavior: 'smooth'
+        });
+      }, 100);
+    }
+    
+    // Show typing indicator
+    function showTypingIndicator() {
+      if (isTyping) return;
+      
+      isTyping = true;
+      const messageDiv = document.createElement('div');
+      messageDiv.className = 'message bot';
+      messageDiv.id = 'typingIndicator';
+      
+      const bubbleDiv = document.createElement('div');
+      bubbleDiv.className = 'typing-indicator';
+      bubbleDiv.innerHTML = `
+        Đang gửi tin nhắn...
+        <div class="typing-dots">
+          <div class="typing-dot"></div>
+          <div class="typing-dot"></div>
+          <div class="typing-dot"></div>
+        </div>
+      `;
+      
+      messageDiv.appendChild(bubbleDiv);
+      widgetMessages.appendChild(messageDiv);
+      widgetMessages.scrollTop = widgetMessages.scrollHeight;
+    }
+    
+    // Hide typing indicator
+    function hideTypingIndicator() {
+      const indicator = document.getElementById('typingIndicator');
+      if (indicator) {
+        indicator.remove();
+      }
+      isTyping = false;
+    }
+    
+    // Send message
+    async function sendMessage(event) {
+      if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      
+      const text = widgetInput.value.trim();
+      if (!text || isTyping || apiCallInProgress) return false;
+      
+      apiCallInProgress = true;
+      
+      // Add user message
+      addMessage(text, 'user');
+      widgetInput.value = '';
+      widgetSend.disabled = true;
+      
+      // Show typing indicator
+      showTypingIndicator();
+      
+      try {
+        // Gửi tin nhắn user vào Dashboard
+        await dashboardSendInbound(text);
+        
+        // Hiển thị thông báo đã gửi
+        hideTypingIndicator();
+        addMessage('✅ Tin nhắn đã được gửi đến dashboard! Nhân viên sẽ phản hồi sớm.', 'bot');
+        
+      } catch (error) {
+        console.error('Send message error:', error);
+        hideTypingIndicator();
+        addMessage('❌ Lỗi khi gửi tin nhắn: ' + error.message, 'bot');
+      } finally {
+        apiCallInProgress = false;
+        widgetSend.disabled = false;
+        widgetInput.focus();
+      }
+      
+      return false;
+    }
+    
+    // Test API connection
+    async function testConnection() {
+      try {
+        addMessage('🔧 Đang test kết nối API...', 'bot');
+        
+        // Test 1: Check if API endpoint exists
+        const testUrl = `${DASHBOARD_CONFIG.base}/inbound`;
+        console.log('🧪 Testing API endpoint:', testUrl);
+        
+        const response = await fetch(testUrl, {
+          method: 'OPTIONS', // Use OPTIONS to check if endpoint exists
+          headers: {
+            'Authorization': `Bearer ${DASHBOARD_CONFIG.token}`
+          }
+        });
+        
+        console.log('🧪 OPTIONS response:', response.status, response.statusText);
+        
+        if (response.status === 405) {
+          // Method not allowed is OK for OPTIONS, means endpoint exists
+          addMessage('✅ API endpoint tồn tại!', 'bot');
+          
+          // Test 2: Try a simple GET to check authentication
+          try {
+            const getResponse = await fetch(`${DASHBOARD_CONFIG.base}/api`, {
+              method: 'GET',
+              headers: {
+                'Authorization': `Bearer ${DASHBOARD_CONFIG.token}`
+              }
+            });
+            
+            if (getResponse.ok) {
+              addMessage('✅ Authentication thành công!', 'bot');
+            } else {
+              addMessage(`❌ Authentication failed: ${getResponse.status}`, 'bot');
+            }
+          } catch (authError) {
+            addMessage(`❌ Auth test error: ${authError.message}`, 'bot');
+          }
+          
+        } else if (response.status === 404) {
+          addMessage('❌ API endpoint không tồn tại!', 'bot');
+        } else {
+          addMessage(`❌ Unexpected response: ${response.status}`, 'bot');
+        }
+        
+      } catch (error) {
+        console.error('Test connection error:', error);
+        addMessage(`❌ Test failed: ${error.message}`, 'bot');
+      }
+    }
+    
+    // Send quick message
+    function sendQuickMessage(text, event) {
+      if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      widgetInput.value = text;
+      sendMessage();
+    }
+    
+    // Handle key press
+    function handleKeyPress(event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        event.stopPropagation();
+        sendMessage();
+        return false;
+      }
+    }
+    
+    // Show notification bubble
+    function showNotificationBubble() {
+      if (!isWidgetOpen) {
+        notificationBubble.style.display = 'block';
+        notificationBubble.classList.remove('fadeOut');
+        notificationBubble.classList.add('bounceIn');
+        widgetToggle.classList.add('pulse');
+      }
+    }
+    
+    // Hide notification bubble
+    function hideNotificationBubble() {
+      notificationBubble.classList.add('fadeOut');
+      setTimeout(() => {
+        notificationBubble.style.display = 'none';
+        notificationBubble.classList.remove('bounceIn');
+      }, 500);
+    }
+    
+    // Auto-hide notification after some time
+    function autoHideNotification() {
+      setTimeout(() => {
+        if (!isWidgetOpen) {
+          hideNotificationBubble();
+        }
+      }, 8000);
+    }
+    
+    // ===== Dashboard helper functions =====
+    function randomString(len = 12) {
+      const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+      let s = '';
+      for (let i = 0; i < len; i++) s += chars[Math.floor(Math.random() * chars.length)];
+      return s;
+    }
+    
+    function ensureDashboardSession() {
+      try {
+        dashboardUserId = localStorage.getItem('dashboard_user_id');
+        if (!dashboardUserId) {
+          dashboardUserId = 'user_' + randomString(16);
+          localStorage.setItem('dashboard_user_id', dashboardUserId);
+        }
+        dashboardSessionId = `${DASHBOARD_CONFIG.channel}:${dashboardUserId}`;
+      } catch (e) {
+        dashboardUserId = dashboardUserId || ('user_' + randomString(16));
+        dashboardSessionId = `${DASHBOARD_CONFIG.channel}:${dashboardUserId}`;
+      }
+      console.log('📱 Dashboard Session:', dashboardSessionId);
+    }
+    
+    // Gửi tin nhắn user vào Dashboard
+    async function dashboardSendInbound(text) {
+      try {
+        const url = `${DASHBOARD_CONFIG.base}/inbound/`;
+        const body = {
+          channel: DASHBOARD_CONFIG.channel,
+          user_id: dashboardUserId,
+          session_id: dashboardSessionId,
+          message: {
+            type: 'text',
+            text: text,
+            attachments: []
+          },
+          timestamp: Date.now(),
+          raw: {
+            source: 'test-widget',
+            user_agent: navigator.userAgent,
+            page_url: window.location.href
+          }
+        };
+        
+        console.log('📤 Sending to:', url);
+        console.log('📤 Body:', body);
+        
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${DASHBOARD_CONFIG.token}`
+          },
+          body: JSON.stringify(body)
+        });
+        
+        console.log('📥 Response status:', res.status);
+        console.log('📥 Response headers:', Object.fromEntries(res.headers.entries()));
+        
+        // Check if response is HTML (error page)
+        const contentType = res.headers.get('content-type');
+        if (contentType && contentType.includes('text/html')) {
+          const htmlText = await res.text();
+          console.error('❌ Server returned HTML instead of JSON:', htmlText.substring(0, 200));
+          throw new Error(`Server returned HTML page (${res.status}). Check if API endpoint exists.`);
+        }
+        
+        if (!res.ok) {
+          const errorText = await res.text();
+          console.error('❌ Error response:', errorText);
+          throw new Error(`HTTP ${res.status}: ${errorText}`);
+        }
+        
+        const result = await res.json();
+        console.log('✅ Success:', result);
+        return result;
+      } catch (error) {
+        console.error('Dashboard inbound error:', error);
+        throw error;
+      }
+    }
+    
+    // Lấy messages mới từ Dashboard (polling)
+    async function dashboardGetMessages(sinceTs = null) {
+      let url = `${DASHBOARD_CONFIG.base}/messages/?session_id=${encodeURIComponent(dashboardSessionId)}`;
+      if (sinceTs) {
+        url += `&since=${sinceTs}`;
+      }
+      const res = await fetch(url, {
+        method: 'GET',
+        headers: { 
+          'Authorization': `Bearer ${DASHBOARD_CONFIG.token}`
+        }
+      });
+      return res.ok ? res.json() : Promise.reject(new Error('get_messages ' + res.status));
+    }
+    
+    // ===== POLLING: Nhận tin nhắn từ Dashboard =====
+    let lastMessageTimestamp = null;
+    let pollingInterval = null;
+    let displayedMessageIds = new Set();
+    
+    function startDashboardPolling() {
+      if (pollingInterval) {
+        clearInterval(pollingInterval);
+        pollingInterval = null;
+      }
+      
+      console.log('🔄 Starting Dashboard polling...');
+      
+      // Poll every 5 seconds
+      pollingInterval = setInterval(async () => {
+        if (!isWidgetOpen) {
+          return; // Only poll when widget is open
+        }
+        
+        try {
+          const result = await dashboardGetMessages(lastMessageTimestamp);
+          
+          if (result && result.messages && result.messages.length > 0) {
+            console.log(`📨 Received ${result.messages.length} new message(s) from Dashboard`);
+            
+            result.messages.forEach(msg => {
+              // Chỉ hiển thị tin nhắn từ agent (direction='out')
+              if (msg.direction === 'out' && !displayedMessageIds.has(msg.id)) {
+                addMessage(msg.text, 'bot');
+                displayedMessageIds.add(msg.id);
+                lastMessageTimestamp = msg.ts;
+              }
+            });
+          }
+        } catch (err) {
+          console.warn('Polling error:', err);
+        }
+      }, 5000); // 5 seconds
+    }
+    
+    function stopDashboardPolling() {
+      if (pollingInterval) {
+        console.log('⏸️ Stopping Dashboard polling');
+        clearInterval(pollingInterval);
+        pollingInterval = null;
+      }
+    }
+    
+    // Initialize
+    document.addEventListener('DOMContentLoaded', function() {
+      // Thêm event listener cho nút Gửi
+      const sendBtn = document.getElementById('widgetSend');
+      if (sendBtn) {
+        sendBtn.addEventListener('click', function(e) {
+          e.preventDefault();
+          e.stopPropagation();
+          sendMessage(e);
+          return false;
+        });
+      }
+      
+      // Thêm event listener cho input Enter key
+      const input = document.getElementById('widgetInput');
+      if (input) {
+        input.addEventListener('keydown', function(e) {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            e.stopPropagation();
+            sendMessage(e);
+            return false;
+          }
+        });
+      }
+      
+      // Show notification bubble on page load
+      setTimeout(() => {
+        showNotificationBubble();
+        autoHideNotification();
+      }, 2000);
+    });
+  </script>
+</body>
+</html>

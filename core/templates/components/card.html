@@ -1,0 +1,19 @@
+<section class="card component-card{% if class_name %} {{ class_name }}{% endif %}">
+    {% if title or subtitle or header_action %}
+    <div class="component-card__header">
+        <div>
+            {% if title %}<div class="component-card__title">{{ title }}</div>{% endif %}
+            {% if subtitle %}<div class="component-card__subtitle">{{ subtitle }}</div>{% endif %}
+        </div>
+        {% if header_action %}<div class="component-card__action">{{ header_action|safe }}</div>{% endif %}
+    </div>
+    {% endif %}
+
+    {% if body %}
+    <div class="component-card__body">{{ body|safe }}</div>
+    {% endif %}
+
+    {% if footer %}
+    <div class="component-card__footer">{{ footer|safe }}</div>
+    {% endif %}
+</section>

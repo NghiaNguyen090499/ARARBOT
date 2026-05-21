@@ -1,0 +1,165 @@
+{% extends "admin/change_list.html" %}
+{% load static %}
+
+{% block extrahead %}
+{{ block.super }}
+<style>
+    .stats-container {
+        background: #f8f9fa;
+        border: 1px solid #dee2e6;
+        border-radius: 8px;
+        padding: 20px;
+        margin-bottom: 20px;
+    }
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 15px;
+        margin-bottom: 20px;
+    }
+    .stat-card {
+        background: white;
+        border: 1px solid #e0e0e0;
+        border-radius: 6px;
+        padding: 15px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    .stat-card h3 {
+        margin: 0 0 10px 0;
+        font-size: 14px;
+        color: #666;
+        font-weight: normal;
+    }
+    .stat-card .value {
+        font-size: 24px;
+        font-weight: bold;
+        color: #333;
+    }
+    .stat-card.zalo .value { color: #0084FF; }
+    .stat-card.web .value { color: #6c757d; }
+    .stat-card.facebook .value { color: #1877F2; }
+    .stat-card.incoming .value { color: #28a745; }
+    .stat-card.outgoing .value { color: #007bff; }
+    .stat-card.agent .value { color: #ffc107; }
+    
+    .chart-container {
+        background: white;
+        border: 1px solid #e0e0e0;
+        border-radius: 6px;
+        padding: 15px;
+        margin-top: 15px;
+    }
+    .chart-title {
+        font-size: 16px;
+        font-weight: bold;
+        margin-bottom: 15px;
+        color: #333;
+    }
+    .chart-bars {
+        display: flex;
+        align-items: flex-end;
+        height: 150px;
+        gap: 10px;
+        padding: 10px 0;
+    }
+    .chart-bar {
+        flex: 1;
+        background: linear-gradient(to top, #007bff, #66b3ff);
+        border-radius: 4px 4px 0 0;
+        min-height: 5px;
+        position: relative;
+        cursor: pointer;
+        transition: opacity 0.2s;
+    }
+    .chart-bar:hover {
+        opacity: 0.8;
+    }
+    .chart-bar-label {
+        position: absolute;
+        bottom: -25px;
+        left: 50%;
+        transform: translateX(-50%);
+        font-size: 12px;
+        color: #666;
+        white-space: nowrap;
+    }
+    .chart-bar-value {
+        position: absolute;
+        top: -25px;
+        left: 50%;
+        transform: translateX(-50%);
+        font-size: 12px;
+        font-weight: bold;
+        color: #007bff;
+        white-space: nowrap;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+{% if stats %}
+<div class="stats-container">
+    <h2 style="margin-top: 0;">📊 Thống kê tin nhắn</h2>
+    
+    <div class="stats-grid">
+        <div class="stat-card">
+            <h3>Tổng số tin nhắn</h3>
+            <div class="value">{{ stats.total|default:0 }}</div>
+        </div>
+        
+        <div class="stat-card zalo">
+            <h3>💙 Zalo</h3>
+            <div class="value">{{ stats.zalo|default:0 }}</div>
+        </div>
+        
+        <div class="stat-card web">
+            <h3>🌐 Web</h3>
+            <div class="value">{{ stats.web|default:0 }}</div>
+        </div>
+        
+        <div class="stat-card facebook">
+            <h3>📘 Facebook</h3>
+            <div class="value">{{ stats.facebook|default:0 }}</div>
+        </div>
+        
+        <div class="stat-card incoming">
+            <h3>⬇️ Đến</h3>
+            <div class="value">{{ stats.incoming|default:0 }}</div>
+        </div>
+        
+        <div class="stat-card outgoing">
+            <h3>⬆️ Đi</h3>
+            <div class="value">{{ stats.outgoing|default:0 }}</div>
+        </div>
+        
+        <div class="stat-card agent">
+            <h3>👤 Nhân viên</h3>
+            <div class="value">{{ stats.agent|default:0 }}</div>
+        </div>
+        
+        <div class="stat-card">
+            <h3>📅 Hôm nay</h3>
+            <div class="value">{{ stats.today|default:0 }}</div>
+        </div>
+    </div>
+    
+    {% if stats.last_7_days %}
+    <div class="chart-container">
+        <div class="chart-title">📈 Tin nhắn 7 ngày qua</div>
+        <div class="chart-bars">
+            {% for day in stats.last_7_days %}
+            {% widthratio day.count stats.max_count 100 as height_percent %}
+            <div class="chart-bar" style="height: {{ height_percent }}%;">
+                <span class="chart-bar-value">{{ day.count }}</span>
+                <span class="chart-bar-label">{{ day.date }}</span>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+
+{{ block.super }}
+{% endblock %}
+

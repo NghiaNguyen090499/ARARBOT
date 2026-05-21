@@ -1,0 +1,16 @@
+.git
+.github
+venv
+dashboard-env
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+*.sqlite3
+*.backup.*
+.env
+production.env
+media
+staticfiles
+*.log
+node_modules

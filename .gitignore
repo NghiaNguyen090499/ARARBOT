@@ -1,0 +1,70 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Django
+*.log
+db.sqlite3
+db.sqlite3-journal
+/staticfiles/
+/media/
+
+# Environment
+.env
+.env.*
+.env.local
+production.env
+*.env
+dashboard-env/
+db.sqlite3.backup.*
+
+# Local data / backups
+backups/
+logs/
+staticfiles_1/
+core_1/
+*.dump
+*.backup
+*.xlsx
+*.xls
+workgpt_bulk_export*
+kpi_export_*
+
+# Local import/export data
+Gia_san_pham.csv
+
+# Accidental shell output files
+udo systemctl status*
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+

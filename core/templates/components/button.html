@@ -1,0 +1,20 @@
+{% with resolved_variant=variant|default:"primary" resolved_size=size|default:"md" %}
+{% if href %}
+<a href="{{ href }}"
+    class="btn btn-{{ resolved_variant }}{% if resolved_size != 'md' %} btn-{{ resolved_size }}{% endif %}{% if class_name %} {{ class_name }}{% endif %}"
+    {% if attrs %}{{ attrs|safe }}{% endif %}>
+    {% if icon %}<span class="component-button__icon">{{ icon }}</span>{% endif %}
+    <span>{{ text|default:"Button" }}</span>
+</a>
+{% else %}
+<button type="{{ type|default:'button' }}"
+    class="btn btn-{{ resolved_variant }}{% if resolved_size != 'md' %} btn-{{ resolved_size }}{% endif %}{% if class_name %} {{ class_name }}{% endif %}"
+    {% if name %}name="{{ name }}"{% endif %}
+    {% if value %}value="{{ value }}"{% endif %}
+    {% if disabled %}disabled{% endif %}
+    {% if attrs %}{{ attrs|safe }}{% endif %}>
+    {% if icon %}<span class="component-button__icon">{{ icon }}</span>{% endif %}
+    <span>{{ text|default:"Button" }}</span>
+</button>
+{% endif %}
+{% endwith %}

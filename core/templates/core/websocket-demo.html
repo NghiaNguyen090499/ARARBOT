@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebSocket Demo - Chat Dashboard</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            overflow: hidden;
+        }
+        
+        .header {
+            background: linear-gradient(135deg, #2d5e87 0%, #16625d 100%);
+            color: white;
+            padding: 20px;
+            text-align: center;
+        }
+        
+        .header h1 {
+            margin: 0;
+            font-size: 24px;
+        }
+        
+        .status-bar {
+            background: #f8f9fa;
+            padding: 15px 20px;
+            border-bottom: 1px solid #e9ecef;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .status-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #dc3545;
+            transition: background 0.3s;
+        }
+        
+        .status-dot.connected {
+            background: #28a745;
+        }
+        
+        .status-dot.reconnecting {
+            background: #ffc107;
+            animation: pulse 1s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        
+        .controls {
+            padding: 20px;
+            border-bottom: 1px solid #e9ecef;
+        }
+        
+        .input-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+        
+        .input-group input {
+            flex: 1;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+        
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            transition: all 0.2s;
+        }
+        
+        .btn-primary {
+            background: #007bff;
+            color: white;
+        }
+        
+        .btn-primary:hover {
+            background: #0056b3;
+        }
+        
+        .btn-success {
+            background: #28a745;
+            color: white;
+        }
+        
+        .btn-success:hover {
+            background: #1e7e34;
+        }
+        
+        .btn-danger {
+            background: #dc3545;
+            color: white;
+        }
+        
+        .btn-danger:hover {
+            background: #c82333;
+        }
+        
+        .messages-container {
+            height: 400px;
+            overflow-y: auto;
+            padding: 20px;
+            background: #f8f9fa;
+        }
+        
+        .message {
+            margin-bottom: 15px;
+            padding: 12px;
+            border-radius: 8px;
+            max-width: 70%;
+            word-wrap: break-word;
+        }
+        
+        .message.user {
+            background: #007bff;
+            color: white;
+            margin-left: auto;
+        }
+        
+        .message.agent {
+            background: #28a745;
+            color: white;
+        }
+        
+        .message.bot {
+            background: #6c757d;
+            color: white;
+        }
+        
+        .message.system {
+            background: #e9ecef;
+            color: #495057;
+            text-align: center;
+            font-style: italic;
+            max-width: 100%;
+        }
+        
+        .message-meta {
+            font-size: 12px;
+            opacity: 0.8;
+            margin-top: 5px;
+        }
+        
+        .log-container {
+            background: #1e1e1e;
+            color: #d4d4d4;
+            padding: 15px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            max-height: 200px;
+            overflow-y: auto;
+        }
+        
+        .log-entry {
+            margin-bottom: 5px;
+        }
+        
+        .log-entry.info { color: #4fc3f7; }
+        .log-entry.success { color: #81c784; }
+        .log-entry.warning { color: #ffb74d; }
+        .log-entry.error { color: #f48fb1; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🔌 WebSocket Demo</h1>
+            <p>Real-time Chat với WebSocket thay vì Polling</p>
+        </div>
+        
+        <div class="status-bar">
+            <div class="status-indicator">
+                <div class="status-dot" id="statusDot"></div>
+                <span id="statusText">Disconnected</span>
+            </div>
+            <div id="connectionInfo">
+                <span id="reconnectAttempts">0</span> attempts | 
+                <span id="messageCount">0</span> messages
+            </div>
+        </div>
+        
+        <div class="controls">
+            <div class="input-group">
+                <input type="text" id="sessionIdInput" placeholder="Session ID (e.g., web:demo123)" value="web:demo123">
+                <button class="btn btn-primary" onclick="connectWebSocket()">Connect</button>
+                <button class="btn btn-danger" onclick="disconnectWebSocket()">Disconnect</button>
+            </div>
+            
+            <div class="input-group">
+                <input type="text" id="messageInput" placeholder="Type your message..." disabled>
+                <button class="btn btn-success" onclick="sendMessage()" disabled id="sendBtn">Send</button>
+                <button class="btn btn-primary" onclick="getRecentMessages()" disabled id="recentBtn">Get Recent</button>
+            </div>
+        </div>
+        
+        <div class="messages-container" id="messagesContainer">
+            <div class="message system">
+                <div>Welcome to WebSocket Demo!</div>
+                <div class="message-meta">Connect to start chatting</div>
+            </div>
+        </div>
+        
+        <div class="log-container" id="logContainer">
+            <div class="log-entry info">WebSocket Client initialized</div>
+        </div>
+    </div>
+
+    <script src="{% static 'core/js/websocket-client.js' %}"></script>
+    <script>
+        let wsClient = null;
+        let messageCount = 0;
+        
+        // DOM elements
+        const statusDot = document.getElementById('statusDot');
+        const statusText = document.getElementById('statusText');
+        const reconnectAttempts = document.getElementById('reconnectAttempts');
+        const messageCountEl = document.getElementById('messageCount');
+        const messagesContainer = document.getElementById('messagesContainer');
+        const logContainer = document.getElementById('logContainer');
+        const sessionIdInput = document.getElementById('sessionIdInput');
+        const messageInput = document.getElementById('messageInput');
+        const sendBtn = document.getElementById('sendBtn');
+        const recentBtn = document.getElementById('recentBtn');
+        
+        function log(message, type = 'info') {
+            const timestamp = new Date().toLocaleTimeString();
+            const logEntry = document.createElement('div');
+            logEntry.className = `log-entry ${type}`;
+            logEntry.textContent = `[${timestamp}] ${message}`;
+            logContainer.appendChild(logEntry);
+            logContainer.scrollTop = logContainer.scrollHeight;
+        }
+        
+        function updateStatus(connected, reconnecting = false) {
+            if (connected) {
+                statusDot.className = 'status-dot connected';
+                statusText.textContent = 'Connected';
+                messageInput.disabled = false;
+                sendBtn.disabled = false;
+                recentBtn.disabled = false;
+            } else if (reconnecting) {
+                statusDot.className = 'status-dot reconnecting';
+                statusText.textContent = 'Reconnecting...';
+                messageInput.disabled = true;
+                sendBtn.disabled = true;
+                recentBtn.disabled = true;
+            } else {
+                statusDot.className = 'status-dot';
+                statusText.textContent = 'Disconnected';
+                messageInput.disabled = true;
+                sendBtn.disabled = true;
+                recentBtn.disabled = true;
+            }
+        }
+        
+        function addMessage(content, type, timestamp = null) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${type}`;
+            
+            const contentDiv = document.createElement('div');
+            contentDiv.textContent = content;
+            messageDiv.appendChild(contentDiv);
+            
+            if (timestamp) {
+                const metaDiv = document.createElement('div');
+                metaDiv.className = 'message-meta';
+                metaDiv.textContent = new Date(timestamp).toLocaleString();
+                messageDiv.appendChild(metaDiv);
+            }
+            
+            messagesContainer.appendChild(messageDiv);
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+            
+            messageCount++;
+            messageCountEl.textContent = messageCount;
+        }
+        
+        function connectWebSocket() {
+            const sessionId = sessionIdInput.value.trim();
+            if (!sessionId) {
+                alert('Please enter a session ID');
+                return;
+            }
+            
+            if (wsClient) {
+                wsClient.disconnect();
+            }
+            
+            log(`Connecting to session: ${sessionId}`, 'info');
+            
+            wsClient = new WebSocketClient(sessionId, {
+                onMessage: (message) => {
+                    log(`Message received: ${message.direction} - ${message.text}`, 'success');
+                    addMessage(message.text || '[No text]', message.direction, message.ts);
+                },
+                onConnectionChange: (connected) => {
+                    updateStatus(connected, wsClient.isReconnecting);
+                    if (connected) {
+                        log('WebSocket connected successfully', 'success');
+                    } else {
+                        log('WebSocket disconnected', 'warning');
+                    }
+                },
+                onError: (error) => {
+                    log(`WebSocket error: ${error.message}`, 'error');
+                }
+            });
+            
+            wsClient.connect();
+            
+            // Update connection info periodically
+            setInterval(() => {
+                if (wsClient) {
+                    const status = wsClient.getConnectionStatus();
+                    reconnectAttempts.textContent = status.reconnectAttempts;
+                }
+            }, 1000);
+        }
+        
+        function disconnectWebSocket() {
+            if (wsClient) {
+                log('Disconnecting WebSocket...', 'info');
+                wsClient.disconnect();
+                wsClient = null;
+            }
+        }
+        
+        function sendMessage() {
+            const message = messageInput.value.trim();
+            if (!message || !wsClient) return;
+            
+            // Simulate sending message (in real app, this would call your API)
+            log(`Sending message: ${message}`, 'info');
+            addMessage(message, 'user');
+            messageInput.value = '';
+            
+            // In real implementation, you would call your API here
+            // and the WebSocket would receive the response
+        }
+        
+        function getRecentMessages() {
+            if (wsClient) {
+                log('Requesting recent messages...', 'info');
+                wsClient.getRecentMessages();
+            }
+        }
+        
+        // Handle Enter key in message input
+        messageInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+        
+        // Initialize
+        log('WebSocket Demo initialized', 'info');
+    </script>
+</body>
+</html>
+

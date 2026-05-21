@@ -1,0 +1,360 @@
+{% extends "core/base.html" %}
+{% load static %}
+
+{% block title %}Admin Console - {{ company.name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .page-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 2rem;
+    }
+    .page-header h1 {
+        font-size: 2rem;
+        font-weight: 800;
+    }
+    .card {
+        background: var(--card);
+        border-radius: 1.25rem;
+        padding: 1.75rem;
+        box-shadow: var(--shadow-lg);
+        border: 1px solid rgba(15, 23, 42, 0.08);
+        margin-bottom: 2rem;
+    }
+    .card h2 {
+        font-size: 1.25rem;
+        font-weight: 700;
+        margin-bottom: 1.25rem;
+    }
+    .info-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 1.4rem;
+    }
+    .info-item {
+        padding: 1.1rem;
+        border-radius: 1rem;
+        background: rgba(248, 250, 252, 0.9);
+        border: 1px solid rgba(15, 23, 42, 0.08);
+    }
+    .info-item span {
+        display: block;
+        font-size: 0.85rem;
+        color: var(--text-light);
+        margin-bottom: 0.35rem;
+    }
+    .info-item strong {
+        font-size: 1.05rem;
+    }
+    form label {
+        display: block;
+        font-weight: 600;
+        margin-bottom: 0.4rem;
+        color: var(--text-light);
+    }
+    form input, form textarea, form select {
+        width: 100%;
+        padding: 0.85rem 1rem;
+        border-radius: 0.9rem;
+        border: 1px solid rgba(15, 23, 42, 0.12);
+        background: #f8fafc;
+        transition: all 0.2s ease;
+    }
+    form input:focus, form textarea:focus, form select:focus {
+        outline: none;
+        border-color: var(--primary);
+        background: #fff;
+        box-shadow: 0 0 0 4px rgba(17, 68, 115, 0.12);
+    }
+    .form-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 1rem 1.5rem;
+    }
+    .btn-primary, .btn-secondary, .btn-danger {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.4rem;
+        border: none;
+        border-radius: 0.9rem;
+        padding: 0.75rem 1.25rem;
+        font-weight: 600;
+        cursor: pointer;
+        transition: transform 0.2s ease;
+        box-shadow: 0 12px 24px rgba(17, 68, 115, 0.2);
+    }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-secondary { background: rgba(17, 68, 115, 0.08); color: var(--primary); }
+    .btn-danger { background: rgba(239, 68, 68, 0.12); color: #ef4444; }
+    .connection-list, .role-list {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+    }
+    .connection-item, .role-item {
+        padding: 1.25rem;
+        border-radius: 1rem;
+        border: 1px solid rgba(15, 23, 42, 0.08);
+        background: rgba(248, 250, 252, 0.9);
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+        gap: 0.75rem 1.2rem;
+        align-items: center;
+    }
+    .permissions-table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 1rem;
+    }
+    .permissions-table th, .permissions-table td {
+        padding: 0.85rem 0.6rem;
+        text-align: center;
+        border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+    }
+    .permissions-table th {
+        background: rgba(17, 68, 115, 0.08);
+        color: var(--primary);
+        font-weight: 700;
+    }
+    .checkbox {
+        width: 18px;
+        height: 18px;
+        accent-color: var(--primary);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>{{ company.name }}</h1>
+    <div style="display:flex; gap:0.75rem;">
+        <a class="btn-secondary" href="{% url 'admin_companies' %}">⬅ Danh sách công ty</a>
+        <a class="btn-primary" href="{% url 'admin_dashboard' %}">🏠 Dashboard</a>
+    </div>
+</div>
+
+<div class="card">
+    <h2>Thông tin chung</h2>
+    <form method="post" style="margin-bottom:1.5rem;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="update_company">
+        <div class="form-grid">
+            <div>
+                <label for="name">Tên công ty</label>
+                <input type="text" id="name" name="name" value="{{ company.name }}" required>
+            </div>
+            <div>
+                <label for="contact_email">Email liên hệ</label>
+                <input type="email" id="contact_email" name="contact_email" value="{{ company.contact_email }}">
+            </div>
+            <div>
+                <label for="contact_phone">Số điện thoại</label>
+                <input type="text" id="contact_phone" name="contact_phone" value="{{ company.contact_phone }}">
+            </div>
+            <div>
+                <label for="address">Địa chỉ</label>
+                <input type="text" id="address" name="address" value="{{ company.address }}">
+            </div>
+        </div>
+        <div style="margin-top:1rem;">
+            <label for="description">Mô tả</label>
+            <textarea id="description" name="description" rows="3">{{ company.description }}</textarea>
+        </div>
+        <div style="margin-top:1rem; display:flex; align-items:center; gap:0.75rem;">
+            <label style="display:flex; align-items:center; gap:0.5rem; font-weight:600;">
+                <input type="checkbox" name="is_active" {% if company.is_active %}checked{% endif %}>
+                Đang hoạt động
+            </label>
+            <button type="submit" class="btn-primary">💾 Lưu thay đổi</button>
+        </div>
+    </form>
+
+    <div class="info-grid">
+        <div class="info-item">
+            <span>Mã công ty</span>
+            <strong>{{ company.code }}</strong>
+        </div>
+        <div class="info-item">
+            <span>Ngày tạo</span>
+            <strong>{{ company.created_at|date:"d/m/Y H:i" }}</strong>
+        </div>
+        <div class="info-item">
+            <span>Người tạo</span>
+            <strong>{% if company.created_by %}{{ company.created_by.username }}{% else %}N/A{% endif %}</strong>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <h2>Kết nối kênh</h2>
+    <div class="info-grid" style="margin-bottom:1.5rem;">
+        <div class="info-item">
+            <span>Zalo OA</span>
+            <strong>{{ connection_stats.zalo.active }} / {{ connection_stats.zalo.total }} hoạt động</strong>
+        </div>
+        <div class="info-item">
+            <span>Facebook Page</span>
+            <strong>{{ connection_stats.facebook.active }} / {{ connection_stats.facebook.total }} hoạt động</strong>
+        </div>
+    </div>
+
+    <h3 style="margin-bottom:0.75rem;">Danh sách Zalo OA</h3>
+    <div class="connection-list">
+        {% for conn in zalo_connections %}
+        <div class="connection-item">
+            <div>
+                <strong>{{ conn.oa_name|default:conn.oa_id }}</strong>
+                <div style="color:var(--text-light); font-size:0.9rem; margin-top:0.25rem;">
+                    OA ID: {{ conn.oa_id }}
+                </div>
+            </div>
+            <div>
+                <span>Trạng thái: {{ conn.get_status_display }}</span><br>
+                {% if conn.token_expires_at %}
+                    <small>Hết hạn: {{ conn.token_expires_at|date:"d/m/Y H:i" }}</small>
+                {% else %}
+                    <small>Chưa có hạn token</small>
+                {% endif %}
+            </div>
+            <div>
+                <span>Người kết nối:<br>{% if conn.user %}{{ conn.user.username }}{% else %}N/A{% endif %}</span>
+            </div>
+        </div>
+        {% empty %}
+        <p>Chưa có kết nối Zalo OA nào.</p>
+        {% endfor %}
+    </div>
+
+    <h3 style="margin:1.5rem 0 0.75rem;">Danh sách Facebook Page</h3>
+    <div class="connection-list">
+        {% for page in facebook_connections %}
+        <div class="connection-item">
+            <div>
+                <strong>{{ page.page_name|default:page.page_id }}</strong>
+                <div style="color:var(--text-light); font-size:0.9rem; margin-top:0.25rem;">
+                    Page ID: {{ page.page_id }}
+                </div>
+            </div>
+            <div>
+                <span>Trạng thái: {{ page.get_status_display }}</span><br>
+                {% if page.token_expires_at %}
+                    <small>Hết hạn: {{ page.token_expires_at|date:"d/m/Y H:i" }}</small>
+                {% else %}
+                    <small>Chưa có hạn token</small>
+                {% endif %}
+            </div>
+            <div>
+                <span>Người kết nối:<br>{% if page.user %}{{ page.user.username }}{% else %}N/A{% endif %}</span>
+            </div>
+            <div>
+                <a href="{% url 'facebook_page_conversations' page.page_id %}" 
+                   class="btn-primary" 
+                   style="padding:0.5rem 1rem; font-size:0.85rem; text-decoration:none; display:inline-block;">
+                    💬 Xem Conversations
+                </a>
+            </div>
+        </div>
+        {% empty %}
+        <p>Chưa có kết nối Facebook nào.</p>
+        {% endfor %}
+    </div>
+</div>
+
+<div class="card">
+    <h2>Phân quyền nhân viên</h2>
+    <form method="post" style="margin-bottom:1.5rem;">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_role">
+        <div class="form-grid">
+            <div>
+                <label for="username">Tài khoản nhân viên</label>
+                <input type="text" id="username" name="username" placeholder="Nhập username" required>
+            </div>
+            <div>
+                <label for="role">Vai trò</label>
+                <select id="role" name="role" required>
+                    <option value="admin">Admin - Toàn quyền</option>
+                    <option value="manager">Manager - Quản lý</option>
+                    <option value="agent">Agent - Hỗ trợ</option>
+                    <option value="viewer">Viewer - Xem</option>
+                </select>
+            </div>
+        </div>
+        <button type="submit" class="btn-primary" style="margin-top:1rem;">➕ Thêm quyền</button>
+    </form>
+
+    <div class="role-list">
+        {% for role in user_roles %}
+        <div class="role-item">
+            <div>
+                <strong>{{ role.user.username }}</strong><br>
+                <span style="color:var(--text-light);">{{ role.user.email }}</span>
+            </div>
+            <div>
+                <span>Vai trò hiện tại:</span><br>
+                <strong>{{ role.get_role_display }}</strong>
+            </div>
+            <div>
+                <form method="post" style="display:flex; gap:0.5rem; align-items:center;">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="update_role">
+                    <input type="hidden" name="role_id" value="{{ role.id }}">
+                    <select name="role" required>
+                        <option value="admin" {% if role.role == 'admin' %}selected{% endif %}>Admin</option>
+                        <option value="manager" {% if role.role == 'manager' %}selected{% endif %}>Manager</option>
+                        <option value="agent" {% if role.role == 'agent' %}selected{% endif %}>Agent</option>
+                        <option value="viewer" {% if role.role == 'viewer' %}selected{% endif %}>Viewer</option>
+                    </select>
+                    <button class="btn-secondary" type="submit">Cập nhật</button>
+                </form>
+            </div>
+            <div>
+                <form method="post" onsubmit="return confirm('Bạn chắc chắn muốn hủy kích hoạt quyền này?');">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="deactivate_role">
+                    <input type="hidden" name="role_id" value="{{ role.id }}">
+                    <button class="btn-danger" type="submit">Hủy kích hoạt</button>
+                </form>
+            </div>
+            {% if role.role == 'agent' %}
+            <div style="grid-column: 1 / -1;">
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="update_permissions">
+                    <input type="hidden" name="role_id" value="{{ role.id }}">
+                    <table class="permissions-table">
+                        <thead>
+                            <tr>
+                                <th>Kênh</th>
+                                <th>Được gửi tin</th>
+                                <th>Được quản lý kết nối</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for channel, perm in role.permissions_list %}
+                            <tr>
+                                <td style="text-transform:capitalize;">{{ channel }}</td>
+                                <td>
+                                    <input class="checkbox" type="checkbox" name="permissions_{{ channel }}_send" {% if perm.can_send %}checked{% endif %}>
+                                </td>
+                                <td>
+                                    <input class="checkbox" type="checkbox" name="permissions_{{ channel }}_manage" {% if perm.can_manage %}checked{% endif %}>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                    <button class="btn-secondary" type="submit" style="margin-top:0.75rem;">Lưu quyền theo kênh</button>
+                </form>
+            </div>
+            {% endif %}
+        </div>
+        {% empty %}
+        <p>Chưa có nhân viên nào được phân quyền cho công ty này.</p>
+        {% endfor %}
+    </div>
+</div>
+{% endblock %}

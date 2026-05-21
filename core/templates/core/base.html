@@ -1,0 +1,189 @@
+﻿{% load static %}
+<!DOCTYPE html>
+<html lang="vi">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}Chat Dashboard{% endblock %}</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap">
+    <link rel="icon" type="image/svg+xml" href="{% static 'svg/logochatbot-Kittl.svg' %}">
+    <link rel="stylesheet" href="{% static 'css/base.css' %}">
+    <link rel="stylesheet" href="{% static 'css/components.css' %}">
+    <link rel="stylesheet" href="{% static 'css/toast.css' %}">
+    {% block extra_css %}{% endblock %}
+</head>
+
+<body>
+    <a href="#main-content" class="skip-link">Bỏ qua đến nội dung</a>
+    <!-- Navbar -->
+    <nav class="navbar">
+        <div class="navbar-container">
+            <a href="/" class="navbar-brand">
+                <div class="navbar-logo">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+                        <path
+                            d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z" />
+                        <circle cx="9" cy="10" r="1.5" />
+                        <circle cx="15" cy="10" r="1.5" />
+                    </svg>
+                </div>
+                <div class="navbar-brand-text">
+                    <span class="navbar-brand-title">ChatDash</span>
+                    <span class="navbar-brand-subtitle">Bảng điều khiển</span>
+                </div>
+            </a>
+            <div class="navbar-nav">
+                <a href="/" class="navbar-link {% if request.path == '/' %}active{% endif %}"{% if request.path == '/' %} aria-current="page"{% endif %}>
+                    <span class="nav-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" focusable="false">
+                            <path d="M4 5.75A2.75 2.75 0 0 1 6.75 3h10.5A2.75 2.75 0 0 1 20 5.75v7.5A2.75 2.75 0 0 1 17.25 16H9.81l-4.28 3.28A.75.75 0 0 1 4 18.69V5.75Z"></path>
+                        </svg>
+                    </span>
+                    <span>Hội thoại</span>
+                </a>
+                <a href="{% url 'statistics' %}"
+                    class="navbar-link {% if request.path == '/statistics/' %}active{% endif %}"{% if request.path == '/statistics/' %} aria-current="page"{% endif %}>
+                    <span class="nav-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" focusable="false">
+                            <path d="M5.75 4A1.75 1.75 0 0 0 4 5.75v12.5C4 19.216 4.784 20 5.75 20h12.5A1.75 1.75 0 0 0 20 18.25V5.75A1.75 1.75 0 0 0 18.25 4H5.75Zm1.5 11.25a.75.75 0 0 1 .75-.75h.5V9.75a.75.75 0 0 1 1.5 0v4.75h1V7.75a.75.75 0 0 1 1.5 0v6.75h1v-3a.75.75 0 0 1 1.5 0v3h.5a.75.75 0 0 1 0 1.5H8a.75.75 0 0 1-.75-.75Z"></path>
+                        </svg>
+                    </span>
+                    <span>Thống kê</span>
+                </a>
+                <a href="{% url 'kpi_dashboard' %}"
+                    class="navbar-link {% if request.path == '/kpi-dashboard/' %}active{% endif %}"{% if request.path == '/kpi-dashboard/' %} aria-current="page"{% endif %}>
+                    <span class="nav-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" focusable="false">
+                            <path d="M4.75 4A1.75 1.75 0 0 0 3 5.75v12.5C3 19.216 3.784 20 4.75 20h14.5A1.75 1.75 0 0 0 21 18.25V5.75A1.75 1.75 0 0 0 19.25 4H4.75Zm.75 3.25a.75.75 0 0 1 .75-.75h3.5a.75.75 0 0 1 0 1.5h-3.5a.75.75 0 0 1-.75-.75Zm0 3.5A.75.75 0 0 1 6.25 10h6.5a.75.75 0 0 1 0 1.5h-6.5a.75.75 0 0 1-.75-.75Zm0 3.5a.75.75 0 0 1 .75-.75h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1-.75-.75ZM15 8a1 1 0 1 1 2 0v6.5a1 1 0 1 1-2 0V8Zm3 3a1 1 0 1 1 2 0v3.5a1 1 0 1 1-2 0V11Z"></path>
+                        </svg>
+                    </span>
+                    <span>KPI</span>
+                </a>
+                <a href="{% url 'flowise_intents' %}"
+                    class="navbar-link {% if '/flowise-intents/' in request.path %}active{% endif %}"{% if '/flowise-intents/' in request.path %} aria-current="page"{% endif %}>
+                    <span class="nav-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" focusable="false">
+                            <path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2ZM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8Zm3.5-9c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5Zm-7 0c.83 0 1.5-.67 1.5-1.5S9.33 8 8.5 8 7 8.67 7 9.5 7.67 11 8.5 11Zm3.5 6.5c2.33 0 4.31-1.46 5.11-3.5H6.89c.8 2.04 2.78 3.5 5.11 3.5Z"></path>
+                        </svg>
+                    </span>
+                    <span>Intent Review</span>
+                </a>
+                <a href="{% url 'sales_dashboard' %}"
+                    class="navbar-link {% if '/sales/' in request.path %}active{% endif %}"{% if '/sales/' in request.path %} aria-current="page"{% endif %}>
+                    <span class="nav-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" focusable="false">
+                            <path d="M12 3.75a.75.75 0 0 1 .75.75v.69c1.893.266 3.25 1.41 3.25 3.06a.75.75 0 0 1-1.5 0c0-.8-.81-1.56-2.25-1.77v4.03c2.277.36 3.75 1.586 3.75 3.49 0 1.932-1.58 3.211-3.75 3.486v.764a.75.75 0 0 1-1.5 0v-.768c-2.2-.305-3.75-1.646-3.75-3.732a.75.75 0 0 1 1.5 0c0 1.24.948 2.157 2.25 2.355v-4.11C8.482 11.99 7 10.836 7 8.94c0-1.87 1.45-3.093 3.75-3.393V4.5A.75.75 0 0 1 12 3.75Zm-.75 1.82C9.98 5.79 8.5 6.39 8.5 8.03c0 .93.68 1.56 2.75 1.97V5.57Zm1.5 10.86c1.34-.22 2.25-.89 2.25-1.94 0-1.02-.86-1.71-2.25-2.08v4.02Z"></path>
+                        </svg>
+                    </span>
+                    <span>Sales</span>
+                </a>
+                <a href="{% url 'bot_settings' %}"
+                    class="navbar-link {% if request.path == '/settings/' %}active{% endif %}"{% if request.path == '/settings/' %} aria-current="page"{% endif %}>
+                    <span class="nav-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" focusable="false">
+                            <path d="M10.603 3.176a1.75 1.75 0 0 1 2.794 0l.557.747a1.75 1.75 0 0 0 1.81.651l.904-.214a1.75 1.75 0 0 1 1.974 1.976l-.215.903a1.75 1.75 0 0 0 .651 1.811l.748.556a1.75 1.75 0 0 1 0 2.794l-.748.557a1.75 1.75 0 0 0-.651 1.81l.215.904a1.75 1.75 0 0 1-1.974 1.975l-.904-.214a1.75 1.75 0 0 0-1.81.651l-.557.748a1.75 1.75 0 0 1-2.794 0l-.556-.748a1.75 1.75 0 0 0-1.811-.651l-.903.214a1.75 1.75 0 0 1-1.976-1.975l.214-.904a1.75 1.75 0 0 0-.651-1.81l-.747-.557a1.75 1.75 0 0 1 0-2.794l.747-.556a1.75 1.75 0 0 0 .651-1.81l-.214-.904A1.75 1.75 0 0 1 7.336 4.36l.903.214a1.75 1.75 0 0 0 1.811-.651l.556-.747ZM12 15.25a3.25 3.25 0 1 0 0-6.5 3.25 3.25 0 0 0 0 6.5Z"></path>
+                        </svg>
+                    </span>
+                    <span>Cài đặt</span>
+                </a>
+                <div class="navbar-divider"></div>
+                {% if user.is_authenticated %}
+                <div class="navbar-user">
+                    <div class="navbar-avatar">{{ user.username|first|upper }}</div>
+                    <div class="navbar-user-info">
+                        <div class="navbar-user-name">{{ user.username }}</div>
+                        <div class="navbar-user-role">Trực tuyến</div>
+                    </div>
+                </div>
+                <a href="{% url 'logout' %}" class="btn btn-secondary" style="margin-left: 0.5rem;">Đăng xuất</a>
+                {% else %}
+                <button onclick="openLoginModal()" class="btn btn-primary">Đăng nhập</button>
+                {% endif %}
+            </div>
+        </div>
+    </nav>
+
+    <!-- Main content -->
+    <main id="main-content">
+        {% block content %}{% endblock %}
+    </main>
+
+    <!-- Login Modal -->
+    <div id="loginModal" class="modal" style="display: none;" role="dialog" aria-modal="true"
+        aria-labelledby="loginModalTitle">
+        <div class="modal-overlay" onclick="closeLoginModal()"></div>
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title" id="loginModalTitle">
+                    <span class="nav-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" focusable="false">
+                            <path d="M7.75 8.25a4.25 4.25 0 1 1 8.5 0V10h.5A2.75 2.75 0 0 1 19.5 12.75v4.5A2.75 2.75 0 0 1 16.75 20h-9.5A2.75 2.75 0 0 1 4.5 17.25v-4.5A2.75 2.75 0 0 1 7.25 10h.5V8.25Zm7 0a2.75 2.75 0 1 0-5.5 0V10h5.5V8.25Z"></path>
+                        </svg>
+                    </span>
+                    <span>Đăng nhập</span>
+                </h2>
+                <button class="modal-close" onclick="closeLoginModal()" aria-label="Đóng hộp thoại đăng nhập">&times;</button>
+            </div>
+            <div class="modal-body">
+                <form method="post" action="{% url 'login' %}" id="loginForm">
+                    {% csrf_token %}
+                    <div class="form-group">
+                        <label class="form-label">Tên đăng nhập</label>
+                        <input type="text" name="username" class="form-input" placeholder="Nhập tên đăng nhập..."
+                            required autofocus>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Mật khẩu</label>
+                        <input type="password" name="password" class="form-input" placeholder="Nhập mật khẩu..."
+                            required>
+                    </div>
+                    {% if messages %}
+                    <div class="alert alert-error" aria-live="polite">
+                        {% for message in messages %}
+                        {{ message }}
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                    <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 1rem;">Đăng
+                        nhập</button>
+                </form>
+            </div>
+        </div>
+    </div>
+<script>
+        function openLoginModal() {
+            document.getElementById('loginModal').style.display = 'flex';
+            document.body.style.overflow = 'hidden';
+        }
+
+        function closeLoginModal() {
+            document.getElementById('loginModal').style.display = 'none';
+            document.body.style.overflow = 'auto';
+        }
+
+        // Close modal on Escape key
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') {
+                closeLoginModal();
+            }
+        });
+
+        // Auto-open modal if there's a login error or show_login flag
+        {% if not user.is_authenticated %}
+        {% if messages or show_login %}
+        window.addEventListener('DOMContentLoaded', function () {
+            openLoginModal();
+        });
+        {% endif %}
+        {% endif %}
+    </script>
+
+    <script src="{% static 'js/toast.js' %}"></script>
+    {% block extra_js %}{% endblock %}
+</body>
+
+</html>

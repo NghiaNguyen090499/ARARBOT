@@ -1,0 +1,740 @@
+{% extends "core/base.html" %}
+{% load static %}
+
+{% block title %}Quản lý phân quyền - {{ company.name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .permissions-container {
+        max-width: 1400px;
+        margin: 0 auto;
+        padding: 0 1rem;
+    }
+    
+    .company-header {
+        background: linear-gradient(135deg, #114473 0%, #16625d 100%);
+        color: #fff;
+        padding: 1.5rem 2rem;
+        border-radius: 1rem;
+        margin-bottom: 1.5rem;
+        box-shadow: 0 10px 25px rgba(17, 68, 115, 0.25);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        position: relative;
+        overflow: hidden;
+    }
+    
+    .company-header::before {
+        content: '';
+        position: absolute;
+        top: -50%;
+        right: -20%;
+        width: 500px;
+        height: 500px;
+        background: radial-gradient(circle, rgba(255,255,255,0.1) 0%, transparent 70%);
+        border-radius: 50%;
+    }
+    
+    .company-header > div {
+        position: relative;
+        z-index: 1;
+    }
+    
+    .company-header h1 {
+        font-size: 1.2rem;
+        font-weight: 700;
+        margin: 0 0 0.35rem 0;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+        color: white;
+    }
+    
+    .company-header p {
+        color: rgba(255,255,255,0.9);
+        margin: 0;
+        font-size: 0.95rem;
+    }
+    
+    .hero-icon {
+        font-size: 1.15rem;
+        animation: heroIconBounce 3s ease-in-out infinite;
+    }
+    
+    @keyframes heroIconBounce {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(-10px); }
+    }
+    
+    .section-card {
+        background: var(--card);
+        border-radius: 1rem;
+        padding: 1.5rem;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+        margin-bottom: 1.5rem;
+        border: 1px solid rgba(148, 163, 184, 0.15);
+    }
+    
+    .section-title {
+        font-size: 1.1rem;
+        font-weight: 700;
+        margin: 0 0 1.25rem 0;
+        color: var(--text);
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+    
+    /* Add Employee Form - Compact */
+    .add-employee-form {
+        display: grid;
+        grid-template-columns: 1fr 1fr auto;
+        gap: 1rem;
+        align-items: end;
+    }
+    
+    .form-group {
+        margin: 0;
+    }
+    
+    .form-group label {
+        display: block;
+        margin-bottom: 0.5rem;
+        font-weight: 600;
+        font-size: 0.875rem;
+        color: var(--text);
+    }
+    
+    .form-group input,
+    .form-group select {
+        width: 100%;
+        padding: 0.65rem 1rem;
+        border: 2px solid rgba(148, 163, 184, 0.2);
+        border-radius: 0.75rem;
+        font-size: 0.9rem;
+        transition: all 0.2s;
+        background: white;
+    }
+    
+    .form-group input:focus,
+    .form-group select:focus {
+        outline: none;
+        border-color: var(--primary);
+        box-shadow: 0 0 0 3px rgba(17, 68, 115, 0.1);
+    }
+    
+    /* Employees Table */
+    .employees-table-container {
+        overflow-x: auto;
+    }
+    
+    .employees-table {
+        width: 100%;
+        border-collapse: collapse;
+        background: white;
+        border-radius: 0.75rem;
+        overflow: hidden;
+    }
+    
+    .employees-table thead {
+        background: linear-gradient(135deg, #114473, #2b628f);
+        color: white;
+    }
+    
+    .employees-table th {
+        padding: 1rem;
+        text-align: left;
+        font-weight: 600;
+        font-size: 0.875rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        white-space: nowrap;
+    }
+    
+    .employees-table td {
+        padding: 1rem;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+        vertical-align: middle;
+    }
+    
+    .employees-table tbody tr {
+        transition: all 0.2s;
+    }
+    
+    .employees-table tbody tr:hover {
+        background: rgba(248, 250, 252, 0.8);
+    }
+    
+    .employees-table tbody tr.inactive {
+        opacity: 0.65;
+        background: rgba(248, 250, 252, 0.5);
+    }
+    
+    .employee-name {
+        font-weight: 600;
+        color: var(--text);
+    }
+    
+    .employee-email {
+        font-size: 0.85rem;
+        color: var(--text-light);
+        margin-top: 0.25rem;
+    }
+    
+    .employee-status {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+    }
+    
+    .role-select {
+        padding: 0.4rem 0.75rem;
+        border-radius: 0.5rem;
+        border: 2px solid rgba(148, 163, 184, 0.2);
+        font-size: 0.875rem;
+        font-weight: 600;
+        background: white;
+        cursor: pointer;
+        transition: all 0.2s;
+    }
+    
+    .role-select:focus {
+        outline: none;
+        border-color: var(--primary);
+        box-shadow: 0 0 0 3px rgba(17, 68, 115, 0.1);
+    }
+    
+    .status-badge {
+        padding: 0.35rem 0.75rem;
+        border-radius: 999px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+    
+    .status-badge.active {
+        background: rgba(34, 197, 94, 0.1);
+        color: #22c55e;
+    }
+    
+    .status-badge.inactive {
+        background: rgba(239, 68, 68, 0.1);
+        color: #ef4444;
+    }
+    
+    .permissions-cell {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+    }
+    
+    .permission-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        padding: 0.35rem 0.65rem;
+        border-radius: 0.5rem;
+        font-size: 0.75rem;
+        font-weight: 500;
+        background: rgba(148, 163, 184, 0.1);
+        color: var(--text);
+        border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    
+    .permission-badge.active {
+        background: rgba(17, 68, 115, 0.1);
+        color: var(--primary);
+        border-color: rgba(17, 68, 115, 0.3);
+    }
+    
+    /* Labels Management */
+    .labels-table {
+        width: 100%;
+        border-collapse: collapse;
+        background: white;
+        border-radius: 0.75rem;
+        overflow: hidden;
+    }
+    
+    .labels-table thead {
+        background: linear-gradient(135deg, #10b981, #059669);
+        color: white;
+    }
+    
+    .labels-table th {
+        padding: 1rem;
+        text-align: left;
+        font-weight: 600;
+        font-size: 0.875rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+    
+    .labels-table td {
+        padding: 1rem;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+        vertical-align: middle;
+    }
+    
+    .labels-table tbody tr:hover {
+        background: rgba(248, 250, 252, 0.8);
+    }
+    
+    .keywords-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.35rem;
+    }
+    
+    .keyword-tag {
+        padding: 0.25rem 0.5rem;
+        background: rgba(17, 68, 115, 0.1);
+        color: var(--primary);
+        border-radius: 0.375rem;
+        font-size: 0.75rem;
+        font-weight: 500;
+    }
+    
+    .label-form-row {
+        display: grid;
+        grid-template-columns: 2fr 3fr 2fr 1fr auto;
+        gap: 0.75rem;
+        align-items: end;
+    }
+    
+    .label-actions {
+        display: flex;
+        gap: 0.5rem;
+    }
+    
+    .btn-sm {
+        padding: 0.4rem 0.75rem;
+        font-size: 0.8rem;
+    }
+    
+    .btn {
+        padding: 0.5rem 1rem;
+        border-radius: 0.625rem;
+        border: none;
+        font-weight: 600;
+        font-size: 0.875rem;
+        cursor: pointer;
+        transition: all 0.2s;
+        white-space: nowrap;
+    }
+    
+    .btn-primary {
+        background: linear-gradient(135deg, var(--primary) 0%, #2b628f 100%);
+        color: white;
+        box-shadow: 0 2px 8px rgba(17, 68, 115, 0.2);
+    }
+    
+    .btn-primary:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(17, 68, 115, 0.3);
+    }
+    
+    .btn-danger {
+        background: rgba(239, 68, 68, 0.1);
+        color: #ef4444;
+        border: 1px solid rgba(239, 68, 68, 0.2);
+    }
+    
+    .btn-danger:hover {
+        background: rgba(239, 68, 68, 0.15);
+        transform: translateY(-1px);
+    }
+    
+    .btn-secondary {
+        background: rgba(148, 163, 184, 0.1);
+        color: var(--text);
+        border: 1px solid rgba(148, 163, 184, 0.2);
+    }
+    
+    .btn-secondary:hover {
+        background: rgba(148, 163, 184, 0.15);
+    }
+    
+    .back-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.75rem 1.5rem;
+        background: white;
+        color: var(--text);
+        text-decoration: none;
+        border-radius: 0.75rem;
+        font-weight: 600;
+        border: 2px solid rgba(148, 163, 184, 0.2);
+        transition: all 0.2s;
+        margin-top: 1rem;
+    }
+    
+    .back-link:hover {
+        border-color: var(--primary);
+        color: var(--primary);
+        transform: translateX(-2px);
+    }
+    
+    .empty-state {
+        text-align: center;
+        padding: 3rem 1rem;
+        color: var(--text-light);
+    }
+    
+    .empty-state-icon {
+        font-size: 3rem;
+        margin-bottom: 1rem;
+        opacity: 0.5;
+    }
+    
+    /* Responsive */
+    @media (max-width: 1024px) {
+        .add-employee-form {
+            grid-template-columns: 1fr;
+        }
+        
+        .permissions-grid {
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+        }
+    }
+    
+    @media (max-width: 768px) {
+        .employee-header {
+            flex-direction: column;
+        }
+        
+        .employee-status {
+            width: 100%;
+            justify-content: space-between;
+        }
+        
+        .permissions-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="permissions-container">
+    <div class="company-header">
+        <div>
+            <h1><span class="hero-icon">🔐</span> Quản lý phân quyền</h1>
+            <p>{{ company.name }} ({{ company.code }})</p>
+        </div>
+    </div>
+
+    <!-- Add Employee Form -->
+    <div class="section-card">
+        <div class="section-title">➕ Thêm nhân viên mới</div>
+        <form method="POST" class="add-employee-form">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="add_role">
+            <div class="form-group">
+                <label>Username</label>
+                <input type="text" name="username" required placeholder="Nhập username">
+            </div>
+            <div class="form-group">
+                <label>Vai trò</label>
+                <select name="role" required>
+                    {% for value, label in role_choices %}
+                    <option value="{{ value }}">{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="form-group">
+                <label>&nbsp;</label>
+                <button type="submit" class="btn btn-primary" style="width: 100%;">Thêm</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Employees List -->
+    <div class="section-card">
+        <div class="section-title">👥 Danh sách nhân viên <span style="font-size: 0.9rem; font-weight: 500; color: var(--text-light);">({{ user_roles_with_perms|length }})</span></div>
+        
+        {% if user_roles_with_perms %}
+        <div class="employees-table-container">
+            <table class="employees-table">
+                <thead>
+                    <tr>
+                        <th>Nhân viên</th>
+                        <th>Vai trò</th>
+                        <th>Quyền theo kênh</th>
+                        <th>Trạng thái</th>
+                        <th>Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in user_roles_with_perms %}
+                    {% with user_role=item.user_role permissions=item.permissions %}
+                    <tr class="{% if not user_role.is_active %}inactive{% endif %}">
+                        <td>
+                            <div class="employee-name">{{ user_role.user.get_full_name|default:user_role.user.username }}</div>
+                            <div class="employee-email">{{ user_role.user.email|default:"Chưa có email" }}</div>
+                        </td>
+                        <td>
+                            <form method="POST" style="display: inline-block; margin: 0;">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="update_role">
+                                <input type="hidden" name="role_id" value="{{ user_role.id }}">
+                                <select name="role" onchange="this.form.submit()" class="role-select">
+                                    {% for value, label in role_choices %}
+                                    <option value="{{ value }}" {% if user_role.role == value %}selected{% endif %}>{{ label }}</option>
+                                    {% endfor %}
+                                </select>
+                            </form>
+                        </td>
+                        <td>
+                            <div class="permissions-cell">
+                                {% for perm in permissions %}
+                                {% if perm.can_view or perm.can_send or perm.can_manage %}
+                                <div class="permission-badge active">
+                                    <span>
+                                        {% if perm.channel == 'zalo' %}Zalo
+                                        {% elif perm.channel == 'facebook' %}Facebook
+                                        {% elif perm.channel == 'web' %}Web
+                                        {% else %}{{ perm.channel|title }}{% endif %}
+                                    </span>
+                                    <span>:</span>
+                                    <span>
+                                        {% if perm.can_view %}Xem{% endif %}
+                                        {% if perm.can_send %}{% if perm.can_view %}, {% endif %}Gửi{% endif %}
+                                        {% if perm.can_manage %}{% if perm.can_view or perm.can_send %}, {% endif %}QL{% endif %}
+                                    </span>
+                                </div>
+                                {% endif %}
+                                {% endfor %}
+                            </div>
+                            <div style="margin-top: 0.5rem; display: flex; flex-wrap: wrap; gap: 0.5rem;">
+                                {% for perm in permissions %}
+                                <form method="POST" id="perm-form-{{ user_role.id }}-{{ perm.channel }}" style="display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.35rem 0.65rem; background: #f8fafc; border-radius: 0.5rem; border: 1px solid rgba(148, 163, 184, 0.2);">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="update_permissions">
+                                    <input type="hidden" name="role_id" value="{{ user_role.id }}">
+                                    <input type="hidden" name="channel" value="{{ perm.channel }}">
+                                    <span style="font-size: 0.75rem; font-weight: 600; color: var(--text);">
+                                        {% if perm.channel == 'zalo' %}Zalo
+                                        {% elif perm.channel == 'facebook' %}Facebook
+                                        {% elif perm.channel == 'web' %}Web
+                                        {% else %}{{ perm.channel|title }}{% endif %}
+                                    </span>
+                                    <label style="font-size: 0.7rem; cursor: pointer; display: flex; align-items: center; gap: 0.2rem;">
+                                        <input type="checkbox" name="can_view_{{ perm.channel }}" {% if perm.can_view %}checked{% endif %} onchange="this.form.submit()" style="width: 14px; height: 14px;">
+                                        <span>Xem</span>
+                                    </label>
+                                    <label style="font-size: 0.7rem; cursor: pointer; display: flex; align-items: center; gap: 0.2rem;">
+                                        <input type="checkbox" name="can_send_{{ perm.channel }}" {% if perm.can_send %}checked{% endif %} onchange="this.form.submit()" style="width: 14px; height: 14px;">
+                                        <span>Gửi</span>
+                                    </label>
+                                    <label style="font-size: 0.7rem; cursor: pointer; display: flex; align-items: center; gap: 0.2rem;">
+                                        <input type="checkbox" name="can_manage_{{ perm.channel }}" {% if perm.can_manage %}checked{% endif %} onchange="this.form.submit()" style="width: 14px; height: 14px;">
+                                        <span>QL</span>
+                                    </label>
+                                </form>
+                                {% endfor %}
+                            </div>
+                        </td>
+                        <td>
+                            <span class="status-badge {% if user_role.is_active %}active{% else %}inactive{% endif %}">
+                                {% if user_role.is_active %}✓ Hoạt động{% else %}⚠ Vô hiệu{% endif %}
+                            </span>
+                        </td>
+                        <td>
+                            {% if user_role.is_active %}
+                            <form method="POST" style="display: inline-block; margin: 0;">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="deactivate_role">
+                                <input type="hidden" name="role_id" value="{{ user_role.id }}">
+                                <button type="submit" class="btn btn-danger btn-sm" onclick="return confirm('Bạn có chắc muốn vô hiệu hóa nhân viên này?')">Vô hiệu</button>
+                            </form>
+                            {% else %}
+                            <form method="POST" style="display: inline-block; margin: 0;">
+                                {% csrf_token %}
+                                <input type="hidden" name="action" value="activate_role">
+                                <input type="hidden" name="role_id" value="{{ user_role.id }}">
+                                <button type="submit" class="btn btn-primary btn-sm">Kích hoạt</button>
+                            </form>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% endwith %}
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <div class="empty-state-icon">👥</div>
+            <p>Chưa có nhân viên nào trong công ty này.</p>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- Labels Management -->
+    <div class="section-card">
+        <div class="section-title">🏷️ Quản lý nhãn <span style="font-size: 0.9rem; font-weight: 500; color: var(--text-light);">({{ labels|length }})</span></div>
+        
+        <!-- Add Label Form -->
+        <form method="POST" class="label-form-row" style="margin-bottom: 1.5rem; padding: 1rem; background: #f8fafc; border-radius: 0.75rem;">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="add_label">
+            <div class="form-group">
+                <label>Tên nhãn</label>
+                <input type="text" name="label_name" required placeholder="Ví dụ: Mua hàng">
+            </div>
+            <div class="form-group">
+                <label>Từ khóa (phân cách bằng dấu phẩy)</label>
+                <input type="text" name="label_keywords" placeholder="mua, muốn mua, cần mua">
+            </div>
+            <div class="form-group">
+                <label>Mô tả</label>
+                <input type="text" name="label_description" placeholder="Mô tả ngắn">
+            </div>
+            <div class="form-group">
+                <label>Độ ưu tiên</label>
+                <input type="number" name="label_priority" value="0" min="0" style="width: 100%;">
+            </div>
+            <div class="form-group">
+                <label>&nbsp;</label>
+                <button type="submit" class="btn btn-primary" style="width: 100%;">➕ Thêm</button>
+            </div>
+        </form>
+        
+        <!-- Labels Table -->
+        {% if labels %}
+        <div class="employees-table-container">
+            <table class="labels-table">
+                <thead>
+                    <tr>
+                        <th>Tên nhãn</th>
+                        <th>Từ khóa</th>
+                        <th>Mô tả</th>
+                        <th>Độ ưu tiên</th>
+                        <th>Trạng thái</th>
+                        <th>Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for label in labels %}
+                    <tr>
+                        <td><strong>{{ label.name }}</strong></td>
+                        <td>
+                            <div class="keywords-list">
+                                {% for keyword in label.keywords %}
+                                <span class="keyword-tag">{{ keyword }}</span>
+                                {% empty %}
+                                <span style="color: var(--text-light); font-size: 0.85rem;">Chưa có từ khóa</span>
+                                {% endfor %}
+                            </div>
+                        </td>
+                        <td>{{ label.description|default:"-" }}</td>
+                        <td>{{ label.priority }}</td>
+                        <td>
+                            <span class="status-badge {% if label.is_active %}active{% else %}inactive{% endif %}">
+                                {% if label.is_active %}✓ Hoạt động{% else %}⚠ Vô hiệu{% endif %}
+                            </span>
+                        </td>
+                        <td>
+                            <div class="label-actions">
+                                <button class="btn btn-secondary btn-sm edit-label-btn" 
+                                        data-id="{{ label.id }}"
+                                        data-name="{{ label.name|escapejs }}"
+                                        data-keywords="{{ label.keywords|join:','|escapejs }}"
+                                        data-description="{{ label.description|default:''|escapejs }}"
+                                        data-priority="{{ label.priority }}"
+                                        data-active="{% if label.is_active %}true{% else %}false{% endif %}">✏️ Sửa</button>
+                                <form method="POST" style="display: inline-block; margin: 0;" onsubmit="return confirm('Bạn có chắc muốn xóa nhãn này?')">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="action" value="delete_label">
+                                    <input type="hidden" name="label_id" value="{{ label.id }}">
+                                    <button type="submit" class="btn btn-danger btn-sm">🗑️ Xóa</button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <div class="empty-state-icon">🏷️</div>
+            <p>Chưa có nhãn nào. Hãy thêm nhãn mới ở trên.</p>
+        </div>
+        {% endif %}
+        
+        <!-- Edit Label Modal/Form (hidden by default) -->
+        <div id="editLabelForm" style="display: none; margin-top: 1.5rem; padding: 1rem; background: #fff3cd; border-radius: 0.75rem; border: 2px solid #ffc107;">
+            <div class="section-title" style="margin-bottom: 1rem;">✏️ Chỉnh sửa nhãn</div>
+            <form method="POST" class="label-form-row">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="update_label">
+                <input type="hidden" name="label_id" id="edit_label_id">
+                <div class="form-group">
+                    <label>Tên nhãn</label>
+                    <input type="text" name="label_name" id="edit_label_name" required>
+                </div>
+                <div class="form-group">
+                    <label>Từ khóa (phân cách bằng dấu phẩy)</label>
+                    <input type="text" name="label_keywords" id="edit_label_keywords">
+                </div>
+                <div class="form-group">
+                    <label>Mô tả</label>
+                    <input type="text" name="label_description" id="edit_label_description">
+                </div>
+                <div class="form-group">
+                    <label>Độ ưu tiên</label>
+                    <input type="number" name="label_priority" id="edit_label_priority" min="0" style="width: 100%;">
+                </div>
+                <div class="form-group">
+                    <label>
+                        <input type="checkbox" name="label_is_active" id="edit_label_is_active" style="margin-right: 0.5rem;">
+                        Hoạt động
+                    </label>
+                    <div style="display: flex; gap: 0.5rem; margin-top: 0.5rem;">
+                        <button type="submit" class="btn btn-primary btn-sm">💾 Lưu</button>
+                        <button type="button" onclick="cancelEditLabel()" class="btn btn-secondary btn-sm">✕ Hủy</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <a href="/{{ company.slug }}/" class="back-link">← Quay lại Dashboard</a>
+</div>
+
+<script>
+function editLabel(id, name, keywords, description, priority, isActive) {
+    document.getElementById('edit_label_id').value = id;
+    document.getElementById('edit_label_name').value = name;
+    document.getElementById('edit_label_keywords').value = keywords;
+    document.getElementById('edit_label_description').value = description || '';
+    document.getElementById('edit_label_priority').value = priority;
+    document.getElementById('edit_label_is_active').checked = isActive === true || isActive === 'true';
+    document.getElementById('editLabelForm').style.display = 'block';
+    document.getElementById('editLabelForm').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function cancelEditLabel() {
+    document.getElementById('editLabelForm').style.display = 'none';
+}
+
+// Add event listeners for edit buttons
+document.addEventListener('DOMContentLoaded', function() {
+    document.querySelectorAll('.edit-label-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var id = this.getAttribute('data-id');
+            var name = this.getAttribute('data-name');
+            var keywords = this.getAttribute('data-keywords');
+            var description = this.getAttribute('data-description');
+            var priority = parseInt(this.getAttribute('data-priority'));
+            var isActive = this.getAttribute('data-active') === 'true';
+            editLabel(id, name, keywords, description, priority, isActive);
+        });
+    });
+});
+</script>
+{% endblock %}

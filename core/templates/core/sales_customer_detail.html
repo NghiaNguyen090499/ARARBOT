@@ -1,0 +1,1389 @@
+{% extends 'core/base.html' %}
+{% block title %}KH: {{ customer.name|default:customer.phone }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .sc-container {
+        max-width: 1440px;
+        margin: 0 auto;
+        padding: 1rem 1.2rem 2rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+    }
+
+    /* Hero */
+    .sc-hero {
+        position: relative;
+        border-radius: 1rem;
+        padding: 1rem 1.1rem;
+        background:
+            radial-gradient(circle at top right, rgba(255,255,255,0.22), transparent 45%),
+            linear-gradient(135deg, var(--primary) 0%, #16625d 50%, #2b628f 100%);
+        color: #ecfeff;
+        box-shadow: 0 16px 30px rgba(17, 68, 115, 0.2);
+        overflow: hidden;
+    }
+    .sc-hero::before { content:""; position:absolute; inset:0; pointer-events:none; background:linear-gradient(120deg,rgba(255,255,255,0.05),transparent 60%); }
+    .sc-hero-main { position:relative; z-index:1; }
+    .sc-back { display:inline-flex; align-items:center; gap:0.35rem; color:#e2e8f0; text-decoration:none; font-size:0.8rem; font-weight:700; }
+    .sc-back:hover { color:#ffffff; text-decoration:underline; }
+    .sc-eyebrow { margin:0; font-size:0.68rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:700; color:rgba(236,254,255,0.8); margin-top:0.4rem; }
+    .sc-title { margin:0.3rem 0 0; font-size:clamp(1.1rem,2vw,1.4rem); font-weight:760; color:#ffffff; }
+    .sc-hero-meta { position:relative; z-index:1; margin-top:0.6rem; display:flex; flex-wrap:wrap; gap:0.4rem; }
+    .sc-chip {
+        display:inline-flex; align-items:center; gap:0.3rem;
+        border-radius:999px; padding:0.22rem 0.6rem;
+        font-size:0.69rem; font-weight:650; color:#ecfeff;
+        border:1px solid rgba(236,254,255,0.25);
+        background:rgba(15,23,42,0.22);
+        white-space:nowrap;
+    }
+    .sc-chip.success { background:rgba(34,197,94,0.22); border-color:rgba(134,239,172,0.5); color:#dcfce7; }
+    .sc-chip.warning { background:rgba(245,158,11,0.22); border-color:rgba(252,211,77,0.5); color:#fef3c7; }
+
+    /* Info grid */
+    .sc-info-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 0.65rem;
+    }
+    .sc-info-card {
+        border-radius: 0.85rem;
+        padding: 0.75rem 0.85rem;
+        background: var(--card);
+        border: 1px solid rgba(148,163,184,0.22);
+        box-shadow: 0 6px 16px rgba(15,23,42,0.06);
+    }
+    .sc-info-label {
+        font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.06em;
+        font-weight: 700; color: #64748b; margin-bottom: 0.22rem;
+    }
+    .sc-info-value { font-size: 0.82rem; font-weight: 660; color: #0f172a; overflow-wrap: anywhere; }
+    .sc-info-value.null { color: #94a3b8; font-style: italic; font-weight: 500; }
+
+    /* Section */
+    .sc-section {
+        border-radius: 1rem;
+        border: 1px solid rgba(148,163,184,0.24);
+        box-shadow: 0 10px 22px rgba(15,23,42,0.08);
+        overflow: hidden;
+        background: var(--card);
+    }
+    .sc-section-header {
+        padding: 0.72rem 0.9rem; font-size: 0.85rem; font-weight: 720;
+        color: #334155; background: #f8fafc;
+        border-bottom: 1px solid rgba(148,163,184,0.24);
+        display: flex; align-items: center; gap: 0.5rem;
+    }
+    .sc-section-body { padding: 0.9rem; }
+
+    /* Lead card */
+    .lead-card {
+        border: 1px solid rgba(148,163,184,0.22);
+        border-radius: 0.85rem;
+        padding: 0.75rem 0.85rem;
+        margin-bottom: 0.65rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 0.75rem;
+        transition: all 0.2s;
+        cursor: pointer;
+        text-decoration: none;
+        color: inherit;
+    }
+    .lead-card:hover { background: #f8fafc; box-shadow: 0 4px 12px rgba(15,23,42,0.06); }
+    .lead-card-main { flex: 1; min-width: 0; }
+    .lead-card-title { font-size: 0.82rem; font-weight: 660; color: #0f172a; margin-bottom: 0.2rem; }
+    .lead-card-meta { font-size: 0.69rem; color: #64748b; }
+    .lead-card-badges { display: flex; gap: 0.35rem; flex-wrap: wrap; align-items: center; }
+
+    /* Timeline */
+    .timeline { display: flex; flex-direction: column; gap: 0; }
+    .timeline-item {
+        display: flex;
+        gap: 0.75rem;
+        padding: 0.55rem 0;
+        border-left: 2px solid #e2e8f0;
+        margin-left: 0.5rem;
+        padding-left: 1rem;
+        position: relative;
+    }
+    .timeline-item::before {
+        content: "";
+        position: absolute;
+        left: -5px;
+        top: 0.75rem;
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #114473;
+        border: 2px solid white;
+        box-shadow: 0 0 0 2px #e2e8f0;
+    }
+    .timeline-item.bot::before { background: #06b6d4; }
+    .timeline-item.agent::before { background: #f59e0b; }
+    .timeline-content { flex: 1; min-width: 0; }
+    .timeline-type { font-size: 0.72rem; font-weight: 660; color: #0f172a; }
+    .timeline-desc { font-size: 0.72rem; color: #475569; margin-top: 0.15rem; }
+    .timeline-time { font-size: 0.62rem; color: #94a3b8; white-space: nowrap; }
+
+    /* Quote card */
+    .quote-card {
+        border: 1px solid rgba(148,163,184,0.22);
+        border-radius: 0.85rem;
+        padding: 0.75rem 0.85rem;
+        margin-bottom: 0.65rem;
+    }
+    .quote-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.4rem; }
+    .quote-product { font-size: 0.82rem; font-weight: 660; color: #0f172a; }
+    .quote-prices {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+        gap: 0.45rem;
+        font-size: 0.72rem;
+    }
+    .quote-price-label { font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.05em; color: #64748b; font-weight: 700; }
+    .quote-price-val { font-size: 0.88rem; font-weight: 700; color: #dc2626; }
+
+    /* Reuse s-badge from dashboard */
+    .s-badge { display:inline-flex; align-items:center; gap:0.25rem; padding:0.2rem 0.55rem; border-radius:999px; font-size:0.66rem; font-weight:660; white-space:nowrap; }
+    .s-badge.new { background:#dbeafe; color:#1e40af; border:1px solid #93c5fd; }
+    .s-badge.contacted { background:#cffafe; color:#0e7490; border:1px solid #67e8f9; }
+    .s-badge.qualified { background:#dcfce7; color:#166534; border:1px solid #86efac; }
+    .s-badge.proposal { background:#fef3c7; color:#92400e; border:1px solid #fcd34d; }
+    .s-badge.negotiation { background:#ffedd5; color:#9a3412; border:1px solid #fdba74; }
+    .s-badge.deposit { background:#e4f2f0; color:#0f5150; border:1px solid #9ac7c1; }
+    .s-badge.won { background:#dcfce7; color:#166534; border:1px solid #86efac; }
+    .s-badge.lost { background:#fee2e2; color:#991b1b; border:1px solid #fca5a5; }
+    .s-badge.dormant { background:#f1f5f9; color:#475569; border:1px solid #cbd5e1; }
+
+    .empty-block { text-align:center; padding:1.5rem; color:#94a3b8; font-size:0.78rem; }
+
+    /* Product interest card */
+    .pi-card {
+        border: 1px solid rgba(148,163,184,0.22);
+        border-radius: 0.85rem;
+        padding: 0.72rem 0.85rem;
+        margin-bottom: 0.55rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 0.75rem;
+        transition: all 0.2s;
+    }
+    .pi-card:hover { background: #f8fafc; box-shadow: 0 4px 12px rgba(15,23,42,0.06); }
+    .pi-main { flex: 1; min-width: 0; }
+    .pi-product-name { font-size: 0.84rem; font-weight: 680; color: #0f172a; }
+    .pi-config { font-size: 0.72rem; color: #114473; margin-top: 0.12rem; }
+    .pi-meta { font-size: 0.69rem; color: #64748b; margin-top: 0.2rem; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+    .pi-price { font-size: 0.88rem; font-weight: 720; color: #dc2626; white-space: nowrap; }
+    .pi-right { display: flex; flex-direction: column; align-items: flex-end; gap: 0.3rem; }
+    .pi-level {
+        display: inline-flex; padding: 0.18rem 0.5rem; border-radius: 999px;
+        font-size: 0.62rem; font-weight: 660; white-space: nowrap;
+    }
+    .pi-level.browsing { background: #f1f5f9; color: #475569; }
+    .pi-level.interested { background: #dbeafe; color: #1e40af; }
+    .pi-level.considering { background: #fef3c7; color: #92400e; }
+    .pi-level.intent_to_buy { background: #dcfce7; color: #166534; }
+    .pi-level.purchased { background: #e4f2f0; color: #0f5150; }
+    .pi-ask-count { font-size: 0.62rem; color: #94a3b8; }
+
+    /* Unmatched interest card */
+    .pi-unmatched {
+        border: 1px dashed rgba(148,163,184,0.4);
+        border-radius: 0.85rem;
+        padding: 0.65rem 0.85rem;
+        margin-bottom: 0.55rem;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.75rem;
+        background: #fafbff;
+        transition: all 0.2s;
+    }
+    .pi-unmatched:hover { background: #f1f5f9; box-shadow: 0 4px 12px rgba(15,23,42,0.06); }
+    .pi-unmatched .pi-product-name { color: #475569; font-style: italic; }
+    .pi-unmatched-badge {
+        display: inline-flex; align-items: center; gap: 0.2rem;
+        padding: 0.15rem 0.45rem; border-radius: 999px;
+        font-size: 0.58rem; font-weight: 660;
+        background: #fff7ed; color: #9a3412; border: 1px solid #fdba74;
+    }
+    .product-search-panel {
+        margin-top: 0.35rem;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.55rem;
+        background: white;
+        overflow: hidden;
+    }
+    .product-search-panel input {
+        width: 100%; padding: 0.35rem 0.5rem;
+        border: none; border-bottom: 1px solid #f1f5f9;
+        font-size: 0.72rem; outline: none;
+    }
+    .product-result-item {
+        padding: 0.35rem 0.5rem;
+        border-bottom: 1px solid #f1f5f9;
+        cursor: pointer;
+        font-size: 0.72rem;
+        transition: background 0.15s;
+    }
+    .product-result-item:hover { background: #f8fafc; }
+    .product-result-item:last-child { border-bottom: none; }
+
+    /* Product Specs Modal */
+    .spec-modal-overlay {
+        display: none;
+        position: fixed;
+        top: 0; left: 0; right: 0; bottom: 0;
+        background: rgba(15,23,42,0.55);
+        backdrop-filter: blur(4px);
+        z-index: 9999;
+        justify-content: center;
+        align-items: center;
+        animation: fadeIn 0.2s ease;
+    }
+    .spec-modal-overlay.active { display: flex; }
+    @keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
+    @keyframes slideUp { from { transform: translateY(30px); opacity: 0 } to { transform: translateY(0); opacity: 1 } }
+    .spec-modal {
+        background: white;
+        border-radius: 1rem;
+        width: min(680px, 92vw);
+        max-height: 85vh;
+        overflow-y: auto;
+        box-shadow: 0 25px 60px rgba(15,23,42,0.25);
+        animation: slideUp 0.3s ease;
+    }
+    .spec-modal-header {
+        padding: 1rem 1.2rem;
+        border-bottom: 1px solid #f1f5f9;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        position: sticky;
+        top: 0;
+        background: white;
+        border-radius: 1rem 1rem 0 0;
+        z-index: 1;
+    }
+    .spec-modal-header h3 {
+        margin: 0;
+        font-size: 1rem;
+        color: #0f172a;
+        font-weight: 700;
+    }
+    .spec-modal-header .brand-badge {
+        display: inline-block;
+        padding: 0.15rem 0.45rem;
+        border-radius: 999px;
+        font-size: 0.6rem;
+        font-weight: 700;
+        background: linear-gradient(135deg, #2b628f, #1c5a5e);
+        color: white;
+        margin-left: 0.5rem;
+        vertical-align: middle;
+    }
+    .spec-modal-close {
+        background: none;
+        border: none;
+        font-size: 1.3rem;
+        cursor: pointer;
+        color: #94a3b8;
+        padding: 0.2rem;
+        border-radius: 0.4rem;
+        transition: all 0.15s;
+    }
+    .spec-modal-close:hover { background: #f1f5f9; color: #475569; }
+    .spec-modal-body { padding: 1rem 1.2rem; }
+    .spec-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+        gap: 0.6rem;
+        margin-bottom: 1rem;
+    }
+    .spec-item {
+        padding: 0.55rem 0.7rem;
+        border-radius: 0.6rem;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+    }
+    .spec-item .spec-label {
+        font-size: 0.58rem;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #94a3b8;
+        font-weight: 700;
+        margin-bottom: 0.2rem;
+    }
+    .spec-item .spec-value {
+        font-size: 0.72rem;
+        color: #1e293b;
+        font-weight: 600;
+        line-height: 1.3;
+    }
+    .config-list-modal { margin-top: 0.8rem; }
+    .config-list-modal h4 {
+        font-size: 0.72rem;
+        color: #64748b;
+        font-weight: 700;
+        margin: 0 0 0.5rem 0;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+    .config-modal-item {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 0.5rem 0.65rem;
+        border-radius: 0.55rem;
+        border: 1px solid #e2e8f0;
+        margin-bottom: 0.35rem;
+        transition: all 0.15s;
+        cursor: pointer;
+    }
+    .config-modal-item:hover { border-color: #5f8db3; background: #eef2ff; }
+    .config-modal-item .cfg-name { font-size: 0.72rem; font-weight: 640; color: #1e293b; }
+    .config-modal-item .cfg-price { font-size: 0.72rem; font-weight: 700; color: #059669; }
+    .pi-product-name.clickable {
+        cursor: pointer;
+        transition: color 0.15s;
+        text-decoration-style: dotted;
+        text-decoration-line: underline;
+        text-underline-offset: 3px;
+        text-decoration-color: rgba(43,98,143,0.3);
+    }
+    .pi-product-name.clickable:hover { color: #114473; }
+
+    /* History chips */
+    .history-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        padding: 0.3rem 0;
+    }
+    .history-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        padding: 0.26rem 0.62rem;
+        border-radius: 999px;
+        font-size: 0.72rem;
+        font-weight: 620;
+        background: #f1f5f9;
+        color: #334155;
+        border: 1px solid #e2e8f0;
+        transition: all 0.2s;
+    }
+    .history-chip:hover { background: #e2e8f0; }
+    .history-chip.latest {
+        background: #e4f2f0;
+        color: #0f5150;
+        border-color: #9ac7c1;
+    }
+    .history-chip.intent-dich-vu { background: #dbeafe; color: #1e40af; border-color: #93c5fd; }
+    .history-chip.intent-tu-van { background: #dcfce7; color: #166534; border-color: #86efac; }
+    .history-chip.intent-ngoai-luong { background: #fef3c7; color: #92400e; border-color: #fcd34d; }
+
+    .history-pair {
+        display: flex;
+        gap: 0.5rem;
+        align-items: baseline;
+        padding: 0.28rem 0;
+        border-bottom: 1px solid rgba(148,163,184,0.12);
+    }
+    .history-pair:last-child { border-bottom: none; }
+    .history-pair-label {
+        font-size: 0.66rem;
+        font-weight: 700;
+        color: #114473;
+        min-width: 52px;
+        text-align: center;
+        padding: 0.15rem 0.4rem;
+        border-radius: 999px;
+        background: #eef2ff;
+    }
+    .history-pair-value { font-size: 0.76rem; color: #334155; flex: 1; }
+
+    /* Conversations table */
+    .conv-table { width: 100%; border-collapse: collapse; font-size: 0.76rem; }
+    .conv-table th {
+        background: #f8fafc; padding: 0.5rem 0.72rem; text-align: left;
+        font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.05em;
+        font-weight: 700; color: #64748b; border-bottom: 1px solid rgba(148,163,184,0.24);
+    }
+    .conv-table td { padding: 0.5rem 0.72rem; border-bottom: 1px solid rgba(148,163,184,0.12); vertical-align: middle; }
+    .conv-table tbody tr:hover { background: #f8fafc; }
+    .conv-table a { color: #114473; text-decoration: none; font-weight: 600; }
+    .conv-table a:hover { text-decoration: underline; }
+    .conv-channel-badge {
+        display: inline-flex; align-items: center; gap: 0.2rem;
+        padding: 0.18rem 0.5rem; border-radius: 999px;
+        font-size: 0.64rem; font-weight: 660;
+    }
+    .conv-channel-badge.zalo { background: #cffafe; color: #0e7490; }
+    .conv-channel-badge.facebook { background: #dbeafe; color: #1e40af; }
+    .conv-channel-badge.web { background: #dcfce7; color: #166534; }
+    .conv-mode-badge { font-size: 0.64rem; padding: 0.15rem 0.45rem; border-radius: 999px; }
+    .conv-mode-badge.bot { background: #dbeafe; color: #1e40af; }
+    .conv-mode-badge.human { background: #dcfce7; color: #166534; }
+
+    @media(max-width:900px) { .sc-info-grid { grid-template-columns: repeat(2,1fr); } }
+    @media(max-width:640px) { .sc-info-grid { grid-template-columns: 1fr; } .sc-container { padding:0.85rem; } }
+
+    /* Action bar */
+    .sc-action-bar { display:flex; flex-wrap:wrap; gap:0.5rem; }
+    .sc-action-btn {
+        display:inline-flex; align-items:center; gap:0.3rem;
+        padding:0.42rem 0.75rem; border-radius:0.55rem;
+        font-size:0.72rem; font-weight:660; cursor:pointer;
+        border:1px solid rgba(148,163,184,0.3); background:white; color:#334155;
+        transition:all 0.2s;
+    }
+    .sc-action-btn:hover { background:#f1f5f9; box-shadow:0 2px 8px rgba(15,23,42,0.08); }
+    .sc-action-btn.primary { background:#114473; color:white; border-color:#114473; }
+    .sc-action-btn.primary:hover { background:#0c3357; }
+    .sc-action-panel { display:none; padding:0.85rem; background:#fafbff; border:1px solid rgba(148,163,184,0.2); border-radius:0.85rem; margin-top:0.5rem; }
+    .sc-action-panel.open { display:block; }
+    .sc-action-panel label { font-size:0.68rem; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.05em; display:block; margin-bottom:0.3rem; }
+    .sc-action-panel select, .sc-action-panel input, .sc-action-panel textarea {
+        width:100%; padding:0.42rem 0.55rem; border-radius:0.45rem;
+        border:1px solid #cbd5e1; font-size:0.78rem; color:#0f172a;
+        background:white; margin-bottom:0.55rem;
+    }
+    .sc-action-panel textarea { resize:vertical; min-height:3rem; }
+    .sc-action-panel .btn-row { display:flex; gap:0.4rem; justify-content:flex-end; }
+    .sc-toast { position:fixed; top:1rem; right:1rem; padding:0.6rem 1rem; border-radius:0.55rem; font-size:0.78rem; font-weight:660; color:white; background:#059669; z-index:9999; box-shadow:0 8px 20px rgba(0,0,0,0.2); transform:translateY(-20px); opacity:0; transition:all 0.3s; }
+    .sc-toast.show { transform:translateY(0); opacity:1; }
+    .sc-toast.error { background:#dc2626; }
+    .sc-hero {
+        border: 1px solid rgba(215, 227, 239, 0.18);
+        background:
+            radial-gradient(circle at top right, rgba(255,255,255,0.18), transparent 42%),
+            linear-gradient(135deg, #102845 0%, #17395f 58%, #1c5a5e 100%);
+        color: #edf4fb;
+        box-shadow: 0 24px 48px rgba(15, 23, 42, 0.16);
+    }
+    .sc-eyebrow { color: rgba(232, 241, 250, 0.74); }
+    .sc-info-card,
+    .sc-section,
+    .pi-card,
+    .pi-unmatched,
+    .quote-card,
+    .lead-card {
+        border: 1px solid rgba(19, 32, 51, 0.08);
+        box-shadow: 0 18px 36px rgba(15, 23, 42, 0.06);
+    }
+    .sc-action-btn.primary {
+        background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+        border-color: var(--primary);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="sc-container">
+    <!-- Hero -->
+    <div class="sc-hero">
+        <div class="sc-hero-main">
+            <a href="{% url 'sales_dashboard' %}" class="sc-back">&larr; Sales Dashboard</a>
+            <p class="sc-eyebrow">Hồ sơ khách hàng Sales</p>
+            <h1 class="sc-title">{{ customer.name|default:"Chưa rõ tên" }} — {{ customer.phone }}</h1>
+            <div class="sc-hero-meta">
+                <span class="sc-chip">{{ customer.get_source_display }}</span>
+                <span class="sc-chip">Tham gia: {{ customer.created_at|date:"d/m/Y" }}</span>
+                {% if customer.customer_tier == 'vip' %}<span class="sc-chip warning">VIP</span>
+                {% elif customer.customer_tier == 'gold' %}<span class="sc-chip warning">Gold</span>{% endif %}
+                {% if customer.open_leads_count %}<span class="sc-chip success">{{ customer.open_leads_count }} leads mở</span>{% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Action bar -->
+    <div class="sc-action-bar">
+        <button class="sc-action-btn primary" onclick="toggleCustPanel('newLeadPanel')">Tạo lead mới</button>
+        <button class="sc-action-btn" onclick="toggleCustPanel('editInfoPanel')">Sửa thông tin khách hàng</button>
+    </div>
+
+    <!-- New Lead panel -->
+    <div class="sc-action-panel" id="newLeadPanel">
+        <label>Loại nhu cầu</label>
+        <select id="newLeadNeed">
+            <option value="buy_new">Mua mới</option>
+            <option value="upgrade">Lên đời</option>
+            <option value="repair">Sửa chữa / Bảo hành</option>
+            <option value="accessory">Phụ kiện</option>
+            <option value="inquiry" selected>Hỏi giá / Tư vấn</option>
+            <option value="trade_in">Thu cũ đổi mới</option>
+            <option value="installment">Trả góp</option>
+        </select>
+        <label>Sản phẩm quan tâm</label>
+        <input type="text" id="newLeadProduct" placeholder="VD: iPhone 16 Pro Max 256GB">
+        <label>Chi tiết nhu cầu</label>
+        <textarea id="newLeadDetail" placeholder="Mô tả thêm..."></textarea>
+        <label>Ưu tiên</label>
+        <select id="newLeadPriority">
+            <option value="low">Thấp</option>
+            <option value="medium" selected>Trung bình</option>
+            <option value="high">Cao</option>
+            <option value="urgent">Gấp</option>
+        </select>
+        <div class="btn-row">
+            <button class="sc-action-btn" onclick="toggleCustPanel('newLeadPanel')">Huỷ</button>
+            <button class="sc-action-btn primary" onclick="createLead()">Tạo Lead</button>
+        </div>
+    </div>
+
+    <!-- Edit Info panel -->
+    <div class="sc-action-panel" id="editInfoPanel">
+        <label>Họ tên</label>
+        <input type="text" id="editName" value="{{ customer.name }}">
+        <label>Email</label>
+        <input type="email" id="editEmail" value="{{ customer.email }}">
+        <label>Cửa hàng ưa thích</label>
+        <input type="text" id="editStore" value="{{ customer.preferred_store }}">
+        <label>Ghi chú</label>
+        <textarea id="editNotes">{{ customer.notes }}</textarea>
+        <div class="btn-row">
+            <button class="sc-action-btn" onclick="toggleCustPanel('editInfoPanel')">Huỷ</button>
+            <button class="sc-action-btn primary" onclick="saveCustomerInfo()">Lưu</button>
+        </div>
+    </div>
+
+    <!-- Info grid -->
+    <div class="sc-info-grid">
+        <div class="sc-info-card">
+            <div class="sc-info-label">Họ tên</div>
+            <div class="sc-info-value">{{ customer.name|default:"—" }}</div>
+        </div>
+        <div class="sc-info-card">
+            <div class="sc-info-label">Số điện thoại</div>
+            <div class="sc-info-value">{{ customer.phone }}</div>
+        </div>
+        <div class="sc-info-card">
+            <div class="sc-info-label">Email</div>
+            <div class="sc-info-value {% if not customer.email %}null{% endif %}">{{ customer.email|default:"—" }}</div>
+        </div>
+        <div class="sc-info-card">
+            <div class="sc-info-label">Nguồn</div>
+            <div class="sc-info-value">{{ customer.get_source_display }}</div>
+        </div>
+        <div class="sc-info-card">
+            <div class="sc-info-label">SP quan tâm mới nhất</div>
+            <div class="sc-info-value {% if not customer.product_interest_latest %}null{% endif %}">{{ customer.product_interest_latest|default:"—" }}</div>
+        </div>
+        <div class="sc-info-card" {% if product_spec %}style="grid-column:span 2;background:linear-gradient(135deg,#eff6ff,#f0f9ff);border-color:#bfdbfe;"{% endif %}>
+            <div class="sc-info-label">📋 Cấu hình mong muốn</div>
+            <div class="sc-info-value">
+                {% if product_spec %}
+                <div style="font-size:0.7rem;line-height:1.6;">
+                    {% if product_spec.man_hinh %}<div>📱 <strong>Màn hình:</strong> {{ product_spec.man_hinh }}</div>{% endif %}
+                    {% if product_spec.chip %}<div>⚡ <strong>Chip:</strong> {{ product_spec.chip }}</div>{% endif %}
+                    {% if product_spec.ram %}<div>🧠 <strong>RAM:</strong> {{ product_spec.ram }}</div>{% endif %}
+                    {% if product_spec.rom_specs %}<div>💾 <strong>ROM:</strong> {{ product_spec.rom_specs }}</div>{% endif %}
+                    {% if product_spec.camera_sau %}<div>📸 <strong>Cam sau:</strong> {{ product_spec.camera_sau|truncatechars:100 }}</div>{% endif %}
+                    {% if product_spec.camera_truoc %}<div>🤳 <strong>Cam trước:</strong> {{ product_spec.camera_truoc|truncatechars:80 }}</div>{% endif %}
+                    {% if product_spec.pin %}<div>🔋 <strong>Pin:</strong> {{ product_spec.pin|truncatechars:80 }}</div>{% endif %}
+                </div>
+                {% elif customer.preferred_config %}
+                {{ customer.preferred_config }}
+                {% else %}
+                <span class="null">—</span>
+                {% endif %}
+            </div>
+        </div>
+        <div class="sc-info-card" {% if ref_prices_for_customer %}style="background:linear-gradient(135deg,#f0fdf4,#ecfdf5);border-color:#bbf7d0;"{% endif %}>
+            <div class="sc-info-label">💰 Giá tham khảo</div>
+            <div class="sc-info-value">
+                {% if ref_prices_for_customer %}
+                <div style="font-weight:700;color:#059669;font-size:0.82rem;">
+                    {{ ref_prices_for_customer.0.get_price_display }}
+                    {% if ref_prices_for_customer|length > 1 %}
+                    <span style="color:#94a3b8;">→</span> {{ ref_prices_for_customer|last }}
+                    {% endif %}
+                </div>
+                <div style="margin-top:0.25rem;">
+                    {% for rp in ref_prices_for_customer %}
+                    <span style="display:inline-block;padding:0.1rem 0.35rem;margin:0.1rem;border-radius:999px;font-size:0.58rem;font-weight:600;background:#ecfdf5;color:#166534;border:1px solid #bbf7d0;">
+                        {{ rp.rom }}: {{ rp.get_price_display }}
+                    </span>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <span class="null">—</span>
+                {% endif %}
+            </div>
+        </div>
+        <div class="sc-info-card">
+            <div class="sc-info-label">Dung lượng mong muốn</div>
+            <div class="sc-info-value {% if not customer.preferred_storage %}null{% endif %}">{{ customer.preferred_storage|default:"—" }}</div>
+        </div>
+        <div class="sc-info-card">
+            <div class="sc-info-label">Budget min (Ngân sách tối thiểu)</div>
+            <div class="sc-info-value">
+                {% if customer.budget_min %}
+                <span style="color:#dc2626;font-weight:700;">{{ customer.budget_min|floatformat:0 }}đ</span>
+                {% else %}<span class="null">—</span>{% endif %}
+            </div>
+        </div>
+        <div class="sc-info-card">
+            <div class="sc-info-label">Budget max (Ngân sách tối đa)</div>
+            <div class="sc-info-value">
+                {% if customer.budget_max %}
+                <span style="color:#dc2626;font-weight:700;">{{ customer.budget_max|floatformat:0 }}đ</span>
+                {% else %}<span class="null">—</span>{% endif %}
+            </div>
+        </div>
+        <div class="sc-info-card">
+            <div class="sc-info-label">Intent mới nhất</div>
+            <div class="sc-info-value {% if not customer.intent_latest %}null{% endif %}">{{ customer.intent_latest|default:"—" }}</div>
+        </div>
+        <div class="sc-info-card">
+            <div class="sc-info-label">Nhu cầu mới nhất</div>
+            <div class="sc-info-value {% if not customer.need_type_latest %}null{% endif %}">{{ customer.need_type_latest|default:"—" }}</div>
+        </div>
+        <div class="sc-info-card">
+            <div class="sc-info-label">Cửa hàng ưa thích</div>
+            <div class="sc-info-value {% if not customer.preferred_store %}null{% endif %}">{{ customer.preferred_store|default:"—" }}</div>
+        </div>
+        <div class="sc-info-card">
+            <div class="sc-info-label">Liên hệ gần nhất</div>
+            <div class="sc-info-value {% if not customer.last_contact_at %}null{% endif %}">{{ customer.last_contact_at|date:"d/m/Y H:i"|default:"—" }}</div>
+        </div>
+        <div class="sc-info-card">
+            <div class="sc-info-label">Ghi chú</div>
+            <div class="sc-info-value {% if not customer.notes %}null{% endif %}">{{ customer.notes|default:"—" }}</div>
+        </div>
+    </div>
+
+    <!-- SP quan tâm (linked Product/Config) -->
+    {% if product_interests or unmatched_interests %}
+    <div class="sc-section">
+        <div class="sc-section-header" style="justify-content:space-between;">
+            <div style="display:flex;align-items:center;gap:0.5rem;">
+                <span>🛒</span> Sản phẩm quan tâm (chi tiết) ({{ product_interests|length }}{% if unmatched_interests %} + {{ unmatched_interests|length }} chưa liên kết{% endif %})
+            </div>
+            <button class="sc-action-btn primary" style="font-size:0.62rem;padding:0.22rem 0.55rem;" onclick="autoLinkAllConfigs()" id="btnAutoLink">
+                ⚡ Tự động liên kết tất cả
+            </button>
+        </div>
+        <div class="sc-section-body">
+            {% for pi in product_interests %}
+            <div class="pi-card" id="pi-card-{{ pi.id }}">
+                <div class="pi-main">
+                    <div class="pi-product-name clickable" onclick="showProductSpecs('{{ pi.product.id }}')" title="Click xem thông số kỹ thuật">{{ pi.product.base_name }}</div>
+                    {% if pi.config %}
+                    <div class="pi-config">⚙️ {{ pi.config.ten_san_pham }}</div>
+                    {% elif pi.preferred_config_text %}
+                    <div class="pi-config">⚙️ {{ pi.preferred_config_text }} <span style="color:#94a3b8;font-size:0.62rem;">(chưa liên kết)</span></div>
+                    {% endif %}
+                    {% if pi.preferred_storage %}
+                    <div style="font-size:0.68rem;color:#16625d;margin-top:0.1rem;">💾 Dung lượng: {{ pi.preferred_storage }}</div>
+                    {% endif %}
+                    <div class="pi-meta">
+                        {% if pi.original_text %}<span>💬 "{{ pi.original_text|truncatechars:50 }}"</span>{% endif %}
+                        <span>📅 {{ pi.last_asked_at|date:"d/m/Y" }}</span>
+                        {% if pi.ask_count > 1 %}<span>🔁 Hỏi {{ pi.ask_count }} lần</span>{% endif %}
+                    </div>
+                    {% if not pi.config %}
+                    <div style="margin-top:0.35rem;">
+                        <button class="sc-action-btn" style="font-size:0.65rem;padding:0.25rem 0.5rem;" onclick="openConfigSearch('{{ pi.id }}')">🔗 Liên kết cấu hình</button>
+                    </div>
+                    <div class="config-search-panel" id="config-search-{{ pi.id }}" style="display:none;margin-top:0.35rem;">
+                        <input type="text" class="config-search-input" placeholder="Tìm cấu hình (VD: iPhone 256GB)..."
+                               oninput="searchConfig(this.value, '{{ pi.id }}')" style="width:100%;padding:0.35rem 0.5rem;border:1px solid #cbd5e1;border-radius:0.4rem;font-size:0.72rem;">
+                        <div class="config-results" id="config-results-{{ pi.id }}"></div>
+                    </div>
+                    {% endif %}
+                </div>
+                <div class="pi-right">
+                    {% if pi.config_price %}
+                    <div class="pi-price">{{ pi.config_price|floatformat:0 }}đ</div>
+                    {% endif %}
+                    <span class="pi-level {{ pi.interest_level }}">{{ pi.get_interest_level_display }}</span>
+                    {% if pi.ask_count > 1 %}
+                    <span class="pi-ask-count">×{{ pi.ask_count }}</span>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+
+            {% if unmatched_interests %}
+            <div style="margin-top:0.5rem;padding-top:0.5rem;border-top:1px dashed rgba(148,163,184,0.3);">
+                <div style="font-size:0.62rem;text-transform:uppercase;letter-spacing:0.06em;font-weight:700;color:#94a3b8;margin-bottom:0.4rem;">📋 Từ lịch sử hội thoại (chưa liên kết Product)</div>
+                {% for text in unmatched_interests %}
+                <div class="pi-unmatched" id="unmatched-{{ forloop.counter }}">
+                    <div class="pi-main">
+                        <div class="pi-product-name">{{ text }}</div>
+                        <div style="margin-top:0.3rem;display:flex;gap:0.35rem;align-items:center;flex-wrap:wrap;">
+                            <button class="sc-action-btn" style="font-size:0.62rem;padding:0.22rem 0.45rem;"
+                                    onclick="autoCreateInterest('{{ text|escapejs }}', {{ forloop.counter }})">🔗 Tự động liên kết</button>
+                            <button class="sc-action-btn" style="font-size:0.62rem;padding:0.22rem 0.45rem;"
+                                    onclick="openProductSearch({{ forloop.counter }}, '{{ text|escapejs }}')">🔍 Tìm sản phẩm</button>
+                        </div>
+                        <div class="product-search-panel" id="product-search-{{ forloop.counter }}" style="display:none;margin-top:0.35rem;">
+                            <input type="text" placeholder="Tìm sản phẩm..."
+                                   oninput="searchProduct(this.value, {{ forloop.counter }})">
+                            <div id="product-results-{{ forloop.counter }}"></div>
+                        </div>
+                    </div>
+                    <div class="pi-right">
+                        <span class="pi-unmatched-badge">Chưa liên kết</span>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% endif %}
+
+    <!-- Product Specs Modal -->
+    <div class="spec-modal-overlay" id="specModal" onclick="if(event.target===this)closeSpecModal()">
+        <div class="spec-modal">
+            <div class="spec-modal-header">
+                <h3 id="specModalTitle">Thông số kỹ thuật</h3>
+                <button class="spec-modal-close" onclick="closeSpecModal()">&times;</button>
+            </div>
+            <div class="spec-modal-body" id="specModalBody">
+                <div style="text-align:center;color:#94a3b8;padding:2rem;">Đang tải...</div>
+            </div>
+        </div>
+    </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Tra cứu giá tham khảo -->
+    <div class="sc-section">
+        <div class="sc-section-header">
+            <span>💰</span> Tra cứu giá tham khảo
+        </div>
+        <div class="sc-section-body">
+            <div style="display:flex;gap:0.4rem;flex-wrap:wrap;margin-bottom:0.5rem;">
+                <input type="text" id="refPriceQuery" placeholder="Tên sản phẩm (VD: iPhone 16 Pro)..."
+                    style="flex:1;min-width:200px;padding:0.4rem 0.6rem;border:1px solid #cbd5e1;border-radius:0.5rem;font-size:0.75rem;"
+                    oninput="searchRefPriceDebounced()">
+                <input type="number" id="refPriceMin" placeholder="Giá từ"
+                    style="width:100px;padding:0.4rem;border:1px solid #cbd5e1;border-radius:0.5rem;font-size:0.72rem;"
+                    oninput="searchRefPriceDebounced()">
+                <input type="number" id="refPriceMax" placeholder="Giá đến"
+                    style="width:100px;padding:0.4rem;border:1px solid #cbd5e1;border-radius:0.5rem;font-size:0.72rem;"
+                    oninput="searchRefPriceDebounced()">
+                <button class="sc-action-btn primary" style="font-size:0.65rem;padding:0.3rem 0.6rem;" onclick="searchRefPrice()">🔍 Tìm</button>
+                <button class="sc-action-btn" style="font-size:0.62rem;padding:0.3rem 0.5rem;background:#f0fdf4;color:#166534;border-color:#bbf7d0;" onclick="fillBudget()">
+                    💵 Theo KH
+                </button>
+            </div>
+            <div id="refPriceResults" style="max-height:350px;overflow-y:auto;">
+                <div style="color:#94a3b8;font-size:0.72rem;text-align:center;padding:1rem;">
+                    Nhập tên sản phẩm để tra cứu giá tham khảo ({{ ref_price_count }} sản phẩm, {{ ref_brand_count }} hãng)
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Lịch sử khách hàng -->
+    {% if product_interest_list or intent_list %}
+    <div class="sc-section">
+        <div class="sc-section-header">
+            <span>📜</span> Lịch sử khách hàng
+        </div>
+        <div class="sc-section-body">
+            {% if product_interest_list %}
+            <div style="margin-bottom:0.75rem;">
+                <div class="sc-info-label" style="margin-bottom:0.4rem;">🛒 Sản phẩm đã quan tâm ({{ product_interest_list|length }})</div>
+                <div class="history-list">
+                    {% for item in product_interest_list %}
+                    <span class="history-chip {% if forloop.last %}latest{% endif %}" style="cursor:pointer;" onclick="autoCreateInterest('{{ item|escapejs }}', 0)" title="Click để liên kết sản phẩm">{{ item }} 🔗</span>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+
+            {% if intent_list %}
+            <div style="margin-bottom:0.75rem;">
+                <div class="sc-info-label" style="margin-bottom:0.4rem;">🧠 Lịch sử Intent ({{ intent_list|length }})</div>
+                {% if intent_detail_list %}
+                <div>
+                    {% for intent in intent_list %}
+                    <div class="history-pair">
+                        <span class="history-pair-label">{{ intent }}</span>
+                        <span class="history-pair-value">
+                            {% with idx=forloop.counter0 %}
+                            {% for detail in intent_detail_list %}
+                            {% if forloop.counter0 == idx %}{{ detail }}{% endif %}
+                            {% endfor %}
+                            {% endwith %}
+                        </span>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="history-list">
+                    {% for intent in intent_list %}
+                    <span class="history-chip intent-{% if intent == 'DICH_VU' %}dich-vu{% elif intent == 'TU_VAN' %}tu-van{% elif intent == 'NGOAI_LUONG' %}ngoai-luong{% endif %}">{{ intent }}</span>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Hội thoại liên quan -->
+    {% if conversations %}
+    <div class="sc-section">
+        <div class="sc-section-header">
+            <span>💬</span> Hội thoại liên quan ({{ conversations|length }})
+        </div>
+        <div class="sc-section-body" style="padding:0;">
+            <table class="conv-table">
+                <thead>
+                    <tr>
+                        <th>Kênh</th>
+                        <th>Session</th>
+                        <th>Chế độ</th>
+                        <th>Tin nhắn gần nhất</th>
+                        <th>Tạo lúc</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for conv in conversations %}
+                    <tr>
+                        <td><span class="conv-channel-badge {{ conv.channel }}">{{ conv.get_channel_display }}</span></td>
+                        <td><a href="{% url 'conversation_detail' conv.session_id %}">{{ conv.session_id|truncatechars:30 }}</a></td>
+                        <td><span class="conv-mode-badge {{ conv.mode }}">{{ conv.get_mode_display }}</span></td>
+                        <td style="font-size:0.69rem;color:#64748b;">{{ conv.last_message_at|date:"d/m/Y H:i" }}</td>
+                        <td style="font-size:0.69rem;color:#64748b;">{{ conv.created_at|date:"d/m/Y" }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Leads -->
+    <div class="sc-section">
+        <div class="sc-section-header">
+            <span>🎯</span> Cơ hội bán hàng ({{ leads|length }})
+        </div>
+        <div class="sc-section-body">
+            {% if leads %}
+            {% for lead in leads %}
+            <a href="{% url 'sales_lead_detail' lead.id %}" class="lead-card">
+                <div class="lead-card-main">
+                    <div class="lead-card-title">{{ lead.product_interest_text|default:"(chưa rõ SP)" }}</div>
+                    <div class="lead-card-meta">
+                        {{ lead.get_need_type_display }} · {{ lead.days_open }} ngày ·
+                        {% if lead.budget_max %}Ngân sách: {{ lead.budget_max|floatformat:0 }}đ{% endif %}
+                        {% if lead.store %} · {{ lead.store }}{% endif %}
+                    </div>
+                </div>
+                <div class="lead-card-badges">
+                    <span class="s-badge {{ lead.status }}">{{ lead.get_status_display }}</span>
+                    {% if lead.priority == 'urgent' or lead.priority == 'high' %}
+                    <span class="s-badge lost">{{ lead.get_priority_display }}</span>
+                    {% endif %}
+                </div>
+            </a>
+            {% endfor %}
+            {% else %}
+            <div class="empty-block">Chưa có cơ hội nào.</div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Activities Timeline -->
+    <div class="sc-section">
+        <div class="sc-section-header">
+            <span>📋</span> Timeline hoạt động ({{ activities|length }})
+        </div>
+        <div class="sc-section-body">
+            {% if activities %}
+            <div class="timeline">
+                {% for act in activities %}
+                <div class="timeline-item {% if act.performed_by %}agent{% else %}bot{% endif %}">
+                    <div class="timeline-content">
+                        <div class="timeline-type">{{ act.get_activity_type_display }}</div>
+                        {% if act.description %}<div class="timeline-desc">{{ act.description|truncatechars:150 }}</div>{% endif %}
+                        {% if act.old_status and act.new_status %}
+                        <div class="timeline-desc">{{ act.old_status }} → {{ act.new_status }}</div>
+                        {% endif %}
+                    </div>
+                    <div class="timeline-time">{{ act.created_at|date:"d/m H:i" }}</div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="empty-block">Chưa có hoạt động nào.</div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Price Quotes -->
+    {% if quotes %}
+    <div class="sc-section">
+        <div class="sc-section-header">
+            <span>💰</span> Báo giá ({{ quotes|length }})
+        </div>
+        <div class="sc-section-body">
+            {% for q in quotes %}
+            <div class="quote-card">
+                <div class="quote-header">
+                    <span class="quote-product">{{ q.product_name }}</span>
+                    <span class="s-badge {{ q.status }}">{{ q.get_status_display }}</span>
+                </div>
+                {% if q.product_config_text %}<div style="font-size:0.72rem;color:#64748b;margin-bottom:0.4rem;">{{ q.product_config_text }}</div>{% endif %}
+                <div class="quote-prices">
+                    <div>
+                        <div class="quote-price-label">Giá niêm yết</div>
+                        <div>{{ q.list_price|floatformat:0|default:"—" }}đ</div>
+                    </div>
+                    {% if q.discount_amount %}
+                    <div>
+                        <div class="quote-price-label">Giảm giá</div>
+                        <div style="color:#059669;">-{{ q.discount_amount|floatformat:0 }}đ</div>
+                    </div>
+                    {% endif %}
+                    {% if q.trade_in_value %}
+                    <div>
+                        <div class="quote-price-label">Thu cũ</div>
+                        <div style="color:#2563eb;">-{{ q.trade_in_value|floatformat:0 }}đ</div>
+                    </div>
+                    {% endif %}
+                    <div>
+                        <div class="quote-price-label">Giá cuối</div>
+                        <div class="quote-price-val">{{ q.final_price|floatformat:0 }}đ</div>
+                    </div>
+                </div>
+                {% if q.installment_months %}
+                <div style="font-size:0.69rem;color:#64748b;margin-top:0.35rem;">
+                    Trả góp: {{ q.installment_months }} tháng · {{ q.installment_monthly|floatformat:0 }}đ/tháng
+                    {% if q.installment_provider %} · {{ q.installment_provider }}{% endif %}
+                </div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Toast -->
+<div class="sc-toast" id="scToast"></div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const CUST_ID = '{{ customer.id }}';
+
+function getCookie(name) {
+    const v = document.cookie.match('(^|;)\\s*' + name + '\\s*=\\s*([^;]+)');
+    return v ? v.pop() : '';
+}
+
+function showCustToast(msg, isError) {
+    const t = document.getElementById('scToast');
+    t.textContent = msg;
+    t.className = 'sc-toast show' + (isError ? ' error' : '');
+    setTimeout(() => t.className = 'sc-toast', 3000);
+}
+
+function toggleCustPanel(id) {
+    const p = document.getElementById(id);
+    document.querySelectorAll('.sc-action-panel').forEach(el => {
+        if (el.id !== id) el.classList.remove('open');
+    });
+    p.classList.toggle('open');
+}
+
+async function apiPost(url, body) {
+    const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken') },
+        body: JSON.stringify(body)
+    });
+    return await res.json();
+}
+
+async function createLead() {
+    const need = document.getElementById('newLeadNeed').value;
+    const product = document.getElementById('newLeadProduct').value;
+    const detail = document.getElementById('newLeadDetail').value;
+    const priority = document.getElementById('newLeadPriority').value;
+    const r = await apiPost(`/api_dashboard/sales/customer/${CUST_ID}/lead/`, {
+        need_type: need, product_interest_text: product,
+        customer_need_detail: detail, priority: priority
+    });
+    if (r.ok) {
+        showCustToast('🎯 ' + r.message);
+        setTimeout(() => location.reload(), 1000);
+    } else {
+        showCustToast(r.error || 'Lỗi', true);
+    }
+}
+
+async function saveCustomerInfo() {
+    const name = document.getElementById('editName').value;
+    const email = document.getElementById('editEmail').value;
+    const store = document.getElementById('editStore').value;
+    const notes = document.getElementById('editNotes').value;
+    const r = await apiPost(`/api_dashboard/sales/customer/${CUST_ID}/update/`, {
+        name, email, preferred_store: store, notes
+    });
+    if (r.ok) {
+        showCustToast('✅ Đã cập nhật thông tin');
+        setTimeout(() => location.reload(), 800);
+    } else {
+        showCustToast(r.error || 'Lỗi', true);
+    }
+}
+
+// ============ Config Search & Link ============
+let configSearchTimer = null;
+
+function openConfigSearch(interestId) {
+    const panel = document.getElementById('config-search-' + interestId);
+    if (panel.style.display === 'none') {
+        panel.style.display = 'block';
+        panel.querySelector('input').focus();
+    } else {
+        panel.style.display = 'none';
+    }
+}
+
+function searchConfig(query, interestId) {
+    clearTimeout(configSearchTimer);
+    if (query.length < 2) {
+        document.getElementById('config-results-' + interestId).innerHTML = '';
+        return;
+    }
+    configSearchTimer = setTimeout(async () => {
+        const res = await fetch(`/api_dashboard/sales/config-search/?q=${encodeURIComponent(query)}`);
+        const data = await res.json();
+        const container = document.getElementById('config-results-' + interestId);
+        if (!data.results.length) {
+            container.innerHTML = '<div style="font-size:0.68rem;color:#94a3b8;padding:0.35rem;">Không tìm thấy cấu hình phù hợp</div>';
+            return;
+        }
+        container.innerHTML = data.results.map(c => `
+            <div style="padding:0.35rem 0.5rem;border-bottom:1px solid #f1f5f9;cursor:pointer;font-size:0.72rem;transition:background 0.15s;"
+                 onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='white'"
+                 onclick="linkConfig('${interestId}', '${c.id}')">
+                <div style="font-weight:660;color:#0f172a;">${c.ten_san_pham}</div>
+                <div style="font-size:0.62rem;color:#64748b;">
+                    ${c.product_name ? c.product_name + ' · ' : ''}
+                    ${c.gia_ban ? new Intl.NumberFormat('vi-VN').format(c.gia_ban) + 'đ' : 'Liên hệ'}
+                    ${c.cau_hinh ? ' · ' + c.cau_hinh : ''}
+                </div>
+            </div>
+        `).join('');
+    }, 300);
+}
+
+async function linkConfig(interestId, configId) {
+    const r = await apiPost(`/api_dashboard/sales/interest/${interestId}/link-config/`, {
+        config_id: configId
+    });
+    if (r.ok) {
+        showCustToast('🔗 Đã liên kết: ' + r.config_name);
+        setTimeout(() => location.reload(), 1000);
+    } else {
+        showCustToast(r.error || 'Lỗi', true);
+    }
+}
+
+// ============ Product Search & Create Interest from Text ============
+let productSearchTimer = null;
+
+async function autoCreateInterest(text, idx) {
+    showCustToast('⏳ Đang tìm sản phẩm phù hợp...');
+    const r = await apiPost(`/api_dashboard/sales/customer/${CUST_ID}/create-interest/`, {
+        original_text: text
+    });
+    if (r.ok) {
+        showCustToast(`🔗 ${r.message}`);
+        setTimeout(() => location.reload(), 1000);
+    } else if (r.need_manual_select) {
+        showCustToast('Không tìm thấy tự động — hãy tìm thủ công', true);
+        if (idx > 0) {
+            openProductSearch(idx, text);
+        }
+    } else {
+        showCustToast(r.error || 'Lỗi', true);
+    }
+}
+
+function openProductSearch(idx, defaultText) {
+    const panel = document.getElementById('product-search-' + idx);
+    if (!panel) return;
+    if (panel.style.display === 'none') {
+        panel.style.display = 'block';
+        const input = panel.querySelector('input');
+        input.value = defaultText || '';
+        input.focus();
+        if (defaultText) searchProduct(defaultText, idx);
+    } else {
+        panel.style.display = 'none';
+    }
+}
+
+function searchProduct(query, idx) {
+    clearTimeout(productSearchTimer);
+    if (query.length < 2) {
+        document.getElementById('product-results-' + idx).innerHTML = '';
+        return;
+    }
+    productSearchTimer = setTimeout(async () => {
+        const res = await fetch(`/api_dashboard/sales/product-search/?q=${encodeURIComponent(query)}`);
+        const data = await res.json();
+        const container = document.getElementById('product-results-' + idx);
+        if (!data.results.length) {
+            container.innerHTML = '<div style="font-size:0.68rem;color:#94a3b8;padding:0.35rem;">Không tìm thấy sản phẩm</div>';
+            return;
+        }
+        // Get original text from the card
+        const card = document.getElementById('unmatched-' + idx);
+        const origText = card ? card.querySelector('.pi-product-name').textContent.trim() : query;
+        container.innerHTML = data.results.map(p => `
+            <div class="product-result-item" onclick="selectProductForInterest('${p.id}', '${origText.replace(/'/g, "\\'")}')"> 
+                <div style="font-weight:660;color:#0f172a;">${p.base_name}</div>
+                <div style="font-size:0.62rem;color:#64748b;">
+                    ${p.brand ? p.brand + ' · ' : ''}
+                    ${p.configs_count} cấu hình
+                </div>
+            </div>
+        `).join('');
+    }, 300);
+}
+
+async function selectProductForInterest(productId, originalText) {
+    const r = await apiPost(`/api_dashboard/sales/customer/${CUST_ID}/create-interest/`, {
+        product_id: productId,
+        original_text: originalText
+    });
+    if (r.ok) {
+        showCustToast(`🔗 ${r.message}`);
+        setTimeout(() => location.reload(), 1000);
+    } else {
+        showCustToast(r.error || 'Lỗi', true);
+    }
+}
+
+// ============ Auto-link all configs ============
+async function autoLinkAllConfigs() {
+    const btn = document.getElementById('btnAutoLink');
+    btn.disabled = true;
+    btn.textContent = '⏳ Đang xử lý...';
+    showCustToast('⏳ Đang tự động liên kết cấu hình...');
+
+    const r = await apiPost(`/api_dashboard/sales/customer/${CUST_ID}/auto-link-configs/`, {});
+    
+    btn.disabled = false;
+    btn.textContent = '⚡ Tự động liên kết tất cả';
+
+    if (r.ok) {
+        let msg = r.message;
+        if (r.results && r.results.length) {
+            const linked = r.results.filter(x => x.status === 'linked');
+            if (linked.length) {
+                msg += '\n' + linked.map(x => `✅ ${x.text} → ${x.config}`).join('\n');
+            }
+        }
+        showCustToast(`⚡ ${r.message}`);
+        if (r.linked > 0) {
+            setTimeout(() => location.reload(), 1200);
+        }
+    } else {
+        showCustToast(r.error || 'Lỗi', true);
+    }
+}
+
+// ============ Product Specs Modal ============
+async function showProductSpecs(productId) {
+    const modal = document.getElementById('specModal');
+    const title = document.getElementById('specModalTitle');
+    const body = document.getElementById('specModalBody');
+    
+    modal.classList.add('active');
+    body.innerHTML = '<div style="text-align:center;color:#94a3b8;padding:2rem;">Đang tải...</div>';
+    
+    try {
+        const res = await fetch(`/api_dashboard/sales/product/${productId}/specs/`);
+        const data = await res.json();
+        
+        if (!data.ok) {
+            body.innerHTML = '<div style="color:#ef4444;padding:1rem;">Không tải được thông tin</div>';
+            return;
+        }
+        
+        title.innerHTML = data.product_name + 
+            (data.brand ? `<span class="brand-badge">${data.brand}</span>` : '');
+        
+        // Build specs grid
+        const specs = data.specs || {};
+        const specItems = [
+            { label: 'Màn hình', value: specs.man_hinh, icon: '📱' },
+            { label: 'Chip xử lý', value: specs.chip, icon: '⚡' },
+            { label: 'RAM', value: specs.ram, icon: '🧠' },
+            { label: 'Bộ nhớ trong', value: specs.rom, icon: '💾' },
+            { label: 'Camera sau', value: specs.camera_sau, icon: '📸' },
+            { label: 'Camera trước', value: specs.camera_truoc, icon: '🤳' },
+            { label: 'Pin & Sạc', value: specs.pin, icon: '🔋' },
+        ].filter(s => s.value);
+        
+        let html = '';
+        
+        if (specItems.length > 0) {
+            html += '<div class="spec-grid">';
+            for (const s of specItems) {
+                html += `
+                    <div class="spec-item">
+                        <div class="spec-label">${s.icon} ${s.label}</div>
+                        <div class="spec-value">${s.value}</div>
+                    </div>`;
+            }
+            html += '</div>';
+        } else {
+            html += '<div style="color:#94a3b8;font-size:0.75rem;padding:0.5rem 0;">Chưa có thông số kỹ thuật cho sản phẩm này.</div>';
+        }
+        
+        // Build configs list
+        const configs = data.configs || [];
+        if (configs.length > 0) {
+            html += '<div class="config-list-modal">';
+            html += `<h4>📦 Cấu hình có sẵn (${configs.length})</h4>`;
+            for (const c of configs) {
+                const price = c.gia_ban 
+                    ? new Intl.NumberFormat('vi-VN').format(c.gia_ban) + 'đ'
+                    : 'Liên hệ';
+                html += `
+                    <div class="config-modal-item" onclick="closeSpecModal()">
+                        <div>
+                            <div class="cfg-name">${c.ten_san_pham}</div>
+                            ${c.cau_hinh ? `<div style="font-size:0.6rem;color:#94a3b8;margin-top:0.15rem;">${c.cau_hinh}</div>` : ''}
+                        </div>
+                        <div class="cfg-price">${price}</div>
+                    </div>`;
+            }
+            html += '</div>';
+        }
+        
+        body.innerHTML = html;
+        
+    } catch (e) {
+        body.innerHTML = '<div style="color:#ef4444;padding:1rem;">Lỗi kết nối: ' + e.message + '</div>';
+    }
+}
+
+function closeSpecModal() {
+    document.getElementById('specModal').classList.remove('active');
+}
+
+// Close modal on Escape key
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeSpecModal();
+});
+
+// ============ Reference Price Search ============
+let _refPriceTimer = null;
+function searchRefPriceDebounced() {
+    clearTimeout(_refPriceTimer);
+    _refPriceTimer = setTimeout(searchRefPrice, 400);
+}
+
+async function searchRefPrice() {
+    const q = document.getElementById('refPriceQuery').value.trim();
+    const min = document.getElementById('refPriceMin').value.trim();
+    const max = document.getElementById('refPriceMax').value.trim();
+    const container = document.getElementById('refPriceResults');
+
+    if (!q && !min && !max) {
+        container.innerHTML = '<div style="color:#94a3b8;font-size:0.72rem;text-align:center;padding:1rem;">Nhập tên sản phẩm hoặc khoảng giá để tra cứu</div>';
+        return;
+    }
+
+    container.innerHTML = '<div style="color:#94a3b8;font-size:0.72rem;text-align:center;padding:0.5rem;">Đang tìm...</div>';
+
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    if (min) params.set('min', min);
+    if (max) params.set('max', max);
+
+    try {
+        const res = await fetch(`/api_dashboard/sales/reference-prices/?${params}`);
+        const data = await res.json();
+
+        if (!data.ok || !data.results.length) {
+            container.innerHTML = '<div style="color:#94a3b8;font-size:0.72rem;text-align:center;padding:0.5rem;">Không tìm thấy kết quả</div>';
+            return;
+        }
+
+        // Group by model
+        const grouped = {};
+        for (const r of data.results) {
+            if (!grouped[r.model]) grouped[r.model] = { brand: r.brand, configs: [] };
+            grouped[r.model].configs.push(r);
+        }
+
+        let html = '<table style="width:100%;border-collapse:collapse;font-size:0.72rem;">';
+        html += '<thead><tr style="background:#f8fafc;border-bottom:2px solid #e2e8f0;">';
+        html += '<th style="text-align:left;padding:0.4rem 0.5rem;color:#64748b;">Sản phẩm</th>';
+        html += '<th style="text-align:left;padding:0.4rem;color:#64748b;">Bộ nhớ</th>';
+        html += '<th style="text-align:right;padding:0.4rem 0.5rem;color:#64748b;">Giá</th>';
+        html += '</tr></thead><tbody>';
+
+        for (const [model, info] of Object.entries(grouped)) {
+            const firstRow = info.configs[0];
+            html += `<tr style="border-bottom:1px solid #f1f5f9;">`;
+            html += `<td style="padding:0.35rem 0.5rem;font-weight:640;" rowspan="${info.configs.length}">`;
+            html += `<span style="color:#2b628f;font-size:0.58rem;font-weight:700;">${info.brand}</span><br>`;
+            html += `${model}</td>`;
+            html += `<td style="padding:0.35rem 0.4rem;">${firstRow.rom}</td>`;
+            html += `<td style="padding:0.35rem 0.5rem;text-align:right;font-weight:700;color:#059669;">${firstRow.price_display}</td>`;
+            html += `</tr>`;
+
+            for (let i = 1; i < info.configs.length; i++) {
+                const r = info.configs[i];
+                html += `<tr style="border-bottom:1px solid #f1f5f9;">`;
+                html += `<td style="padding:0.35rem 0.4rem;">${r.rom}</td>`;
+                html += `<td style="padding:0.35rem 0.5rem;text-align:right;font-weight:700;color:#059669;">${r.price_display}</td>`;
+                html += `</tr>`;
+            }
+        }
+
+        html += '</tbody></table>';
+        html += `<div style="color:#94a3b8;font-size:0.58rem;text-align:right;padding:0.3rem 0.5rem;">${data.count} kết quả</div>`;
+        container.innerHTML = html;
+
+    } catch (e) {
+        container.innerHTML = `<div style="color:#ef4444;font-size:0.72rem;padding:0.5rem;">Lỗi: ${e.message}</div>`;
+    }
+}
+
+function fillBudget() {
+    {% if customer.budget_min %}
+    document.getElementById('refPriceMin').value = '{{ customer.budget_min|floatformat:0 }}';
+    {% endif %}
+    {% if customer.budget_max %}
+    document.getElementById('refPriceMax').value = '{{ customer.budget_max|floatformat:0 }}';
+    {% endif %}
+    // Pre-fill product name from interest
+    const qInput = document.getElementById('refPriceQuery');
+    if (!qInput.value) {
+        {% if customer.product_interest_latest %}
+        qInput.value = '{{ customer.product_interest_latest|escapejs }}';
+        {% elif customer.product_interest_list %}
+        // Use first item from list
+        const items = {{ customer.product_interest_list|safe }};
+        if (items && items.length) qInput.value = items[0];
+        {% endif %}
+    }
+    searchRefPrice();
+}
+</script>
+{% endblock %}

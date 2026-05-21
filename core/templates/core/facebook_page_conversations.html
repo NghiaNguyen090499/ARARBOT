@@ -1,0 +1,359 @@
+{% extends "core/base.html" %}
+{% load static %}
+
+{% block title %}Conversations - {{ facebook_page.page_name }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .page-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 2rem;
+        padding: 1.5rem;
+        background: var(--card);
+        border-radius: 1rem;
+        box-shadow: var(--shadow-lg);
+    }
+    
+    .page-info {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+    }
+    
+    .page-avatar {
+        width: 60px;
+        height: 60px;
+        border-radius: 50%;
+        object-fit: cover;
+        border: 3px solid var(--primary);
+    }
+    
+    .page-details h1 {
+        font-size: 1.5rem;
+        font-weight: 700;
+        margin: 0;
+        color: var(--text);
+    }
+    
+    .page-details p {
+        margin: 0.25rem 0 0 0;
+        color: var(--text-light);
+        font-size: 0.9rem;
+    }
+    
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 1rem;
+        margin-bottom: 2rem;
+    }
+    
+    .stat-card {
+        background: var(--card);
+        padding: 1.25rem;
+        border-radius: 1rem;
+        box-shadow: var(--shadow-lg);
+        border: 1px solid var(--border);
+    }
+    
+    .stat-label {
+        font-size: 0.85rem;
+        color: var(--text-light);
+        margin-bottom: 0.5rem;
+    }
+    
+    .stat-value {
+        font-size: 2rem;
+        font-weight: 700;
+        color: var(--primary);
+    }
+    
+    .filters-bar {
+        display: flex;
+        gap: 1rem;
+        margin-bottom: 1.5rem;
+        padding: 1rem;
+        background: var(--card);
+        border-radius: 1rem;
+        box-shadow: var(--shadow-lg);
+    }
+    
+    .filters-bar input,
+    .filters-bar select {
+        padding: 0.75rem 1rem;
+        border: 1px solid var(--border);
+        border-radius: 0.75rem;
+        font-size: 0.9rem;
+    }
+    
+    .filters-bar input {
+        flex: 1;
+    }
+    
+    .conversations-list {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+    }
+    
+    .conversation-card {
+        background: var(--card);
+        padding: 1rem;
+        border-radius: 1rem;
+        box-shadow: var(--shadow);
+        border: 1px solid var(--border);
+        transition: all 0.2s ease;
+        cursor: pointer;
+        text-decoration: none;
+        color: inherit;
+        display: block;
+    }
+    
+    .conversation-card:hover {
+        transform: translateY(-2px);
+        box-shadow: var(--shadow-lg);
+        border-color: var(--primary);
+    }
+    
+    .conversation-header {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        margin-bottom: 0.75rem;
+    }
+    
+    .conversation-avatar {
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, var(--primary) 0%, #1c5a5e 100%);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        font-weight: 700;
+        font-size: 1.1rem;
+    }
+    
+    .conversation-info {
+        flex: 1;
+    }
+    
+    .conversation-name {
+        font-weight: 600;
+        font-size: 1rem;
+        margin-bottom: 0.25rem;
+    }
+    
+    .conversation-meta {
+        font-size: 0.85rem;
+        color: var(--text-light);
+    }
+    
+    .conversation-preview {
+        font-size: 0.9rem;
+        color: var(--text-light);
+        margin-top: 0.5rem;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+    }
+    
+    .conversation-badge {
+        display: inline-block;
+        padding: 0.25rem 0.75rem;
+        border-radius: 999px;
+        font-size: 0.75rem;
+        font-weight: 600;
+        margin-left: 0.5rem;
+    }
+    
+    .badge-bot {
+        background: rgba(17, 68, 115, 0.1);
+        color: var(--primary);
+    }
+    
+    .badge-human {
+        background: rgba(34, 197, 94, 0.1);
+        color: #22c55e;
+    }
+    
+    .badge-closed {
+        background: rgba(239, 68, 68, 0.1);
+        color: #ef4444;
+    }
+    
+    .page-selector {
+        display: flex;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+    }
+    
+    .page-link {
+        padding: 0.5rem 1rem;
+        border-radius: 0.75rem;
+        background: rgba(17, 68, 115, 0.1);
+        color: var(--primary);
+        text-decoration: none;
+        font-size: 0.85rem;
+        font-weight: 600;
+        transition: all 0.2s ease;
+    }
+    
+    .page-link:hover {
+        background: var(--primary);
+        color: white;
+    }
+    
+    .page-link.active {
+        background: var(--primary);
+        color: white;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div class="page-info">
+        {% if facebook_page.page_avatar %}
+        <img src="{{ facebook_page.page_avatar }}" alt="{{ facebook_page.page_name }}" class="page-avatar">
+        {% else %}
+        <div class="page-avatar" style="background: linear-gradient(135deg, var(--primary) 0%, #1c5a5e 100%); display: flex; align-items: center; justify-content: center; color: white; font-weight: 700; font-size: 1.5rem;">
+            {{ facebook_page.page_name|first|upper }}
+        </div>
+        {% endif %}
+        <div class="page-details">
+            <h1>{{ facebook_page.page_name }}</h1>
+            <p>Page ID: {{ facebook_page.page_id }}</p>
+        </div>
+    </div>
+    <div>
+        <a href="{% url 'facebook:facebook_messages' %}" class="btn-primary" style="text-decoration: none; display: inline-flex; align-items: center; gap: 0.5rem;">
+            ← Tất cả Facebook Pages
+        </a>
+    </div>
+</div>
+
+<div class="stats-grid">
+    <div class="stat-card">
+        <div class="stat-label">Tổng số hội thoại</div>
+        <div class="stat-value">{{ total_conversations }}</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">Đang hoạt động</div>
+        <div class="stat-value">{{ active_conversations }}</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">Tổng số tin nhắn</div>
+        <div class="stat-value">{{ total_messages }}</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">Bot mode</div>
+        <div class="stat-value">{{ bot_mode_conversations }}</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">Human mode</div>
+        <div class="stat-value">{{ human_mode_conversations }}</div>
+    </div>
+</div>
+
+{% if all_pages|length > 1 %}
+<div class="page-selector" style="margin-bottom: 1.5rem;">
+    <span style="font-weight: 600; color: var(--text-light); margin-right: 0.5rem;">Chuyển page:</span>
+    {% for page in all_pages %}
+    <a href="{% url 'facebook:facebook_page_conversations' page.page_id %}" 
+       class="page-link {% if page.page_id == facebook_page.page_id %}active{% endif %}">
+        {{ page.page_name|truncatewords:3 }}
+    </a>
+    {% endfor %}
+</div>
+{% endif %}
+
+<div class="filters-bar">
+    <form method="get" style="display: flex; gap: 1rem; width: 100%;">
+        <input type="text" name="q" value="{{ query }}" placeholder="🔍 Tìm kiếm theo tên, user_id, session_id..." style="flex: 1;">
+        <select name="mode">
+            <option value="">Tất cả chế độ</option>
+            <option value="bot" {% if mode_filter == 'bot' %}selected{% endif %}>🤖 Bot</option>
+            <option value="human" {% if mode_filter == 'human' %}selected{% endif %}>👤 Human</option>
+        </select>
+        <button type="submit" class="btn-primary" style="padding: 0.75rem 1.5rem;">Tìm kiếm</button>
+        {% if query or mode_filter %}
+        <a href="{% url 'facebook:facebook_page_conversations' facebook_page.page_id %}" class="btn-secondary" style="padding: 0.75rem 1.5rem; text-decoration: none;">Xóa bộ lọc</a>
+        {% endif %}
+    </form>
+</div>
+
+<div class="conversations-list">
+    {% for conversation in page_obj %}
+    <a href="{% url 'conversation_detail' conversation.session_id %}" class="conversation-card">
+        <div class="conversation-header">
+            <div class="conversation-avatar">
+                {{ conversation.initials }}
+            </div>
+            <div class="conversation-info">
+                <div class="conversation-name">
+                    {{ conversation.display_name }}
+                    <span class="conversation-badge badge-{{ conversation.mode }}">
+                        {% if conversation.mode == 'bot' %}🤖 Bot{% else %}👤 Human{% endif %}
+                    </span>
+                    {% if conversation.closed_at %}
+                    <span class="conversation-badge badge-closed">Đã đóng</span>
+                    {% endif %}
+                </div>
+                <div class="conversation-meta">
+                    {{ conversation.message_count }} tin nhắn • 
+                    {{ conversation.last_message_at|date:"d/m/Y H:i" }}
+                </div>
+            </div>
+        </div>
+        {% if conversation.latest_message %}
+        <div class="conversation-preview">
+            {{ conversation.latest_message.text|truncatewords:20 }}
+        </div>
+        {% endif %}
+    </a>
+    {% empty %}
+    <div class="stat-card" style="text-align: center; padding: 3rem;">
+        <h3 style="color: var(--text-light); margin-bottom: 1rem;">Chưa có hội thoại nào</h3>
+        <p style="color: var(--text-light); margin-bottom: 1rem;">Khi có tin nhắn đến page này, hội thoại sẽ xuất hiện ở đây.</p>
+        
+        <div style="background: #fff3cd; padding: 1rem; border-radius: 8px; margin-top: 1.5rem; text-align: left; max-width: 600px; margin-left: auto; margin-right: auto;">
+            <h4 style="margin-top: 0; color: #856404;">🔍 Kiểm tra Webhook Facebook:</h4>
+            <ol style="color: #856404; margin: 0.5rem 0; padding-left: 1.5rem;">
+                <li>Vào <a href="https://developers.facebook.com/apps" target="_blank" style="color: #1877f2;">Facebook Developers</a></li>
+                <li>Chọn App của bạn → <strong>Messenger > Settings > Webhooks</strong></li>
+                <li>Kiểm tra Callback URL: <code style="background: white; padding: 2px 6px; border-radius: 4px;">https://chat.mobilecity.vn/facebook/webhook/</code></li>
+                <li>Đảm bảo đã subscribe events: <code style="background: white; padding: 2px 6px; border-radius: 4px;">messages</code></li>
+                <li>Gửi tin nhắn test từ Facebook Messenger đến page này</li>
+            </ol>
+            <p style="margin-top: 1rem; margin-bottom: 0;">
+                <a href="{% url 'facebook:webhook_debug' %}" style="color: #1877f2; text-decoration: underline;">🔧 Xem trang Debug Webhook</a>
+            </p>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+
+{% if page_obj.has_other_pages %}
+<div class="pagination" style="margin-top: 2rem; display: flex; justify-content: center; gap: 0.5rem;">
+    {% if page_obj.has_previous %}
+    <a href="?page={{ page_obj.previous_page_number }}{% if query %}&q={{ query }}{% endif %}{% if mode_filter %}&mode={{ mode_filter }}{% endif %}" 
+       class="btn-secondary" style="text-decoration: none;">← Trước</a>
+    {% endif %}
+    
+    <span style="padding: 0.75rem 1.5rem; background: var(--card); border-radius: 0.75rem; border: 1px solid var(--border);">
+        Trang {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}
+    </span>
+    
+    {% if page_obj.has_next %}
+    <a href="?page={{ page_obj.next_page_number }}{% if query %}&q={{ query }}{% endif %}{% if mode_filter %}&mode={{ mode_filter }}{% endif %}" 
+       class="btn-secondary" style="text-decoration: none;">Sau →</a>
+    {% endif %}
+</div>
+{% endif %}
+{% endblock %}
+

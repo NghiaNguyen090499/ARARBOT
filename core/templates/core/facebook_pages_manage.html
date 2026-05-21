@@ -1,0 +1,408 @@
+{% extends "core/base.html" %}
+{% load static %}
+
+{% block title %}Facebook Pages - ChatDash{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/facebook-pages.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="facebook-pages-page">
+<div class="toast-container" id="toastContainer" aria-live="polite" aria-atomic="true"></div>
+
+    <div class="container">
+        <a href="/" class="back-link">← Về Dashboard</a>
+
+        <div class="header">
+            <div class="header-top">
+                <h1>
+                    <span>📱</span>
+                    <span>Quản Lý Facebook Pages</span>
+                </h1>
+                <div class="header-actions">
+                    <a href="{% url 'facebook:facebook_messages' %}" class="btn btn-secondary">
+                        💬 Xem Tin Nhắn
+                    </a>
+                    <button onclick="syncAllConversations()" class="btn btn-success" id="syncAllBtn">
+                        🔄 Đồng Bộ Tất Cả
+                    </button>
+                    <a href="{% url 'facebook:oauth_connect' %}" class="btn btn-primary">
+                        ➕ Kết Nối Page Mới
+                    </a>
+                </div>
+            </div>
+
+            <div class="stats-grid">
+                <div class="stat-card">
+                    <div class="number">{{ pages|length }}</div>
+                    <div class="label">Facebook Pages</div>
+                </div>
+                <div class="stat-card success">
+                    <div class="number">{{ active_pages }}</div>
+                    <div class="label">Đang Hoạt Động</div>
+                </div>
+                <div class="stat-card warning">
+                    <div class="number">{{ total_conversations }}</div>
+                    <div class="label">Hội Thoại</div>
+                </div>
+                <div class="stat-card">
+                    <div class="number">{{ total_messages }}</div>
+                    <div class="label">Tin Nhắn</div>
+                </div>
+            </div>
+        </div>
+
+        {% if pages %}
+        <div class="pages-grid">
+            {% for page in pages %}
+            <div class="page-card" id="page-{{ page.page_id }}">
+                <div class="page-header">
+                    <div class="page-avatar">
+                        {% if page.page_avatar %}
+                        <img src="{{ page.page_avatar }}" alt="{{ page.page_name }}">
+                        {% else %}
+                        {{ page.page_name|first|upper }}
+                        {% endif %}
+                    </div>
+                    <div class="page-info">
+                        <div class="page-name">{{ page.page_name|default:"Facebook Page" }}</div>
+                        <div class="page-id">ID: {{ page.page_id }}</div>
+                        <div class="page-status">
+                            {% if page.is_token_valid %}
+                            <span class="status-dot active"></span>
+                            <span>Token hợp lệ</span>
+                            {% elif page.needs_refresh %}
+                            <span class="status-dot warning"></span>
+                            <span>Cần refresh token</span>
+                            {% else %}
+                            <span class="status-dot expired"></span>
+                            <span>Token hết hạn</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+
+                <div class="page-body">
+                    <!-- Permissions Section -->
+                    <div class="section-title">
+                        🔐 Quyền được cấp (Permissions)
+                    </div>
+                    <div class="permissions-list">
+                        {% if page.metadata.granted_permissions %}
+                        {% for perm in page.metadata.granted_permissions %}
+                        <span class="permission-badge granted">✓ {{ perm }}</span>
+                        {% endfor %}
+                        {% else %}
+                        <!-- Show required permissions as unknown -->
+                        <span class="permission-badge required">? pages_messaging</span>
+                        <span class="permission-badge required">? pages_read_engagement</span>
+                        <span class="permission-badge required">? pages_show_list</span>
+                        {% endif %}
+                    </div>
+
+                    {% if page.metadata.declined_permissions %}
+                    <div class="section-title" style="color: #dc2626;">
+                        ⚠️ Quyền bị từ chối
+                    </div>
+                    <div class="permissions-list">
+                        {% for perm in page.metadata.declined_permissions %}
+                        <span class="permission-badge declined">✗ {{ perm }}</span>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+
+                    <!-- Info Grid -->
+                    <div class="info-grid">
+                        <div class="info-item">
+                            <div class="info-label">Trạng thái</div>
+                            <div class="info-value">{{ page.get_status_display }}</div>
+                        </div>
+                        <div class="info-item">
+                            <div class="info-label">Token hết hạn</div>
+                            <div class="info-value">
+                                {% if page.token_expires_at %}
+                                {{ page.token_expires_at|date:"d/m/Y H:i" }}
+                                {% else %}
+                                Không xác định
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="info-item">
+                            <div class="info-label">Đồng bộ lần cuối</div>
+                            <div class="info-value">
+                                {% if page.last_sync_at %}
+                                {{ page.last_sync_at|timesince }} trước
+                                {% else %}
+                                Chưa đồng bộ
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="info-item">
+                            <div class="info-label">Ngày kết nối</div>
+                            <div class="info-value">{{ page.created_at|date:"d/m/Y" }}</div>
+                        </div>
+                    </div>
+
+                    <!-- Actions -->
+                    <div class="page-actions">
+                        <button onclick="syncConversations('{{ page.page_id }}')" class="btn btn-success"
+                            id="sync-{{ page.page_id }}">
+                            🔄 Đồng Bộ
+                        </button>
+                        <a href="{% url 'facebook:facebook_page_conversations' page.page_id %}" class="btn btn-primary">
+                            💬 Xem Chat
+                        </a>
+                        <button onclick="refreshToken('{{ page.page_id }}')" class="btn btn-warning"
+                            id="refresh-{{ page.page_id }}">
+                            🔑 Refresh Token
+                        </button>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        {% else %}
+        <div class="empty-state">
+            <div class="empty-state-icon">📱</div>
+            <h2>Chưa có Facebook Page nào</h2>
+            <p>Kết nối Facebook Page để bắt đầu quản lý tin nhắn từ Messenger</p>
+            <a href="{% url 'facebook:oauth_connect' %}" class="btn btn-primary"
+                style="font-size: 16px; padding: 14px 32px;">
+                ➕ Kết Nối Facebook Page
+            </a>
+        </div>
+        {% endif %}
+    </div>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            toast.className = `toast ${type}`;
+            toast.setAttribute('role', 'status');
+            toast.innerHTML = `
+                <span style="font-size: 20px;">${type === 'success' ? '✅' : type === 'error' ? '❌' : 'ℹ️'}</span>
+                <span>${message}</span>
+            `;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.style.animation = 'slideIn 0.3s ease reverse';
+                setTimeout(() => toast.remove(), 300);
+            }, 4000);
+        }
+
+        function setButtonLoading(btn, loading) {
+            if (loading) {
+                btn.disabled = true;
+                btn.dataset.originalText = btn.innerHTML;
+                btn.innerHTML = '<div class="spinner"></div> Đang xử lý...';
+            } else {
+                btn.disabled = false;
+                btn.innerHTML = btn.dataset.originalText;
+            }
+        }
+
+        async function syncConversations(pageId) {
+            const btn = document.getElementById(`sync-${pageId}`);
+            setButtonLoading(btn, true);
+
+            console.log('[syncConversations] Bắt đầu đồng bộ cho page:', pageId);
+
+            try {
+                // Giảm limit để tránh 504 Gateway Timeout
+                // Bật sync_profiles để lấy avatar, nhưng giảm limit thêm để bù đắp
+                const requestBody = {
+                    page_id: pageId,
+                    limit: 5,            // Giảm xuống 5 conversations (vì sync_profiles=true)
+                    messages_limit: 20,  // Giảm xuống 20 messages/conversation
+                    sync_profiles: true  // Bật để lấy avatar user
+                };
+                console.log('[syncConversations] Request body:', requestBody);
+
+                const response = await fetch('/facebook/sync-conversations/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(requestBody)
+                });
+
+                console.log('[syncConversations] Response status:', response.status);
+                console.log('[syncConversations] Response ok:', response.ok);
+                console.log('[syncConversations] Response headers:', Object.fromEntries(response.headers.entries()));
+
+                // Xử lý lỗi HTTP đặc biệt (504 Gateway Timeout, 502 Bad Gateway, etc.)
+                if (!response.ok) {
+                    if (response.status === 504 || response.status === 502 || response.status === 503) {
+                        console.error('[syncConversations] Server timeout/unavailable:', response.status);
+                        showToast(`Lỗi ${response.status}: Server quá tải hoặc timeout. Vui lòng thử lại sau.`, 'error');
+                        return;
+                    }
+                }
+
+                // Thử parse JSON response
+                let data;
+                try {
+                    data = await response.json();
+                } catch (parseError) {
+                    console.error('[syncConversations] Cannot parse JSON response:', parseError);
+                    showToast('Server trả về dữ liệu không hợp lệ. Có thể do timeout.', 'error');
+                    return;
+                }
+                console.log('[syncConversations] Response data:', data);
+
+                if (data.success) {
+                    const result = data.results?.[0];
+                    if (result) {
+                        showToast(`Đồng bộ thành công: ${result.conversations_fetched} hội thoại, ${result.messages_saved} tin nhắn mới`, 'success');
+                    } else {
+                        showToast('Đồng bộ thành công!', 'success');
+                    }
+                } else {
+                    console.error('[syncConversations] Lỗi từ server:', data.error, data);
+                    showToast(data.error || 'Đồng bộ thất bại', 'error');
+                }
+            } catch (error) {
+                console.error('[syncConversations] Lỗi catch:', error);
+                console.error('[syncConversations] Error name:', error.name);
+                console.error('[syncConversations] Error message:', error.message);
+                console.error('[syncConversations] Error stack:', error.stack);
+
+                // Hiển thị thông báo lỗi thân thiện hơn
+                if (error.name === 'SyntaxError') {
+                    showToast('Server timeout hoặc lỗi. Vui lòng thử lại với số lượng nhỏ hơn.', 'error');
+                } else {
+                    showToast('Lỗi kết nối: ' + error.message, 'error');
+                }
+            } finally {
+                setButtonLoading(btn, false);
+            }
+        }
+
+        async function syncAllConversations() {
+            const btn = document.getElementById('syncAllBtn');
+            setButtonLoading(btn, true);
+
+            console.log('[syncAllConversations] Bắt đầu đồng bộ tất cả');
+
+            try {
+                // Giảm limit để tránh 504 Gateway Timeout  
+                // Khi sync tất cả pages còn dễ timeout hơn
+                const requestBody = {
+                    limit: 5,            // Giảm xuống 5 conversations/page
+                    messages_limit: 15,  // Giảm xuống 15 messages/conversation
+                    sync_profiles: false // Tắt để giảm API calls
+                };
+                console.log('[syncAllConversations] Request body:', requestBody);
+
+                const response = await fetch('/facebook/sync-conversations/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify(requestBody)
+                });
+
+                console.log('[syncAllConversations] Response status:', response.status);
+                console.log('[syncAllConversations] Response ok:', response.ok);
+                console.log('[syncAllConversations] Response headers:', Object.fromEntries(response.headers.entries()));
+
+                // Xử lý lỗi HTTP đặc biệt (504 Gateway Timeout, 502 Bad Gateway, etc.)
+                if (!response.ok) {
+                    if (response.status === 504 || response.status === 502 || response.status === 503) {
+                        console.error('[syncAllConversations] Server timeout/unavailable:', response.status);
+                        showToast(`Lỗi ${response.status}: Server quá tải hoặc timeout. Vui lòng thử đồng bộ từng Page.`, 'error');
+                        return;
+                    }
+                }
+
+                // Thử parse JSON response
+                let data;
+                try {
+                    data = await response.json();
+                } catch (parseError) {
+                    console.error('[syncAllConversations] Cannot parse JSON response:', parseError);
+                    showToast('Server trả về dữ liệu không hợp lệ. Có thể do timeout.', 'error');
+                    return;
+                }
+                console.log('[syncAllConversations] Response data:', data);
+
+                if (data.success) {
+                    let totalConvs = 0;
+                    let totalMsgs = 0;
+                    (data.results || []).forEach(r => {
+                        totalConvs += r.conversations_fetched || 0;
+                        totalMsgs += r.messages_saved || 0;
+                    });
+                    showToast(`Đồng bộ tất cả thành công: ${totalConvs} hội thoại, ${totalMsgs} tin nhắn mới`, 'success');
+                } else {
+                    console.error('[syncAllConversations] Lỗi từ server:', data.error, data);
+                    showToast(data.error || 'Đồng bộ thất bại', 'error');
+                }
+            } catch (error) {
+                console.error('[syncAllConversations] Lỗi catch:', error);
+                console.error('[syncAllConversations] Error name:', error.name);
+                console.error('[syncAllConversations] Error message:', error.message);
+                console.error('[syncAllConversations] Error stack:', error.stack);
+
+                // Hiển thị thông báo lỗi thân thiện hơn
+                if (error.name === 'SyntaxError') {
+                    showToast('Server timeout hoặc lỗi. Vui lòng thử đồng bộ từng Page thay vì tất cả.', 'error');
+                } else {
+                    showToast('Lỗi kết nối: ' + error.message, 'error');
+                }
+            } finally {
+                setButtonLoading(btn, false);
+            }
+        }
+
+        async function refreshToken(pageId) {
+            const btn = document.getElementById(`refresh-${pageId}`);
+            setButtonLoading(btn, true);
+
+            console.log('[refreshToken] Bắt đầu refresh token cho page:', pageId);
+
+            try {
+                const url = `/facebook/api/pages/${pageId}/refresh/`;
+                console.log('[refreshToken] Request URL:', url);
+
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    }
+                });
+
+                console.log('[refreshToken] Response status:', response.status);
+                console.log('[refreshToken] Response ok:', response.ok);
+                console.log('[refreshToken] Response headers:', Object.fromEntries(response.headers.entries()));
+
+                const data = await response.json();
+                console.log('[refreshToken] Response data:', data);
+
+                if (data.success) {
+                    showToast('Token đã được refresh thành công!', 'success');
+                    // Reload page to show updated status
+                    setTimeout(() => location.reload(), 1500);
+                } else {
+                    console.error('[refreshToken] Lỗi từ server:', data.error, data);
+                    showToast(data.error || 'Refresh token thất bại', 'error');
+                }
+            } catch (error) {
+                console.error('[refreshToken] Lỗi catch:', error);
+                console.error('[refreshToken] Error name:', error.name);
+                console.error('[refreshToken] Error message:', error.message);
+                console.error('[refreshToken] Error stack:', error.stack);
+                showToast('Lỗi kết nối: ' + error.message, 'error');
+            } finally {
+                setButtonLoading(btn, false);
+            }
+        }
+</script>
+{% endblock %}

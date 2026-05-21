@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Facebook OAuth Result</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: linear-gradient(135deg, #1877F2 0%, #42A5F5 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            max-width: 600px;
+            width: 100%;
+            padding: 40px;
+            text-align: center;
+        }
+        
+        .icon {
+            font-size: 80px;
+            margin-bottom: 20px;
+        }
+        
+        .success .icon {
+            color: #10b981;
+        }
+        
+        .error .icon {
+            color: #ef4444;
+        }
+        
+        h1 {
+            font-size: 28px;
+            margin-bottom: 10px;
+            color: #1f2937;
+        }
+        
+        .success h1 {
+            color: #10b981;
+        }
+        
+        .error h1 {
+            color: #ef4444;
+        }
+        
+        .message {
+            font-size: 16px;
+            color: #6b7280;
+            margin-bottom: 30px;
+            line-height: 1.6;
+        }
+        
+        .page-info {
+            background: #f9fafb;
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 30px;
+            text-align: left;
+        }
+        
+        .page-header {
+            display: flex;
+            align-items: center;
+            margin-bottom: 15px;
+        }
+        
+        .page-avatar {
+            width: 60px;
+            height: 60px;
+            border-radius: 50%;
+            margin-right: 15px;
+        }
+        
+        .page-name {
+            font-size: 20px;
+            font-weight: bold;
+            color: #1f2937;
+        }
+        
+        .page-id {
+            font-size: 14px;
+            color: #6b7280;
+        }
+        
+        .page-details {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-top: 15px;
+        }
+        
+        .detail-item {
+            background: white;
+            padding: 10px;
+            border-radius: 5px;
+        }
+        
+        .detail-label {
+            font-size: 12px;
+            color: #6b7280;
+            margin-bottom: 5px;
+        }
+        
+        .detail-value {
+            font-size: 14px;
+            font-weight: 600;
+            color: #1f2937;
+        }
+        
+        .error-details {
+            background: #fef2f2;
+            border: 1px solid #fecaca;
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 20px;
+            text-align: left;
+        }
+        
+        .error-details pre {
+            font-size: 12px;
+            color: #991b1b;
+            overflow-x: auto;
+            white-space: pre-wrap;
+        }
+        
+        .button {
+            display: inline-block;
+            background: linear-gradient(135deg, #1877F2 0%, #42A5F5 100%);
+            color: white;
+            padding: 12px 30px;
+            border-radius: 25px;
+            text-decoration: none;
+            font-weight: 600;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+        
+        .button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(24, 119, 242, 0.4);
+        }
+        
+        .button-secondary {
+            background: #6b7280;
+            margin-left: 10px;
+        }
+        
+        .button-secondary:hover {
+            box-shadow: 0 10px 20px rgba(107, 114, 128, 0.4);
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        {% if success %}
+        <div class="success">
+            <div class="icon">✅</div>
+            <h1>Kết nối thành công!</h1>
+            <p class="message">{{ message }}</p>
+            
+            {% if page %}
+            <div class="page-info">
+                <div class="page-header">
+                    {% if page.page_avatar %}
+                    <img src="{{ page.page_avatar }}" alt="{{ page.page_name }}" class="page-avatar">
+                    {% endif %}
+                    <div>
+                        <div class="page-name">{{ page.page_name }}</div>
+                        <div class="page-id">Page ID: {{ page.page_id }}</div>
+                    </div>
+                </div>
+                
+                <div class="page-details">
+                    <div class="detail-item">
+                        <div class="detail-label">Trạng thái</div>
+                        <div class="detail-value">{{ page.get_status_display }}</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">Kích hoạt</div>
+                        <div class="detail-value">{% if page.is_active %}Có{% else %}Không{% endif %}</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">Token hợp lệ</div>
+                        <div class="detail-value">{% if page.is_token_valid %}Có{% else %}Không{% endif %}</div>
+                    </div>
+                    <div class="detail-item">
+                        <div class="detail-label">Ngày tạo</div>
+                        <div class="detail-value">{{ page.created_at|date:"d/m/Y H:i" }}</div>
+                    </div>
+                </div>
+                
+                {% if page.metadata.granted_permissions %}
+                <div style="margin-top: 20px; padding-top: 15px; border-top: 1px solid #e5e7eb;">
+                    <div class="detail-label" style="margin-bottom: 10px; font-weight: 600; font-size: 14px;">
+                        Quyền được cấp (Permissions)
+                    </div>
+                    <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+                        {% for perm in page.metadata.granted_permissions %}
+                        <span style="background: #dcfce7; color: #166534; padding: 4px 10px; border-radius: 15px; font-size: 12px; font-weight: 500;">
+                            ✓ {{ perm }}
+                        </span>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+                
+                {% if page.metadata.declined_permissions %}
+                <div style="margin-top: 15px;">
+                    <div class="detail-label" style="margin-bottom: 10px; font-weight: 600; font-size: 14px; color: #dc2626;">
+                        Quyền bị từ chối
+                    </div>
+                    <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+                        {% for perm in page.metadata.declined_permissions %}
+                        <span style="background: #fef2f2; color: #dc2626; padding: 4px 10px; border-radius: 15px; font-size: 12px; font-weight: 500;">
+                            ✗ {{ perm }}
+                        </span>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+            {% endif %}
+            
+            <a href="/admin/core/facebookpage/" class="button">Quản lý Facebook Page</a>
+            <a href="/" class="button button-secondary">Về trang chủ</a>
+        </div>
+        {% else %}
+        <div class="error">
+            <div class="icon">❌</div>
+            <h1>Kết nối thất bại</h1>
+            <p class="message">{{ message|default:"Đã xảy ra lỗi trong quá trình kết nối với Facebook Page." }}</p>
+            
+            {% if error %}
+            <div class="error-details">
+                <strong>Chi tiết lỗi:</strong>
+                <pre>{{ error }}</pre>
+            </div>
+            {% endif %}
+            
+            <a href="/facebook/oauth/start/" class="button">Thử lại</a>
+            <a href="/" class="button button-secondary">Về trang chủ</a>
+        </div>
+        {% endif %}
+    </div>
+</body>
+</html>
+

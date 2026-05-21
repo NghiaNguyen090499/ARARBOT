@@ -1,0 +1,79 @@
+{
+  "name": "Outbound (Agent → n8n → Channel)",
+  "nodes": [
+    {
+      "id": "OB_WEBHOOK",
+      "name": "Webhook (POST /outbound)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [120, 200],
+      "parameters": {
+        "path": "outbound",
+        "methods": ["POST"],
+        "responseMode": "lastNode"
+      }
+    },
+    {
+      "id": "PARSE",
+      "name": "Parse & Route",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 2,
+      "position": [340, 200],
+      "parameters": {
+        "functionCode": "const { sessionId, text, attachments } = $json.body || $json;\nconst [channel, userId] = sessionId.split(':');\nreturn [{ json: { channel, userId, text: text || '', attachments: attachments || [] } }];"
+      }
+    },
+    {
+      "id": "IF_FB",
+      "name": "channel == facebook ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [560, 200],
+      "parameters": {
+        "conditions": { "string": [ { "value1": "={{$json.channel}}", "operation": "equals", "value2": "facebook" } ] }
+      }
+    },
+    {
+      "id": "SEND_FB",
+      "name": "FB Send",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [780, 120],
+      "parameters": {
+        "url": "https://graph.facebook.com/v19.0/me/messages?access_token={{$env.FB_PAGE_TOKEN}}",
+        "method": "POST",
+        "jsonParameters": true,
+        "bodyParametersJson": "{\"recipient\":{\"id\":\"={{$json.userId}}\"},\"message\":{\"text\":\"={{$json.text}}\"}}"
+      }
+    },
+    {
+      "id": "SEND_ZALO",
+      "name": "Zalo Send",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [780, 280],
+      "parameters": {
+        "url": "https://openapi.zalo.me/v3.0/oa/message",
+        "method": "POST",
+        "jsonParameters": true,
+        "headerParametersJson": "{\"Authorization\":\"Bearer {{$env.ZALO_OA_TOKEN}}\"}",
+        "bodyParametersJson": "{\"recipient\":{\"user_id\":\"={{$json.userId}}\"},\"message\":{\"text\":\"={{$json.text}}\"}}"
+      }
+    },
+    {
+      "id": "RESP_OB",
+      "name": "Respond 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1000, 200],
+      "parameters": { "responseBody": "{\"ok\":true}" }
+    }
+  ],
+  "connections": {
+    "Webhook (POST /outbound)": { "main": [ [ { "node": "Parse & Route", "type": "main", "index": 0 } ] ] },
+    "Parse & Route": { "main": [ [ { "node": "channel == facebook ?", "type": "main", "index": 0 } ] ] },
+    "channel == facebook ?": { "main": [ [ { "node": "FB Send", "type": "main", "index": 0 } ], [ { "node": "Zalo Send", "type": "main", "index": 0 } ] ] },
+    "FB Send": { "main": [ [ { "node": "Respond 200", "type": "main", "index": 0 } ] ] },
+    "Zalo Send": { "main": [ [ { "node": "Respond 200", "type": "main", "index": 0 } ] ] }
+  }
+}

@@ -1,0 +1,221 @@
+{% extends "core/base.html" %}
+{% load static %}
+
+{% block title %}Danh sách khách hàng - ChatDashboard{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/customer.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="customer-page customer-list-page">
+    <div class="container">
+        <section class="customer-hero">
+            <div class="hero-top">
+                <div>
+                    <div class="hero-kicker">Quản lý khách hàng</div>
+                    <h1 class="hero-title">Danh sách khách hàng</h1>
+                    <p class="hero-subtitle">Theo dõi nhu cầu, sản phẩm quan tâm và cấu hình đang được khách hàng cân nhắc.</p>
+                </div>
+                <div class="hero-stat">
+                    <div class="hero-stat-label">Tổng khách hàng</div>
+                    <div class="hero-stat-value">{{ page_obj.paginator.count }}</div>
+                    <div class="hero-stat-note">Tính theo bộ lọc hiện tại</div>
+                </div>
+            </div>
+
+            <form method="get" class="filter-bar">
+                <div class="filter-group search">
+                    <label for="customer-search">Tìm kiếm</label>
+                    <input id="customer-search" type="text" name="q" value="{{ query }}" class="filter-input"
+                        placeholder="Tên, SĐT, cửa hàng...">
+                </div>
+                <div class="filter-group source">
+                    <label for="customer-source">Nguồn</label>
+                    <select id="customer-source" name="source" class="filter-select" onchange="this.form.submit()">
+                        <option value="">Tất cả nguồn</option>
+                        {% for s in sources %}
+                        {% if s %}
+                        <option value="{{ s }}" {% if s == current_source %}selected{% endif %}>{{ s }}</option>
+                        {% endif %}
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="filter-group sort">
+                    <label for="customer-sort">Sắp xếp</label>
+                    <select id="customer-sort" name="sort" class="filter-select" onchange="this.form.submit()">
+                        {% for opt in sort_options %}
+                        <option value="{{ opt.value }}" {% if opt.selected %}selected{% endif %}>{{ opt.label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="filter-actions">
+                    <button type="submit" class="btn btn-primary">Tìm</button>
+                    {% if query or current_source or has_phone or has_interest %}
+                    <a href="{% url 'customer_list' %}" class="btn btn-secondary">Xóa lọc</a>
+                    {% endif %}
+                </div>
+                <div class="filter-group status">
+                    <label>Bộ lọc nhanh</label>
+                    <div class="filter-toggle-group">
+                        <label class="filter-toggle{% if has_phone %} active{% endif %}">
+                            <input type="checkbox" name="has_phone" value="1" {% if has_phone %}checked{% endif %}
+                                onchange="this.form.submit()">
+                            Có SĐT
+                        </label>
+                        <label class="filter-toggle{% if has_interest %} active{% endif %}">
+                            <input type="checkbox" name="has_interest" value="1" {% if has_interest %}checked{% endif %}
+                                onchange="this.form.submit()">
+                            Có sản phẩm quan tâm
+                        </label>
+                    </div>
+                </div>
+            </form>
+
+            {% if query or current_source or has_phone or has_interest %}
+            <div class="filter-tags">
+                {% if query %}
+                <span class="filter-tag">Tìm: "{{ query }}"</span>
+                {% endif %}
+                {% if current_source %}
+                <span class="filter-tag">Nguồn: {{ current_source }}</span>
+                {% endif %}
+                {% if has_phone %}
+                <span class="filter-tag">Có SĐT</span>
+                {% endif %}
+                {% if has_interest %}
+                <span class="filter-tag">Có sản phẩm quan tâm</span>
+                {% endif %}
+            </div>
+            {% endif %}
+        </section>
+
+        <div class="table-card">
+            {% if page_obj %}
+            <div class="table-wrap">
+                <table class="customer-table">
+                    <thead>
+                        <tr>
+                            <th>Khách hàng</th>
+                            <th>Liên hệ</th>
+                            <th>Sản phẩm quan tâm</th>
+                            <th>Cập nhật</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for customer in page_obj %}
+                        <tr class="customer-row" style="--row-index: {{ forloop.counter0 }};">
+                            <td>
+                                <div class="customer-main">
+                                    <a href="{% url 'customer_detail' customer.id %}" class="customer-name-link">
+                                        {{ customer.name|default:"(Chưa có tên)" }}
+                                    </a>
+                                    {% if customer.source %}
+                                    <span class="source-pill">{{ customer.source }}</span>
+                                    {% endif %}
+                                </div>
+                                {% if customer.needs_latest %}
+                                <div class="subtext">Nhu cầu: {{ customer.needs_latest|truncatechars:40 }}</div>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <div class="contact-stack">
+                                    <div>
+                                        <div class="contact-label">SĐT</div>
+                                        <div class="contact-value">{{ customer.phone|default:"-" }}</div>
+                                    </div>
+                                    <div>
+                                        <div class="contact-label">Địa chỉ</div>
+                                        <div class="contact-value">{{ customer.store|default:"-" }}</div>
+                                    </div>
+                                </div>
+                            </td>
+                            <td>
+                                {% with interests=customer.product_interests.all %}
+                                {% if interests %}
+                                <div class="product-list">
+                                    {% for interest in interests|slice:":2" %}
+                                    <div class="product-item">
+                                        <div class="product-title">
+                                            <span>{{ interest.product }}</span>
+                                            <span class="level-pill level-{{ interest.interest_level }}">
+                                                {{ interest.get_interest_level_display }}
+                                            </span>
+                                        </div>
+                                        {% if interest.config_interested %}
+                                        <div class="product-config">{{ interest.config_interested }}</div>
+                                        {% endif %}
+                                    </div>
+                                    {% endfor %}
+                                    {% if interests|length > 2 %}
+                                    <div class="product-more">+{{ interests|length|add:"-2" }} sản phẩm khác</div>
+                                    {% endif %}
+                                </div>
+                                {% elif customer.products_latest %}
+                                <div class="product-empty">{{ customer.products_latest|truncatechars:60 }}</div>
+                                {% elif customer.products_list %}
+                                <div class="product-list">
+                                    {% for prod in customer.products_list|slice:":2" %}
+                                    <div class="product-item">{{ prod }}</div>
+                                    {% endfor %}
+                                </div>
+                                {% else %}
+                                <div class="product-empty">Chưa có</div>
+                                {% endif %}
+                                {% endwith %}
+                            </td>
+                            <td>
+                                <div>{{ customer.updated_at|date:"d/m/Y H:i" }}</div>
+                                {% if customer.chat_id %}
+                                <div class="updated-meta">Chat ID: {{ customer.chat_id|truncatechars:18 }}</div>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <a href="{% url 'customer_detail' customer.id %}" class="btn btn-ghost">Chi tiết</a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if page_obj.has_other_pages %}
+            <div class="pagination">
+                {% if page_obj.has_previous %}
+                <div class="page-item">
+                    <a class="page-link"
+                        href="?page={{ page_obj.previous_page_number }}&q={{ query }}&source={{ current_source }}&sort={{ current_sort }}{% if has_phone %}&has_phone=1{% endif %}{% if has_interest %}&has_interest=1{% endif %}">&laquo;</a>
+                </div>
+                {% endif %}
+
+                {% for i in page_obj.paginator.page_range %}
+                {% if page_obj.number == i %}
+                <div class="page-item active"><span class="page-link">{{ i }}</span></div>
+                {% elif i > page_obj.number|add:'-3' and i < page_obj.number|add:'3' %}
+                <div class="page-item">
+                    <a class="page-link"
+                        href="?page={{ i }}&q={{ query }}&source={{ current_source }}&sort={{ current_sort }}{% if has_phone %}&has_phone=1{% endif %}{% if has_interest %}&has_interest=1{% endif %}">{{ i }}</a>
+                </div>
+                {% endif %}
+                {% endfor %}
+
+                {% if page_obj.has_next %}
+                <div class="page-item">
+                    <a class="page-link"
+                        href="?page={{ page_obj.next_page_number }}&q={{ query }}&source={{ current_source }}&sort={{ current_sort }}{% if has_phone %}&has_phone=1{% endif %}{% if has_interest %}&has_interest=1{% endif %}">&raquo;</a>
+                </div>
+                {% endif %}
+            </div>
+            {% endif %}
+
+            {% else %}
+            <div class="no-data">
+                <h3>Không tìm thấy khách hàng</h3>
+                <a href="{% url 'customer_list' %}" class="btn btn-secondary">Xóa bộ lọc</a>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

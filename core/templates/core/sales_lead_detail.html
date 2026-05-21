@@ -1,0 +1,449 @@
+{% extends 'core/base.html' %}
+{% block title %}Lead: {{ lead.product_interest_text|default:lead.customer.phone }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .ld-container { max-width:1440px; margin:0 auto; padding:1rem 1.2rem 2rem; display:flex; flex-direction:column; gap:1rem; }
+
+    /* Hero */
+    .ld-hero {
+        position:relative; border-radius:1rem; padding:1rem 1.1rem;
+        background: radial-gradient(circle at top right,rgba(255,255,255,0.22),transparent 45%),
+            linear-gradient(135deg,#16625d 0%,#2b628f 50%,#114473 100%);
+        color:#e4f2f0; box-shadow:0 16px 30px rgba(22,98,93,0.2); overflow:hidden;
+    }
+    .ld-hero::before { content:""; position:absolute; inset:0; pointer-events:none; background:linear-gradient(120deg,rgba(255,255,255,0.06),transparent 60%); }
+    .ld-hero-main { position:relative; z-index:1; }
+    .ld-back { display:inline-flex; align-items:center; gap:0.35rem; color:#e2e8f0; text-decoration:none; font-size:0.78rem; font-weight:700; }
+    .ld-back:hover { color:#fff; text-decoration:underline; }
+    .ld-eyebrow { margin:0.4rem 0 0; font-size:0.68rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:700; color:rgba(237,233,254,0.8); }
+    .ld-title { margin:0.3rem 0 0; font-size:clamp(1.1rem,2vw,1.4rem); font-weight:760; color:#fff; }
+    .ld-hero-meta { position:relative; z-index:1; margin-top:0.6rem; display:flex; flex-wrap:wrap; gap:0.4rem; align-items:center; }
+    .ld-chip { display:inline-flex; align-items:center; gap:0.3rem; border-radius:999px; padding:0.22rem 0.6rem; font-size:0.69rem; font-weight:650; color:#e4f2f0; border:1px solid rgba(237,233,254,0.25); background:rgba(15,23,42,0.22); white-space:nowrap; }
+    .ld-chip.success { background:rgba(34,197,94,0.22); border-color:rgba(134,239,172,0.5); color:#dcfce7; }
+    .ld-chip.warning { background:rgba(245,158,11,0.22); border-color:rgba(252,211,77,0.5); color:#fef3c7; }
+    .ld-chip.danger { background:rgba(239,68,68,0.22); border-color:rgba(252,165,165,0.5); color:#fee2e2; }
+
+    /* Score badge */
+    .score-badge { display:inline-flex; align-items:center; gap:0.3rem; padding:0.22rem 0.6rem; border-radius:999px; font-size:0.69rem; font-weight:700; }
+    .score-badge.hot { background:rgba(239,68,68,0.25); color:#fee2e2; border:1px solid rgba(252,165,165,0.5); }
+    .score-badge.warm { background:rgba(245,158,11,0.25); color:#fef3c7; border:1px solid rgba(252,211,77,0.5); }
+    .score-badge.cold { background:rgba(148,163,184,0.25); color:#e2e8f0; border:1px solid rgba(203,213,225,0.5); }
+
+    /* Info */
+    .ld-info-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:0.65rem; }
+    .ld-info-card { border-radius:0.85rem; padding:0.7rem 0.85rem; background:var(--card); border:1px solid rgba(148,163,184,0.22); box-shadow:0 6px 16px rgba(15,23,42,0.06); }
+    .ld-info-label { font-size:0.6rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:700; color:#64748b; margin-bottom:0.2rem; }
+    .ld-info-value { font-size:0.82rem; font-weight:660; color:#0f172a; overflow-wrap:anywhere; }
+    .ld-info-value.null { color:#94a3b8; font-style:italic; font-weight:500; }
+
+    /* Section */
+    .ld-section { border-radius:1rem; border:1px solid rgba(148,163,184,0.24); box-shadow:0 10px 22px rgba(15,23,42,0.08); overflow:hidden; background:var(--card); }
+    .ld-section-header { padding:0.72rem 0.9rem; font-size:0.85rem; font-weight:720; color:#334155; background:#f8fafc; border-bottom:1px solid rgba(148,163,184,0.24); display:flex; align-items:center; gap:0.5rem; }
+    .ld-section-body { padding:0.9rem; }
+
+    /* Pipeline */
+    .pipeline-steps { display:flex; gap:0; overflow-x:auto; }
+    .pipe-step { flex:1; min-width:0; padding:0.5rem 0.4rem; text-align:center; font-size:0.62rem; font-weight:660; color:#64748b; background:#f1f5f9; border-right:1px solid #e2e8f0; position:relative; white-space:nowrap; cursor:pointer; transition:all 0.2s; }
+    .pipe-step:hover { background:#e2e8f0; }
+    .pipe-step:first-child { border-radius:0.55rem 0 0 0.55rem; }
+    .pipe-step:last-child { border-radius:0 0.55rem 0.55rem 0; border-right:none; }
+    .pipe-step.active { background:#114473; color:white; }
+    .pipe-step.passed { background:#dcfce7; color:#166534; }
+    .pipe-step.lost { background:#fee2e2; color:#991b1b; }
+
+    /* Action bar */
+    .action-bar { display:flex; flex-wrap:wrap; gap:0.5rem; padding:0.75rem 0.9rem; background:#f8fafc; border-bottom:1px solid rgba(148,163,184,0.24); }
+    .action-btn {
+        display:inline-flex; align-items:center; gap:0.3rem;
+        padding:0.42rem 0.75rem; border-radius:0.55rem;
+        font-size:0.72rem; font-weight:660; cursor:pointer;
+        border:1px solid rgba(148,163,184,0.3); background:white; color:#334155;
+        transition:all 0.2s;
+    }
+    .action-btn:hover { background:#f1f5f9; box-shadow:0 2px 8px rgba(15,23,42,0.08); }
+    .action-btn.primary { background:#114473; color:white; border-color:#114473; }
+    .action-btn.primary:hover { background:#0c3357; }
+    .action-btn.success { background:#059669; color:white; border-color:#059669; }
+    .action-btn.success:hover { background:#047857; }
+    .action-btn.danger { background:#dc2626; color:white; border-color:#dc2626; }
+    .action-btn.danger:hover { background:#b91c1c; }
+
+    /* Action panel */
+    .action-panel { display:none; padding:0.85rem; background:#fafbff; border-bottom:1px solid rgba(148,163,184,0.18); }
+    .action-panel.open { display:block; }
+    .action-panel label { font-size:0.68rem; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.05em; display:block; margin-bottom:0.3rem; }
+    .action-panel select, .action-panel input, .action-panel textarea {
+        width:100%; padding:0.42rem 0.55rem; border-radius:0.45rem;
+        border:1px solid #cbd5e1; font-size:0.78rem; color:#0f172a;
+        background:white; margin-bottom:0.55rem;
+    }
+    .action-panel textarea { resize:vertical; min-height:3rem; }
+    .action-panel .btn-row { display:flex; gap:0.4rem; justify-content:flex-end; }
+
+    /* Timeline */
+    .timeline { display:flex; flex-direction:column; }
+    .timeline-item { display:flex; gap:0.75rem; padding:0.55rem 0; border-left:2px solid #e2e8f0; margin-left:0.5rem; padding-left:1rem; position:relative; }
+    .timeline-item::before { content:""; position:absolute; left:-5px; top:0.75rem; width:8px; height:8px; border-radius:50%; background:#114473; border:2px solid white; box-shadow:0 0 0 2px #e2e8f0; }
+    .timeline-item.bot::before { background:#06b6d4; }
+    .timeline-item.agent::before { background:#f59e0b; }
+    .timeline-content { flex:1; min-width:0; }
+    .timeline-type { font-size:0.72rem; font-weight:660; color:#0f172a; }
+    .timeline-desc { font-size:0.72rem; color:#475569; margin-top:0.15rem; }
+    .timeline-time { font-size:0.62rem; color:#94a3b8; white-space:nowrap; }
+
+    /* Quote */
+    .quote-card { border:1px solid rgba(148,163,184,0.22); border-radius:0.85rem; padding:0.75rem 0.85rem; margin-bottom:0.65rem; }
+    .quote-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:0.4rem; }
+    .quote-product { font-size:0.82rem; font-weight:660; color:#0f172a; }
+    .quote-prices { display:grid; grid-template-columns:repeat(auto-fit,minmax(110px,1fr)); gap:0.45rem; font-size:0.72rem; }
+    .quote-price-label { font-size:0.6rem; text-transform:uppercase; letter-spacing:0.05em; color:#64748b; font-weight:700; }
+    .quote-price-val { font-size:0.88rem; font-weight:700; color:#dc2626; }
+
+    .s-badge { display:inline-flex; align-items:center; gap:0.25rem; padding:0.2rem 0.55rem; border-radius:999px; font-size:0.66rem; font-weight:660; white-space:nowrap; }
+    .s-badge.new { background:#dbeafe; color:#1e40af; border:1px solid #93c5fd; }
+    .s-badge.contacted { background:#cffafe; color:#0e7490; border:1px solid #67e8f9; }
+    .s-badge.qualified { background:#dcfce7; color:#166534; border:1px solid #86efac; }
+    .s-badge.proposal { background:#fef3c7; color:#92400e; border:1px solid #fcd34d; }
+    .s-badge.negotiation { background:#ffedd5; color:#9a3412; border:1px solid #fdba74; }
+    .s-badge.deposit { background:#e4f2f0; color:#0f5150; border:1px solid #9ac7c1; }
+    .s-badge.won { background:#dcfce7; color:#166534; border:1px solid #86efac; }
+    .s-badge.lost { background:#fee2e2; color:#991b1b; border:1px solid #fca5a5; }
+    .s-badge.dormant { background:#f1f5f9; color:#475569; border:1px solid #cbd5e1; }
+
+    .empty-block { text-align:center; padding:1.5rem; color:#94a3b8; font-size:0.78rem; }
+    .toast { position:fixed; top:1rem; right:1rem; padding:0.6rem 1rem; border-radius:0.55rem; font-size:0.78rem; font-weight:660; color:white; background:#059669; z-index:9999; box-shadow:0 8px 20px rgba(0,0,0,0.2); transform:translateY(-20px); opacity:0; transition:all 0.3s; }
+    .toast.show { transform:translateY(0); opacity:1; }
+    .toast.error { background:#dc2626; }
+
+    .ld-hero {
+        border: 1px solid rgba(215, 227, 239, 0.18);
+        background:
+            radial-gradient(circle at top right, rgba(255,255,255,0.18), transparent 42%),
+            linear-gradient(135deg, #102845 0%, #17395f 58%, #1c5a5e 100%);
+        color: #edf4fb;
+        box-shadow: 0 24px 48px rgba(15, 23, 42, 0.16);
+    }
+    .ld-eyebrow { color: rgba(232, 241, 250, 0.74); }
+    .ld-section,
+    .ld-info-card,
+    .quote-card {
+        border: 1px solid rgba(19, 32, 51, 0.08);
+        box-shadow: 0 18px 36px rgba(15, 23, 42, 0.06);
+    }
+    .action-btn.primary {
+        background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+        border-color: var(--primary);
+    }
+    .pipe-step.active {
+        background: var(--primary);
+    }
+
+    @media(max-width:900px) { .ld-info-grid { grid-template-columns:repeat(2,1fr); } }
+    @media(max-width:640px) { .ld-info-grid { grid-template-columns:1fr; } .ld-container { padding:0.85rem; } .pipeline-steps { flex-direction:column; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="ld-container">
+    <!-- Hero -->
+    <div class="ld-hero">
+        <div class="ld-hero-main">
+            <a href="{% url 'sales_customer_detail' customer.id %}" class="ld-back">&larr; {{ customer.name|default:customer.phone }}</a>
+            <p class="ld-eyebrow">Chi tiết cơ hội bán hàng</p>
+            <h1 class="ld-title">{{ lead.product_interest_text|default:"(chưa rõ SP)" }}</h1>
+            <div class="ld-hero-meta">
+                <span class="ld-chip">{{ lead.get_need_type_display }}</span>
+                <span class="ld-chip">{{ lead.days_open }} ngày</span>
+                {% if lead.status == 'won' %}<span class="ld-chip success">{{ lead.get_status_display }}</span>
+                {% elif lead.status == 'lost' %}<span class="ld-chip danger">{{ lead.get_status_display }}</span>
+                {% else %}<span class="ld-chip warning">{{ lead.get_status_display }}</span>{% endif %}
+                {% if lead.deal_value %}<span class="ld-chip success">Giá trị {{ lead.deal_value|floatformat:0 }}đ</span>{% endif %}
+                <span class="score-badge {{ lead.temperature }}">
+                    {% if lead.temperature == 'hot' %}Nóng{% elif lead.temperature == 'warm' %}Ấm{% else %}Lạnh{% endif %}
+                    · {{ lead.lead_score }} điểm
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pipeline + Actions -->
+    <div class="ld-section">
+        <div class="ld-section-header"><span>Pipeline</span> <span style="font-size:0.65rem;color:#94a3b8;margin-left:auto;">Click vào bước để đổi trạng thái</span></div>
+        <div class="ld-section-body" style="padding-bottom:0.5rem;">
+            <div class="pipeline-steps" id="pipelineSteps">
+                {% for code, label in status_choices %}
+                <div class="pipe-step {% if code == lead.status %}active{% elif lead.status == 'lost' and code == 'lost' %}lost{% endif %}"
+                     data-status="{{ code }}" onclick="changeStatus('{{ code }}')">
+                    {{ label }}
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+        <!-- Action bar -->
+        <div class="action-bar">
+            <button class="action-btn" onclick="togglePanel('notePanel')">Thêm ghi chú</button>
+            <button class="action-btn" onclick="togglePanel('followupPanel')">Đặt follow-up</button>
+            <button class="action-btn success" onclick="changeStatus('won')">Chốt đơn</button>
+            <button class="action-btn danger" onclick="togglePanel('lostPanel')">Đánh dấu mất</button>
+        </div>
+
+        <!-- Note panel -->
+        <div class="action-panel" id="notePanel">
+            <label>Loại hoạt động</label>
+            <select id="noteType">
+                <option value="note">Ghi chú</option>
+                <option value="call_outbound">Gọi đi</option>
+                <option value="call_inbound">KH gọi đến</option>
+                <option value="message_sent">Nhắn tin</option>
+                <option value="follow_up">Follow-up</option>
+                <option value="meeting">Gặp mặt</option>
+            </select>
+            <label>Nội dung</label>
+            <textarea id="noteContent" placeholder="Nhập ghi chú..."></textarea>
+            <div class="btn-row">
+                <button class="action-btn" onclick="togglePanel('notePanel')">Huỷ</button>
+                <button class="action-btn primary" onclick="addNote()">Lưu ghi chú</button>
+            </div>
+        </div>
+
+        <!-- Follow-up panel -->
+        <div class="action-panel" id="followupPanel">
+            <label>Thời gian Follow-up</label>
+            <input type="datetime-local" id="followupDatetime">
+            <label>Ghi chú</label>
+            <input type="text" id="followupNote" placeholder="VD: Gọi lại hỏi quyết định...">
+            <div class="btn-row">
+                <button class="action-btn" onclick="togglePanel('followupPanel')">Huỷ</button>
+                <button class="action-btn primary" onclick="setFollowup()">Đặt lịch</button>
+            </div>
+        </div>
+
+        <!-- Lost panel -->
+        <div class="action-panel" id="lostPanel">
+            <label>Lý do mất</label>
+            <select id="lostReason">
+                <option value="price">Giá cao</option>
+                <option value="competitor">Mua chỗ khác</option>
+                <option value="no_stock">Hết hàng</option>
+                <option value="changed_mind">Đổi ý / Chưa cần</option>
+                <option value="no_response">Không phản hồi</option>
+                <option value="out_of_budget">Vượt ngân sách</option>
+                <option value="other">Khác</option>
+            </select>
+            <label>Ghi chú</label>
+            <textarea id="lostNote" placeholder="Chi tiết..."></textarea>
+            <div class="btn-row">
+                <button class="action-btn" onclick="togglePanel('lostPanel')">Huỷ</button>
+                <button class="action-btn danger" onclick="markLost()">Xác nhận mất</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Info grid -->
+    <div class="ld-info-grid">
+        <div class="ld-info-card">
+            <div class="ld-info-label">Khách hàng</div>
+            <div class="ld-info-value">
+                <a href="{% url 'sales_customer_detail' customer.id %}" style="color:#114473;text-decoration:none;font-weight:700;">{{ customer.name|default:customer.phone }}</a>
+            </div>
+        </div>
+        <div class="ld-info-card">
+            <div class="ld-info-label">SĐT</div>
+            <div class="ld-info-value" style="font-family:monospace;">{{ customer.phone }}</div>
+        </div>
+        <div class="ld-info-card">
+            <div class="ld-info-label">Nhu cầu</div>
+            <div class="ld-info-value">{{ lead.get_need_type_display }}</div>
+        </div>
+        <div class="ld-info-card">
+            <div class="ld-info-label">Sản phẩm</div>
+            <div class="ld-info-value {% if not lead.product_interest_text %}null{% endif %}">{{ lead.product_interest_text|default:"—" }}</div>
+        </div>
+        <div class="ld-info-card">
+            <div class="ld-info-label">Cấu hình</div>
+            <div class="ld-info-value {% if not lead.preferred_config %}null{% endif %}">{{ lead.preferred_config|default:"—" }}</div>
+        </div>
+        <div class="ld-info-card">
+            <div class="ld-info-label">Dung lượng</div>
+            <div class="ld-info-value {% if not lead.preferred_storage %}null{% endif %}">{{ lead.preferred_storage|default:"—" }}</div>
+        </div>
+        <div class="ld-info-card">
+            <div class="ld-info-label">Budget min</div>
+            <div class="ld-info-value">{% if lead.budget_min %}<span style="color:#dc2626;font-weight:700;">{{ lead.budget_min|floatformat:0 }}đ</span>{% else %}<span class="null">—</span>{% endif %}</div>
+        </div>
+        <div class="ld-info-card">
+            <div class="ld-info-label">Budget max</div>
+            <div class="ld-info-value">{% if lead.budget_max %}<span style="color:#dc2626;font-weight:700;">{{ lead.budget_max|floatformat:0 }}đ</span>{% else %}<span class="null">—</span>{% endif %}</div>
+        </div>
+        <div class="ld-info-card">
+            <div class="ld-info-label">Ưu tiên</div>
+            <div class="ld-info-value">{{ lead.get_priority_display }}</div>
+        </div>
+        <div class="ld-info-card">
+            <div class="ld-info-label">Chi nhánh</div>
+            <div class="ld-info-value {% if not lead.store %}null{% endif %}">{{ lead.store|default:"—" }}</div>
+        </div>
+        <div class="ld-info-card">
+            <div class="ld-info-label">Người phụ trách</div>
+            <div class="ld-info-value {% if not lead.assigned_to %}null{% endif %}">{{ lead.assigned_to|default:"—" }}</div>
+        </div>
+        <div class="ld-info-card">
+            <div class="ld-info-label">Kênh nguồn</div>
+            <div class="ld-info-value {% if not lead.source_channel %}null{% endif %}">{{ lead.source_channel|default:"—" }}</div>
+        </div>
+        <div class="ld-info-card">
+            <div class="ld-info-label">Follow-up tiếp</div>
+            <div class="ld-info-value {% if not lead.next_follow_up %}null{% endif %}" id="followupDisplay">{{ lead.next_follow_up|date:"d/m/Y H:i"|default:"—" }}</div>
+        </div>
+    </div>
+
+    {% if lead.customer_need_detail %}
+    <div class="ld-section">
+        <div class="ld-section-header"><span>📝</span> Chi tiết nhu cầu</div>
+        <div class="ld-section-body">
+            <div style="font-size:0.8rem;line-height:1.6;color:#334155;white-space:pre-wrap;">{{ lead.customer_need_detail }}</div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if lead.status == 'lost' and lead.lost_reason %}
+    <div class="ld-section">
+        <div class="ld-section-header" style="background:#fee2e2;color:#991b1b;"><span>❌</span> Lý do mất</div>
+        <div class="ld-section-body">
+            <div><strong>{{ lead.get_lost_reason_display }}</strong></div>
+            {% if lead.lost_note %}<div style="font-size:0.78rem;color:#64748b;margin-top:0.3rem;">{{ lead.lost_note }}</div>{% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Activities Timeline -->
+    <div class="ld-section">
+        <div class="ld-section-header"><span>📋</span> Timeline ({{ activities|length }})</div>
+        <div class="ld-section-body">
+            <div class="timeline" id="timelineContainer">
+                {% if activities %}
+                {% for act in activities %}
+                <div class="timeline-item {% if act.performed_by %}agent{% else %}bot{% endif %}">
+                    <div class="timeline-content">
+                        <div class="timeline-type">{{ act.get_activity_type_display }}</div>
+                        {% if act.description %}<div class="timeline-desc">{{ act.description|truncatechars:200 }}</div>{% endif %}
+                        {% if act.old_status and act.new_status %}<div class="timeline-desc">{{ act.old_status }} → {{ act.new_status }}</div>{% endif %}
+                    </div>
+                    <div class="timeline-time">{{ act.created_at|date:"d/m H:i" }}</div>
+                </div>
+                {% endfor %}
+                {% else %}
+                <div class="empty-block">Chưa có hoạt động nào.</div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Quotes -->
+    {% if quotes %}
+    <div class="ld-section">
+        <div class="ld-section-header"><span>💰</span> Báo giá ({{ quotes|length }})</div>
+        <div class="ld-section-body">
+            {% for q in quotes %}
+            <div class="quote-card">
+                <div class="quote-header">
+                    <span class="quote-product">{{ q.product_name }}</span>
+                    <span class="s-badge {{ q.status }}">{{ q.get_status_display }}</span>
+                </div>
+                {% if q.product_config_text %}<div style="font-size:0.72rem;color:#64748b;margin-bottom:0.4rem;">{{ q.product_config_text }}</div>{% endif %}
+                <div class="quote-prices">
+                    <div><div class="quote-price-label">Giá niêm yết</div><div>{{ q.list_price|floatformat:0|default:"—" }}đ</div></div>
+                    {% if q.discount_amount %}<div><div class="quote-price-label">Giảm</div><div style="color:#059669;">-{{ q.discount_amount|floatformat:0 }}đ</div></div>{% endif %}
+                    {% if q.trade_in_value %}<div><div class="quote-price-label">Thu cũ</div><div style="color:#2563eb;">-{{ q.trade_in_value|floatformat:0 }}đ</div></div>{% endif %}
+                    <div><div class="quote-price-label">Giá cuối</div><div class="quote-price-val">{{ q.final_price|floatformat:0 }}đ</div></div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script>
+const LEAD_ID = '{{ lead.id }}';
+const CSRF = '{{ csrf_token }}';
+
+function getCookie(name) {
+    const v = document.cookie.match('(^|;)\\s*' + name + '\\s*=\\s*([^;]+)');
+    return v ? v.pop() : '';
+}
+
+function showToast(msg, isError) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = 'toast show' + (isError ? ' error' : '');
+    setTimeout(() => t.className = 'toast', 3000);
+}
+
+function togglePanel(id) {
+    const p = document.getElementById(id);
+    document.querySelectorAll('.action-panel').forEach(el => {
+        if (el.id !== id) el.classList.remove('open');
+    });
+    p.classList.toggle('open');
+}
+
+async function apiPost(url, body) {
+    const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': getCookie('csrftoken') },
+        body: JSON.stringify(body)
+    });
+    return await res.json();
+}
+
+async function changeStatus(newStatus) {
+    if (newStatus === 'lost') { togglePanel('lostPanel'); return; }
+    if (newStatus === 'won') {
+        const val = prompt('Giá trị đơn hàng (VNĐ, bỏ trống nếu chưa biết):');
+        const body = { status: 'won' };
+        if (val) body.deal_value = val;
+        const r = await apiPost(`/api_dashboard/sales/lead/${LEAD_ID}/status/`, body);
+        if (r.ok) { showToast('✅ Chốt đơn thành công!'); setTimeout(() => location.reload(), 1000); }
+        else showToast(r.error || 'Lỗi', true);
+        return;
+    }
+    const r = await apiPost(`/api_dashboard/sales/lead/${LEAD_ID}/status/`, { status: newStatus });
+    if (r.ok) { showToast(`Đổi → ${newStatus}`); setTimeout(() => location.reload(), 800); }
+    else showToast(r.error || 'Lỗi', true);
+}
+
+async function addNote() {
+    const type = document.getElementById('noteType').value;
+    const desc = document.getElementById('noteContent').value.trim();
+    if (!desc) { showToast('Nội dung không được trống', true); return; }
+    const r = await apiPost(`/api_dashboard/sales/lead/${LEAD_ID}/activity/`, { activity_type: type, description: desc });
+    if (r.ok) { showToast('📝 Đã lưu ghi chú'); setTimeout(() => location.reload(), 800); }
+    else showToast(r.error || 'Lỗi', true);
+}
+
+async function setFollowup() {
+    const dt = document.getElementById('followupDatetime').value;
+    const note = document.getElementById('followupNote').value;
+    if (!dt) { showToast('Chọn thời gian follow-up', true); return; }
+    const r = await apiPost(`/api_dashboard/sales/lead/${LEAD_ID}/follow-up/`, { next_follow_up: dt, note: note });
+    if (r.ok) { showToast('📅 Đã đặt follow-up: ' + r.next_follow_up); document.getElementById('followupDisplay').textContent = r.next_follow_up; togglePanel('followupPanel'); }
+    else showToast(r.error || 'Lỗi', true);
+}
+
+async function markLost() {
+    const reason = document.getElementById('lostReason').value;
+    const note = document.getElementById('lostNote').value;
+    const r = await apiPost(`/api_dashboard/sales/lead/${LEAD_ID}/status/`, { status: 'lost', lost_reason: reason, lost_note: note });
+    if (r.ok) { showToast('❌ Đã đánh dấu mất'); setTimeout(() => location.reload(), 1000); }
+    else showToast(r.error || 'Lỗi', true);
+}
+</script>
+{% endblock %}

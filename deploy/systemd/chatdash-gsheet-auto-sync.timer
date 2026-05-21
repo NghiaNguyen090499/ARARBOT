@@ -1,0 +1,13 @@
+[Unit]
+Description=Run ChatDash Google Sheet Auto Sync Every 10 Minutes
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=10min
+AccuracySec=1min
+RandomizedDelaySec=30s
+Persistent=true
+Unit=chatdash-gsheet-auto-sync.service
+
+[Install]
+WantedBy=timers.target

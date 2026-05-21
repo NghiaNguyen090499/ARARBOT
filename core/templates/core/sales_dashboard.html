@@ -1,0 +1,1292 @@
+{% extends 'core/base.html' %}
+{% load static %}
+
+{% block title %}Sales Dashboard{% endblock %}
+
+{% block extra_css %}
+<style>
+    .sales-container {
+        max-width: 1440px;
+        margin: 0 auto;
+        padding: 1rem 1.2rem 2rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+    }
+
+    /* Hero */
+    .sales-hero {
+        position: relative;
+        border-radius: 1rem;
+        padding: 1.1rem 1.2rem;
+        background:
+            radial-gradient(circle at top right, rgba(255,255,255,0.22), transparent 45%),
+            linear-gradient(135deg, #114473 0%, #16625d 50%, #1f6d68 100%);
+        color: #f5f3ff;
+        box-shadow: 0 16px 30px rgba(17, 68, 115, 0.2);
+        overflow: hidden;
+    }
+    .sales-hero::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: linear-gradient(120deg, rgba(255,255,255,0.08), transparent 60%);
+    }
+    .sales-hero-main { position: relative; z-index: 1; }
+    .sales-eyebrow {
+        margin: 0;
+        font-size: 0.68rem;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        font-weight: 700;
+        color: rgba(245,243,255,0.8);
+    }
+    .sales-title {
+        margin: 0.3rem 0 0;
+        font-size: clamp(1.1rem, 2vw, 1.4rem);
+        font-weight: 760;
+        color: #ffffff;
+    }
+    .sales-subtitle {
+        margin: 0.35rem 0 0;
+        font-size: 0.8rem;
+        line-height: 1.5;
+        color: rgba(245,243,255,0.92);
+    }
+
+    /* Stat Cards */
+    .stat-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+        gap: 0.72rem;
+    }
+    .stat-card {
+        border-radius: 0.85rem;
+        padding: 0.85rem 0.95rem;
+        background: var(--card);
+        border: 1px solid rgba(148,163,184,0.22);
+        box-shadow: 0 6px 16px rgba(15,23,42,0.06);
+        display: flex;
+        flex-direction: column;
+        gap: 0.3rem;
+    }
+    .stat-label {
+        font-size: 0.62rem;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        font-weight: 700;
+        color: #64748b;
+    }
+    .stat-value {
+        font-size: 1.35rem;
+        font-weight: 760;
+        color: #0f172a;
+    }
+    .stat-sub {
+        font-size: 0.68rem;
+        color: #64748b;
+    }
+    .stat-value.green { color: #059669; }
+    .stat-value.blue { color: #2563eb; }
+    .stat-value.orange { color: #d97706; }
+    .stat-value.purple { color: #16625d; }
+
+    /* Pipeline */
+    .pipeline-section {
+        border-radius: 1rem;
+        border: 1px solid rgba(148,163,184,0.24);
+        box-shadow: 0 10px 22px rgba(15,23,42,0.08);
+        overflow: hidden;
+    }
+    .pipeline-header {
+        padding: 0.72rem 0.9rem;
+        font-size: 0.85rem;
+        font-weight: 720;
+        color: #334155;
+        background: #f8fafc;
+        border-bottom: 1px solid rgba(148,163,184,0.24);
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+    .pipeline-bar {
+        display: flex;
+        height: 32px;
+        border-radius: 0.55rem;
+        overflow: hidden;
+        margin: 0.75rem 0.9rem;
+        background: #f1f5f9;
+    }
+    .pipeline-segment {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.62rem;
+        font-weight: 700;
+        color: white;
+        min-width: 24px;
+        transition: flex-grow 0.5s ease;
+        white-space: nowrap;
+        padding: 0 0.35rem;
+    }
+    .pipeline-legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        padding: 0 0.9rem 0.75rem;
+    }
+    .pipeline-item {
+        display: flex;
+        align-items: center;
+        gap: 0.3rem;
+        font-size: 0.69rem;
+        color: #475569;
+        cursor: pointer;
+        padding: 0.2rem 0.5rem;
+        border-radius: 99px;
+        transition: all 0.2s;
+    }
+    .pipeline-item:hover {
+        background: #f1f5f9;
+    }
+    .pipeline-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+    }
+    .pipeline-count {
+        font-weight: 700;
+        color: #0f172a;
+    }
+
+    /* Pipeline colors */
+    .pipe-new { background: #3b82f6; }
+    .pipe-contacted { background: #06b6d4; }
+    .pipe-qualified { background: #10b981; }
+    .pipe-proposal { background: #f59e0b; }
+    .pipe-negotiation { background: #f97316; }
+    .pipe-deposit { background: #1c5a5e; }
+    .pipe-won { background: #059669; }
+    .pipe-lost { background: #ef4444; }
+    .pipe-dormant { background: #94a3b8; }
+
+    /* Filter bar */
+    .filter-bar {
+        display: flex;
+        gap: 0.55rem;
+        flex-wrap: wrap;
+        align-items: center;
+        padding: 0.75rem 0.9rem;
+        background: #f8fafc;
+        border-radius: 0.85rem;
+        border: 1px solid rgba(148,163,184,0.22);
+    }
+    .filter-bar input,
+    .filter-bar select {
+        height: 34px;
+        border: 1px solid #e2e8f0;
+        border-radius: 0.6rem;
+        padding: 0 0.65rem;
+        font-size: 0.76rem;
+        background: #ffffff;
+        color: #0f172a;
+    }
+    .filter-bar input { min-width: 180px; }
+    .filter-bar select { min-width: 130px; }
+    .filter-bar button {
+        height: 34px;
+        border-radius: 0.6rem;
+        border: none;
+        padding: 0 0.85rem;
+        font-size: 0.75rem;
+        font-weight: 700;
+        background: linear-gradient(135deg, #114473 0%, #16625d 100%);
+        color: #ffffff;
+        cursor: pointer;
+        box-shadow: 0 4px 10px rgba(17,68,115,0.2);
+    }
+    .filter-bar button:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 6px 14px rgba(17,68,115,0.28);
+    }
+
+    /* Tabs */
+    .tab-bar {
+        display: flex;
+        gap: 0.35rem;
+        border-bottom: 2px solid #e2e8f0;
+        margin-bottom: 0.5rem;
+    }
+    .tab-btn {
+        padding: 0.55rem 1rem;
+        font-size: 0.78rem;
+        font-weight: 650;
+        color: #64748b;
+        background: none;
+        border: none;
+        cursor: pointer;
+        border-bottom: 2px solid transparent;
+        margin-bottom: -2px;
+        transition: all 0.2s;
+    }
+    .tab-btn.active {
+        color: #114473;
+        border-bottom-color: #114473;
+    }
+    .tab-btn:hover { color: #114473; }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+
+    /* Table */
+    .data-section {
+        border-radius: 1rem;
+        border: 1px solid rgba(148,163,184,0.24);
+        box-shadow: 0 10px 22px rgba(15,23,42,0.08);
+        overflow: hidden;
+        background: var(--card);
+    }
+    .data-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.76rem;
+    }
+    .data-table th {
+        background: #f8fafc;
+        padding: 0.6rem 0.72rem;
+        text-align: left;
+        font-size: 0.64rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        font-weight: 700;
+        color: #64748b;
+        border-bottom: 1px solid rgba(148,163,184,0.24);
+    }
+    .data-table td {
+        padding: 0.6rem 0.72rem;
+        border-bottom: 1px solid rgba(148,163,184,0.12);
+        vertical-align: middle;
+    }
+    .data-table tbody tr:hover { background: #f8fafc; }
+    .data-table a {
+        color: #114473;
+        text-decoration: none;
+        font-weight: 600;
+    }
+    .data-table a:hover { text-decoration: underline; }
+
+    /* Badges */
+    .s-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        padding: 0.2rem 0.55rem;
+        border-radius: 999px;
+        font-size: 0.66rem;
+        font-weight: 660;
+        white-space: nowrap;
+    }
+    .s-badge.new { background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; }
+    .s-badge.contacted { background: #cffafe; color: #0e7490; border: 1px solid #67e8f9; }
+    .s-badge.qualified { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    .s-badge.proposal { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+    .s-badge.negotiation { background: #ffedd5; color: #9a3412; border: 1px solid #fdba74; }
+    .s-badge.deposit { background: #e4f2f0; color: #0f5150; border: 1px solid #9ac7c1; }
+    .s-badge.won { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    .s-badge.lost { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+    .s-badge.dormant { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+
+    .s-badge.source-facebook { background: #dbeafe; color: #1e40af; }
+    .s-badge.source-zalo { background: #cffafe; color: #0e7490; }
+    .s-badge.source-web { background: #dcfce7; color: #166534; }
+    .s-badge.source-walk_in { background: #fef3c7; color: #92400e; }
+
+    .s-badge.need-buy_new { background: #dbeafe; color: #1e40af; }
+    .s-badge.need-repair { background: #fee2e2; color: #991b1b; }
+    .s-badge.need-inquiry { background: #e7f3f1; color: #16625d; }
+    .s-badge.need-installment { background: #fef3c7; color: #92400e; }
+
+    .s-badge.tier-vip { background: #fef3c7; color: #92400e; border: 1px solid #fbbf24; }
+    .s-badge.tier-gold { background: #fef9c3; color: #854d0e; }
+    .s-badge.tier-silver { background: #f1f5f9; color: #475569; }
+
+    /* Price highlight */
+    .price-val { color: #dc2626; font-weight: 700; }
+    .phone-val {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-weight: 600;
+        color: #0f172a;
+    }
+
+    /* Empty state */
+    .empty-state {
+        text-align: center;
+        padding: 2.5rem 1rem;
+        color: #94a3b8;
+    }
+    .empty-state h3 { font-size: 0.95rem; margin-bottom: 0.3rem; }
+    .empty-state p { font-size: 0.78rem; }
+
+    /* Urgent tasks */
+    .urgent-section { border-radius:1rem; border:1px solid rgba(239,68,68,0.25); background:linear-gradient(135deg,#fef2f2,#fff7ed); box-shadow:0 6px 16px rgba(239,68,68,0.08); overflow:hidden; }
+    .urgent-header { padding:0.72rem 0.9rem; font-size:0.85rem; font-weight:720; color:#991b1b; background:rgba(254,226,226,0.5); border-bottom:1px solid rgba(239,68,68,0.15); display:flex; align-items:center; gap:0.5rem; }
+    .urgent-body { padding:0.75rem 0.9rem; }
+    .urgent-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(280px,1fr)); gap:0.65rem; }
+    .urgent-card { border:1px solid rgba(148,163,184,0.2); border-radius:0.75rem; padding:0.6rem 0.75rem; background:white; cursor:pointer; text-decoration:none; color:inherit; display:block; transition:all 0.2s; }
+    .urgent-card:hover { box-shadow:0 4px 12px rgba(15,23,42,0.08); transform:translateY(-1px); }
+    .urgent-card-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:0.3rem; }
+    .urgent-card-title { font-size:0.78rem; font-weight:660; color:#0f172a; }
+    .urgent-card-meta { font-size:0.66rem; color:#64748b; }
+    .urgent-tag { display:inline-flex; padding:0.15rem 0.45rem; border-radius:999px; font-size:0.6rem; font-weight:660; }
+    .urgent-tag.overdue { background:#fee2e2; color:#991b1b; }
+    .urgent-tag.new-lead { background:#dbeafe; color:#1e40af; }
+    .urgent-tag.hot { background:#fef3c7; color:#92400e; }
+    .temp-badge { display:inline-flex; align-items:center; gap:0.2rem; padding:0.15rem 0.45rem; border-radius:999px; font-size:0.6rem; font-weight:660; }
+    .temp-badge.hot { background:#fee2e2; color:#991b1b; }
+    .temp-badge.warm { background:#fef3c7; color:#92400e; }
+    .temp-badge.cold { background:#f1f5f9; color:#64748b; }
+
+    /* KPI row */
+    .kpi-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:0.65rem; }
+    .kpi-card { border-radius:0.85rem; padding:0.65rem 0.85rem; background:var(--card); border:1px solid rgba(148,163,184,0.22); box-shadow:0 4px 12px rgba(15,23,42,0.04); text-align:center; }
+    .kpi-label { font-size:0.58rem; text-transform:uppercase; letter-spacing:0.06em; font-weight:700; color:#64748b; margin-bottom:0.15rem; }
+    .kpi-val { font-size:1.2rem; font-weight:760; }
+    .kpi-val.green { color:#059669; }
+    .kpi-val.purple { color:#16625d; }
+    .kpi-val.blue { color:#2563eb; }
+    .kpi-val.orange { color:#d97706; }
+
+    /* Pagination */
+    .pagination {
+        display: flex;
+        justify-content: center;
+        gap: 0.35rem;
+        padding: 0.75rem 0;
+    }
+    .page-link {
+        padding: 0.35rem 0.72rem;
+        border-radius: 0.55rem;
+        font-size: 0.76rem;
+        font-weight: 600;
+        color: #114473;
+        text-decoration: none;
+        border: 1px solid #e2e8f0;
+        background: white;
+    }
+    .page-link:hover { background: #f1f5f9; }
+    .page-current {
+        padding: 0.35rem 0.72rem;
+        font-size: 0.76rem;
+        font-weight: 700;
+        color: #0f172a;
+    }
+    .table-scroll { overflow-x: auto; }
+
+    @media (max-width: 900px) {
+        .sales-container { padding: 0.85rem 0.85rem 1.5rem; }
+        .stat-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 640px) {
+        .stat-grid { grid-template-columns: 1fr; }
+        .filter-bar { flex-direction: column; }
+        .filter-bar input, .filter-bar select { width: 100%; }
+    }
+
+    /* Export buttons */
+    .export-btn {
+        display:inline-flex; align-items:center; gap:0.3rem;
+        padding:0.35rem 0.72rem; border-radius:0.55rem;
+        font-size:0.72rem; font-weight:660; color:#e4f2f0;
+        background:rgba(255,255,255,0.15); border:1px solid rgba(237,233,254,0.3);
+        text-decoration:none; transition:all 0.2s; cursor:pointer;
+    }
+    .export-btn:hover { background:rgba(255,255,255,0.25); color:#fff; }
+
+    /* Workspace-first refresh */
+    .sales-container {
+        max-width: 1500px;
+        padding: 1.25rem 1.5rem 2rem;
+        gap: 1.15rem;
+    }
+    .sales-hero {
+        padding: 1.35rem 1.4rem;
+        border: 1px solid rgba(215, 227, 239, 0.18);
+        background:
+            radial-gradient(circle at top right, rgba(255,255,255,0.18), transparent 42%),
+            linear-gradient(135deg, #102845 0%, #17395f 58%, #1c5a5e 100%);
+        color: #edf4fb;
+        box-shadow: 0 24px 48px rgba(15, 23, 42, 0.16);
+    }
+    .sales-hero::before {
+        background: linear-gradient(120deg, rgba(255,255,255,0.1), transparent 68%);
+    }
+    .sales-eyebrow {
+        color: rgba(232, 241, 250, 0.74);
+        letter-spacing: 0.08em;
+    }
+    .sales-title {
+        font-size: clamp(1.25rem, 2.1vw, 1.65rem);
+        letter-spacing: -0.02em;
+    }
+    .sales-subtitle {
+        max-width: 64ch;
+        color: rgba(237, 244, 251, 0.86);
+    }
+    .sales-hero-actions {
+        display: flex;
+        gap: 0.55rem;
+        margin-top: 0.9rem;
+        flex-wrap: wrap;
+        align-items: center;
+    }
+    .export-btn {
+        padding: 0.45rem 0.82rem;
+        border-radius: 0.72rem;
+        color: #edf4fb;
+        background: rgba(255,255,255,0.08);
+        border: 1px solid rgba(226, 235, 245, 0.18);
+        box-shadow: none;
+    }
+    .export-btn:hover {
+        background: rgba(255,255,255,0.14);
+        color: #ffffff;
+        transform: translateY(-1px);
+    }
+    .stat-card,
+    .kpi-card,
+    .pipeline-section,
+    .data-section {
+        border: 1px solid rgba(19, 32, 51, 0.08);
+        box-shadow: 0 18px 36px rgba(15, 23, 42, 0.06);
+    }
+    .pipeline-header,
+    .data-table th {
+        background: #f6f9fc;
+    }
+    .filter-bar {
+        padding: 0.85rem 0.95rem;
+        background: #ffffff;
+        border: 1px solid rgba(19, 32, 51, 0.08);
+        box-shadow: 0 12px 26px rgba(15, 23, 42, 0.04);
+    }
+    .filter-bar input,
+    .filter-bar select {
+        border-color: #d7e2ea;
+        background: #fbfdff;
+    }
+    .filter-bar button {
+        background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+        box-shadow: 0 8px 18px rgba(17, 68, 115, 0.16);
+    }
+    .tab-bar {
+        border-bottom: 1px solid #dbe5ec;
+    }
+    .tab-btn {
+        padding: 0.7rem 1rem;
+        color: #607285;
+    }
+    .tab-btn.active {
+        color: var(--primary-dark);
+        border-bottom-color: var(--accent);
+    }
+    .tab-btn:hover {
+        color: var(--primary);
+    }
+    .stat-value.purple,
+    .kpi-val.purple {
+        color: var(--accent);
+    }
+    .s-badge.need-inquiry {
+        background: #e5f3f1;
+        color: var(--accent);
+    }
+    .workspace-shell {
+        border-radius: 1rem;
+        border: 1px solid rgba(19, 32, 51, 0.08);
+        background: linear-gradient(180deg, #ffffff 0%, #f9fbfd 100%);
+        box-shadow: 0 18px 36px rgba(15, 23, 42, 0.06);
+        overflow: hidden;
+    }
+    .workspace-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        gap: 1rem;
+        padding: 1rem 1.1rem 0.85rem;
+        border-bottom: 1px solid rgba(19, 32, 51, 0.08);
+        background: linear-gradient(180deg, rgba(17, 68, 115, 0.05), rgba(17, 68, 115, 0.015));
+    }
+    .workspace-eyebrow {
+        margin: 0;
+        font-size: 0.66rem;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        font-weight: 700;
+        color: var(--primary);
+    }
+    .workspace-title {
+        margin: 0.22rem 0 0;
+        font-size: 1.05rem;
+        font-weight: 760;
+        color: #132033;
+    }
+    .workspace-subtitle {
+        margin: 0.22rem 0 0;
+        font-size: 0.79rem;
+        color: #617286;
+        max-width: 60ch;
+    }
+    .workspace-meta-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.7rem;
+        padding: 0.95rem 1.1rem 0;
+    }
+    .workspace-meta-card {
+        padding: 0.78rem 0.9rem;
+        border-radius: 0.9rem;
+        border: 1px solid rgba(19, 32, 51, 0.08);
+        background: #fbfdff;
+    }
+    .workspace-meta-label {
+        font-size: 0.68rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #6f8193;
+    }
+    .workspace-meta-count {
+        margin-top: 0.28rem;
+        font-size: 1.4rem;
+        font-weight: 780;
+        color: #132033;
+    }
+    .workspace-meta-note {
+        margin-top: 0.18rem;
+        font-size: 0.72rem;
+        color: #6f8193;
+    }
+    .workspace-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 0.8rem;
+        padding: 0.95rem 1.1rem 1.1rem;
+    }
+    .worklane {
+        border-radius: 0.95rem;
+        border: 1px solid rgba(19, 32, 51, 0.08);
+        background: #ffffff;
+        overflow: hidden;
+    }
+    .worklane.today { border-top: 3px solid var(--primary); }
+    .worklane.overdue { border-top: 3px solid #c7504a; }
+    .worklane.uncontacted { border-top: 3px solid #b7791f; }
+    .worklane.hot { border-top: 3px solid #138a6b; }
+    .worklane-head {
+        padding: 0.8rem 0.9rem 0.7rem;
+        border-bottom: 1px solid rgba(19, 32, 51, 0.08);
+        background: #f9fbfd;
+    }
+    .worklane-kicker {
+        font-size: 0.66rem;
+        text-transform: uppercase;
+        letter-spacing: 0.07em;
+        font-weight: 700;
+        color: #6f8193;
+    }
+    .worklane-title {
+        margin-top: 0.18rem;
+        font-size: 0.9rem;
+        font-weight: 740;
+        color: #132033;
+    }
+    .worklane-subtitle {
+        margin-top: 0.16rem;
+        font-size: 0.74rem;
+        color: #617286;
+    }
+    .worklane-body {
+        padding: 0.78rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.6rem;
+    }
+    .worklane-card {
+        display: block;
+        padding: 0.78rem 0.82rem;
+        border-radius: 0.84rem;
+        border: 1px solid rgba(19, 32, 51, 0.08);
+        background: #fbfdff;
+        text-decoration: none;
+        color: inherit;
+        transition: all 0.2s ease;
+    }
+    .worklane-card:hover {
+        transform: translateY(-1px);
+        border-color: rgba(17, 68, 115, 0.18);
+        box-shadow: 0 10px 18px rgba(15, 23, 42, 0.08);
+        background: #ffffff;
+    }
+    .worklane-card-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.5rem;
+    }
+    .worklane-card-name {
+        font-size: 0.78rem;
+        font-weight: 700;
+        color: #132033;
+    }
+    .worklane-status {
+        display: inline-flex;
+        align-items: center;
+        white-space: nowrap;
+        padding: 0.18rem 0.45rem;
+        border-radius: 999px;
+        font-size: 0.62rem;
+        font-weight: 700;
+        background: #e8f0fa;
+        color: var(--primary-dark);
+    }
+    .worklane-product {
+        margin-top: 0.32rem;
+        font-size: 0.73rem;
+        color: #52657a;
+        line-height: 1.45;
+    }
+    .worklane-meta {
+        margin-top: 0.55rem;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.3rem;
+    }
+    .worklane-chip {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.18rem 0.42rem;
+        border-radius: 999px;
+        font-size: 0.62rem;
+        font-weight: 650;
+        background: #f1f5f9;
+        color: #52657a;
+    }
+    .worklane-empty {
+        padding: 1rem 0.2rem;
+        font-size: 0.74rem;
+        color: #738699;
+        line-height: 1.55;
+    }
+
+    @media (max-width: 900px) {
+        .workspace-meta-grid,
+        .workspace-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 640px) {
+        .workspace-header { align-items: flex-start; }
+        .workspace-meta-grid,
+        .workspace-grid { grid-template-columns: 1fr; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="sales-container">
+    <!-- Hero -->
+    <div class="sales-hero">
+        <div class="sales-hero-main">
+            <p class="sales-eyebrow">Sales Dashboard</p>
+            <h1 class="sales-title">Quản lý khách hàng & cơ hội bán hàng</h1>
+            <p class="sales-subtitle">Theo dõi pipeline, leads, khách hàng — tất cả trên một màn hình.</p>
+            <div class="sales-hero-actions">
+                <a href="{{ gsheet_master_url }}" target="_blank" rel="noopener"
+                   class="export-btn" style="background:rgba(16,185,129,0.25);border-color:rgba(16,185,129,0.5);">
+                    Google Sheet Master
+                </a>
+                {% if gsheet_daily_url %}
+                <a href="{{ gsheet_daily_url }}" target="_blank" rel="noopener"
+                   class="export-btn" style="background:rgba(56,189,248,0.22);border-color:rgba(56,189,248,0.5);">
+                    Google Sheet Daily
+                </a>
+                {% endif %}
+                <a href="{% url 'sales_export_csv' %}" class="export-btn">Export DB (.xlsx)</a>
+                <label class="export-btn" style="cursor:pointer;" for="importCsvInput">Import CSV</label>
+                <input type="file" id="importCsvInput" accept=".csv" style="display:none;" onchange="importCsvFile(this)">
+                <button class="export-btn" style="background:rgba(245,158,11,0.25);border-color:rgba(245,158,11,0.5);cursor:pointer;" onclick="syncGSheet()">Đồng bộ dữ liệu</button>
+                <span id="importStatus" style="font-size:0.66rem;color:rgba(245,243,255,0.85);align-self:center;"></span>
+            </div>
+        </div>
+    </div>
+
+    <div class="workspace-shell">
+        <div class="workspace-header">
+            <div>
+                <p class="workspace-eyebrow">Sales Workspace</p>
+                <h2 class="workspace-title">Công việc cần xử lý trong ngày</h2>
+                <p class="workspace-subtitle">Tách riêng các lane theo hành động để sales không phải đọc toàn bộ dashboard trước khi biết việc cần làm.</p>
+            </div>
+        </div>
+
+        <div class="workspace-meta-grid">
+            <div class="workspace-meta-card">
+                <div class="workspace-meta-label">Lịch hôm nay</div>
+                <div class="workspace-meta-count">{{ workspace_counts.today_followups }}</div>
+                <div class="workspace-meta-note">Lead đã có follow-up trong hôm nay</div>
+            </div>
+            <div class="workspace-meta-card">
+                <div class="workspace-meta-label">Đang quá hạn</div>
+                <div class="workspace-meta-count">{{ workspace_counts.overdue }}</div>
+                <div class="workspace-meta-note">Cần xử lý trước để tránh rơi lead</div>
+            </div>
+            <div class="workspace-meta-card">
+                <div class="workspace-meta-label">Mới chưa liên hệ</div>
+                <div class="workspace-meta-count">{{ workspace_counts.uncontacted }}</div>
+                <div class="workspace-meta-note">Lead mới vừa vào hệ thống</div>
+            </div>
+            <div class="workspace-meta-card">
+                <div class="workspace-meta-label">Lead nóng</div>
+                <div class="workspace-meta-count">{{ workspace_counts.hot }}</div>
+                <div class="workspace-meta-note">Điểm ưu tiên cao, cần chốt nhanh</div>
+            </div>
+        </div>
+
+        <div class="workspace-grid">
+            <section class="worklane today">
+                <div class="worklane-head">
+                    <div class="worklane-kicker">Lane 1</div>
+                    <div class="worklane-title">Theo lịch hôm nay</div>
+                    <div class="worklane-subtitle">Những lead đã có follow-up trong ngày.</div>
+                </div>
+                <div class="worklane-body">
+                    {% for l in today_followups %}
+                    <a href="{% url 'sales_lead_detail' l.id %}" class="worklane-card">
+                        <div class="worklane-card-top">
+                            <div class="worklane-card-name">{{ l.customer.name|default:l.customer.phone }}</div>
+                            <span class="worklane-status">{{ l.get_status_display }}</span>
+                        </div>
+                        <div class="worklane-product">{{ l.product_interest_text|truncatechars:48|default:"Chưa rõ sản phẩm" }}</div>
+                        <div class="worklane-meta">
+                            <span class="worklane-chip">{{ l.next_follow_up|date:"H:i" }}</span>
+                            <span class="worklane-chip">{% if l.assigned_to %}{{ l.assigned_to }}{% else %}Chưa giao{% endif %}</span>
+                        </div>
+                    </a>
+                    {% empty %}
+                    <div class="worklane-empty">Không có follow-up nào còn lại trong hôm nay.</div>
+                    {% endfor %}
+                </div>
+            </section>
+
+            <section class="worklane overdue">
+                <div class="worklane-head">
+                    <div class="worklane-kicker">Lane 2</div>
+                    <div class="worklane-title">Quá hạn follow-up</div>
+                    <div class="worklane-subtitle">Ưu tiên xử lý trước để tránh mất nhịp chăm sóc.</div>
+                </div>
+                <div class="worklane-body">
+                    {% for l in overdue_leads %}
+                    <a href="{% url 'sales_lead_detail' l.id %}" class="worklane-card">
+                        <div class="worklane-card-top">
+                            <div class="worklane-card-name">{{ l.customer.name|default:l.customer.phone }}</div>
+                            <span class="worklane-status">{{ l.get_status_display }}</span>
+                        </div>
+                        <div class="worklane-product">{{ l.product_interest_text|truncatechars:48|default:"Chưa rõ sản phẩm" }}</div>
+                        <div class="worklane-meta">
+                            <span class="worklane-chip">{{ l.next_follow_up|date:"d/m H:i" }}</span>
+                            <span class="worklane-chip">{% if l.assigned_to %}{{ l.assigned_to }}{% else %}Chưa giao{% endif %}</span>
+                        </div>
+                    </a>
+                    {% empty %}
+                    <div class="worklane-empty">Không có lead nào đang quá hạn.</div>
+                    {% endfor %}
+                </div>
+            </section>
+
+            <section class="worklane uncontacted">
+                <div class="worklane-head">
+                    <div class="worklane-kicker">Lane 3</div>
+                    <div class="worklane-title">Lead mới chưa liên hệ</div>
+                    <div class="worklane-subtitle">Lead vào mới cần chạm sớm để giữ tốc độ phản hồi.</div>
+                </div>
+                <div class="worklane-body">
+                    {% for l in uncontacted_leads %}
+                    <a href="{% url 'sales_lead_detail' l.id %}" class="worklane-card">
+                        <div class="worklane-card-top">
+                            <div class="worklane-card-name">{{ l.customer.name|default:l.customer.phone }}</div>
+                            <span class="worklane-status">{{ l.get_need_type_display }}</span>
+                        </div>
+                        <div class="worklane-product">{{ l.product_interest_text|truncatechars:48|default:"Chưa rõ sản phẩm" }}</div>
+                        <div class="worklane-meta">
+                            <span class="worklane-chip">{{ l.created_at|date:"d/m H:i" }}</span>
+                            <span class="worklane-chip">{% if l.assigned_to %}{{ l.assigned_to }}{% else %}Chưa giao{% endif %}</span>
+                        </div>
+                    </a>
+                    {% empty %}
+                    <div class="worklane-empty">Không còn lead mới nào chưa liên hệ.</div>
+                    {% endfor %}
+                </div>
+            </section>
+
+            <section class="worklane hot">
+                <div class="worklane-head">
+                    <div class="worklane-kicker">Lane 4</div>
+                    <div class="worklane-title">Lead nóng cần chốt</div>
+                    <div class="worklane-subtitle">Nhóm có điểm cao để sales tập trung chốt giá và phương án.</div>
+                </div>
+                <div class="worklane-body">
+                    {% for l in hot_leads_list %}
+                    <a href="{% url 'sales_lead_detail' l.id %}" class="worklane-card">
+                        <div class="worklane-card-top">
+                            <div class="worklane-card-name">{{ l.customer.name|default:l.customer.phone }}</div>
+                            <span class="worklane-status">{{ l.lead_score }} điểm</span>
+                        </div>
+                        <div class="worklane-product">{{ l.product_interest_text|truncatechars:48|default:"Chưa rõ sản phẩm" }}</div>
+                        <div class="worklane-meta">
+                            <span class="worklane-chip">{{ l.get_status_display }}</span>
+                            <span class="worklane-chip">{% if l.assigned_to %}{{ l.assigned_to }}{% else %}Chưa giao{% endif %}</span>
+                        </div>
+                    </a>
+                    {% empty %}
+                    <div class="worklane-empty">Chưa có lead nào đạt ngưỡng ưu tiên cao.</div>
+                    {% endfor %}
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="stat-grid">
+        <div class="stat-card">
+            <div class="stat-label">Tổng khách hàng</div>
+            <div class="stat-value blue">{{ total_customers }}</div>
+            <div class="stat-sub">+{{ new_customers_7d }} tuần này</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Leads đang mở</div>
+            <div class="stat-value orange">{{ open_leads }}</div>
+            <div class="stat-sub">/ {{ total_leads }} tổng</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Chốt thành công</div>
+            <div class="stat-value green">{{ won_leads }}</div>
+            <div class="stat-sub">+{{ new_leads_7d }} leads mới 7 ngày</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-label">Doanh thu chốt</div>
+            <div class="stat-value purple">{{ total_revenue|floatformat:0 }}đ</div>
+            <div class="stat-sub">Tổng deal_value (won)</div>
+        </div>
+    </div>
+
+    <!-- KPI tháng -->
+    <div class="kpi-grid">
+        <div class="kpi-card">
+            <div class="kpi-label">Tỷ lệ chốt tháng</div>
+            <div class="kpi-val green">{{ conversion_rate }}%</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">Doanh thu tháng</div>
+            <div class="kpi-val purple">{{ revenue_month|floatformat:0 }}đ</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">Won / Total tháng</div>
+            <div class="kpi-val blue">{{ won_this_month }} / {{ total_leads_month }}</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">Leads mới 7 ngày</div>
+            <div class="kpi-val orange">{{ new_leads_7d }}</div>
+        </div>
+    </div>
+
+    <!-- Pipeline -->
+    <div class="pipeline-section">
+        <div class="pipeline-header">
+            <span>Tổng quan</span> Pipeline lead
+        </div>
+        {% if total_leads > 0 %}
+        <div class="pipeline-bar">
+            {% for p in pipeline %}
+            {% if p.count > 0 %}
+            <div class="pipeline-segment pipe-{{ p.code }}"
+                 style="flex-grow: {{ p.count }};"
+                 title="{{ p.label }}: {{ p.count }}">
+                {% if p.count > 1 %}{{ p.count }}{% endif %}
+            </div>
+            {% endif %}
+            {% endfor %}
+        </div>
+        {% endif %}
+        <div class="pipeline-legend">
+            {% for p in pipeline %}
+            <a href="?status={{ p.code }}&q={{ search_query }}" class="pipeline-item">
+                <span class="pipeline-dot pipe-{{ p.code }}"></span>
+                {{ p.label }}
+                <span class="pipeline-count">{{ p.count }}</span>
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Filters -->
+    <form method="get" class="filter-bar">
+        <input type="text" name="q" value="{{ search_query }}" placeholder="Tên, SĐT, sản phẩm...">
+        <input type="date" name="date_from" value="{{ date_from }}" title="Từ ngày">
+        <input type="date" name="date_to" value="{{ date_to }}" title="Đến ngày">
+        <select name="status">
+            <option value="">-- Trạng thái --</option>
+            {% for code, label in status_choices %}
+            <option value="{{ code }}" {% if status_filter == code %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <select name="need">
+            <option value="">-- Nhu cầu --</option>
+            {% for code, label in need_choices %}
+            <option value="{{ code }}" {% if need_filter == code %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <select name="source">
+            <option value="">-- Nguồn --</option>
+            {% for code, label in source_choices %}
+            <option value="{{ code }}" {% if source_filter == code %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit">Lọc</button>
+        <button type="button" onclick="filterToday()" style="background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; box-shadow: none;">Hôm nay</button>
+        {% if search_query or status_filter or need_filter or source_filter or date_from or date_to %}
+        <a href="{% url 'sales_dashboard' %}" style="font-size:0.72rem;color:#114473;text-decoration:none;">Xoá bộ lọc</a>
+        {% endif %}
+    </form>
+
+    <!-- Tabs: Customers / Leads -->
+    <div class="data-section">
+        <div style="padding: 0 0.9rem;">
+            <div class="tab-bar">
+                <button class="tab-btn active" onclick="switchTab('customers')" id="tab-customers-btn">Khách hàng ({{ page_obj.paginator.count }})</button>
+                <button class="tab-btn" onclick="switchTab('leads')" id="tab-leads-btn">Cơ hội ({{ leads_page.paginator.count }})</button>
+            </div>
+        </div>
+
+        <!-- Customers Tab -->
+        <div class="tab-content active" id="tab-customers">
+            {% if page_obj.object_list %}
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Khách hàng</th>
+                            <th>SĐT</th>
+                            <th>Nguồn</th>
+                            <th>SP quan tâm</th>
+                            <th>Intent</th>
+                            <th>Leads</th>
+                            <th>Liên hệ gần nhất</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for c in page_obj %}
+                        <tr>
+                            <td>{{ forloop.counter0|add:page_obj.start_index }}</td>
+                            <td>
+                                <a href="{% url 'sales_customer_detail' c.id %}">{{ c.name|default:"(chưa rõ)" }}</a>
+                                {% if c.customer_tier == 'vip' %}<span class="s-badge tier-vip">VIP</span>
+                                {% elif c.customer_tier == 'gold' %}<span class="s-badge tier-gold">Gold</span>
+                                {% endif %}
+                            </td>
+                            <td><span class="phone-val">{{ c.phone }}</span></td>
+                            <td><span class="s-badge source-{{ c.source }}">{{ c.get_source_display }}</span></td>
+                            <td>{{ c.product_interest_latest|truncatechars:35 }}</td>
+                            <td>
+                                {% if c.intent_latest %}
+                                <span class="s-badge {% if c.intent_latest == 'DICH_VU' %}new{% elif c.intent_latest == 'TU_VAN' %}qualified{% else %}dormant{% endif %}">{{ c.intent_latest }}</span>
+                                {% else %}—{% endif %}
+                            </td>
+                            <td>
+                                {% if c.open_leads_count %}
+                                <span class="s-badge proposal">{{ c.open_leads_count }} mở</span>
+                                {% endif %}
+                                {{ c.leads_count }}
+                            </td>
+                            <td style="font-size:0.69rem;color:#64748b;">
+                                {% if c.last_contact_at %}{{ c.last_contact_at|date:"d/m H:i" }}{% else %}{{ c.updated_at|date:"d/m H:i" }}{% endif %}
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if page_obj.has_other_pages %}
+            <nav class="pagination">
+                {% if page_obj.has_previous %}
+                <a class="page-link" href="?page=1&q={{ search_query }}&source={{ source_filter }}&date_from={{ date_from }}&date_to={{ date_to }}">Đầu</a>
+                <a class="page-link" href="?page={{ page_obj.previous_page_number }}&q={{ search_query }}&source={{ source_filter }}&date_from={{ date_from }}&date_to={{ date_to }}">Trước</a>
+                {% endif %}
+                <span class="page-current">Trang {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+                {% if page_obj.has_next %}
+                <a class="page-link" href="?page={{ page_obj.next_page_number }}&q={{ search_query }}&source={{ source_filter }}&date_from={{ date_from }}&date_to={{ date_to }}">Sau</a>
+                <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}&q={{ search_query }}&source={{ source_filter }}&date_from={{ date_from }}&date_to={{ date_to }}">Cuối</a>
+                {% endif %}
+            </nav>
+            {% endif %}
+
+            {% else %}
+            <div class="empty-state">
+                <h3>Chưa có khách hàng</h3>
+                <p>Dữ liệu khách sẽ tự động tạo khi bot thu thập thông tin từ Flowise.</p>
+            </div>
+            {% endif %}
+        </div>
+
+        <!-- Leads Tab -->
+        <div class="tab-content" id="tab-leads">
+            {% if leads_page.object_list %}
+            <div class="table-scroll">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Khách hàng</th>
+                            <th>Nhu cầu</th>
+                            <th>Sản phẩm</th>
+                            <th>Trạng thái</th>
+                            <th>Ưu tiên</th>
+                            <th>Phụ trách</th>
+                            <th>Follow-up</th>
+                            <th>Ngân sách</th>
+                            <th>Cập nhật</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for l in leads_page %}
+                        <tr>
+                            <td>{{ forloop.counter0|add:leads_page.start_index }}</td>
+                            <td>
+                                <a href="{% url 'sales_lead_detail' l.id %}">{{ l.customer.name|default:l.customer.phone }}</a>
+                            </td>
+                            <td><span class="s-badge need-{{ l.need_type }}">{{ l.get_need_type_display }}</span></td>
+                            <td>{{ l.product_interest_text|truncatechars:30|default:"—" }}</td>
+                            <td><span class="s-badge {{ l.status }}">{{ l.get_status_display }}</span></td>
+                            <td>
+                                {% if l.priority == 'urgent' %}<span class="s-badge lost">Gấp</span>
+                                {% elif l.priority == 'high' %}<span class="s-badge proposal">Cao</span>
+                                {% else %}{{ l.get_priority_display }}{% endif %}
+                            </td>
+                            <td style="font-size:0.69rem;color:#64748b;">{{ l.assigned_to|default:"—" }}</td>
+                            <td style="font-size:0.69rem;color:#64748b;">{{ l.next_follow_up|date:"d/m H:i"|default:"—" }}</td>
+                            <td>
+                                {% if l.budget_max %}
+                                <span class="price-val">{{ l.budget_max|floatformat:0 }}đ</span>
+                                {% else %}—{% endif %}
+                            </td>
+                            <td style="font-size:0.69rem;color:#64748b;">{{ l.updated_at|date:"d/m H:i" }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if leads_page.has_other_pages %}
+            <nav class="pagination">
+                {% if leads_page.has_previous %}
+                <a class="page-link" href="?leads_page=1&q={{ search_query }}&status={{ status_filter }}&need={{ need_filter }}&date_from={{ date_from }}&date_to={{ date_to }}">Đầu</a>
+                <a class="page-link" href="?leads_page={{ leads_page.previous_page_number }}&q={{ search_query }}&status={{ status_filter }}&need={{ need_filter }}&date_from={{ date_from }}&date_to={{ date_to }}">Trước</a>
+                {% endif %}
+                <span class="page-current">Trang {{ leads_page.number }} / {{ leads_page.paginator.num_pages }}</span>
+                {% if leads_page.has_next %}
+                <a class="page-link" href="?leads_page={{ leads_page.next_page_number }}&q={{ search_query }}&status={{ status_filter }}&need={{ need_filter }}&date_from={{ date_from }}&date_to={{ date_to }}">Sau</a>
+                {% endif %}
+            </nav>
+            {% endif %}
+
+            {% else %}
+            <div class="empty-state">
+                <h3>Chưa có leads</h3>
+                <p>Leads sẽ tự động tạo khi bot phát hiện nhu cầu từ khách hàng.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<script>
+    function filterToday() {
+        const today = new Date();
+        const yyyy = today.getFullYear();
+        const mm = String(today.getMonth() + 1).padStart(2, '0');
+        const dd = String(today.getDate()).padStart(2, '0');
+        const todayStr = `${yyyy}-${mm}-${dd}`;
+        
+        document.querySelector('input[name="date_from"]').value = todayStr;
+        document.querySelector('input[name="date_to"]').value = todayStr;
+        document.querySelector('.filter-bar').submit();
+    }
+
+    function switchTab(tabName) {
+        document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+        document.getElementById('tab-' + tabName).classList.add('active');
+        document.getElementById('tab-' + tabName + '-btn').classList.add('active');
+    }
+
+    function importCsvFile(input) {
+        const file = input.files[0];
+        if (!file) return;
+
+        const status = document.getElementById('importStatus');
+        status.textContent = 'Đang import dữ liệu...';
+
+        const fd = new FormData();
+        fd.append('csv_file', file);
+
+        fetch('{% url "sales_import_csv" %}', {
+            method: 'POST',
+            headers: { 'X-CSRFToken': '{{ csrf_token }}' },
+            body: fd
+        })
+        .then(r => r.json())
+        .then(data => {
+            if (data.ok) {
+                status.textContent = data.message;
+                status.style.color = '#86efac';
+                // Reload after 2s to see new data
+                setTimeout(() => location.reload(), 2000);
+            } else {
+                status.textContent = data.error || 'Lỗi import';
+                status.style.color = '#fca5a5';
+            }
+        })
+        .catch(err => {
+            status.textContent = `Lỗi: ${err.message}`;
+            status.style.color = '#fca5a5';
+        });
+
+        // Reset input so same file can be re-selected
+        input.value = '';
+    }
+
+    async function readSyncResponse(response, label) {
+        const rawText = await response.text();
+        let data = null;
+
+        try {
+            data = rawText ? JSON.parse(rawText) : {};
+        } catch (err) {
+            const compact = (rawText || '').trim();
+            const detail = compact.startsWith('<')
+                ? `Server trả HTML thay vì JSON (${response.status}). Khả năng request bị timeout hoặc web server trả trang lỗi.`
+                : (compact.slice(0, 180) || `HTTP ${response.status}`);
+            return { ok: false, error: `${label}: ${detail}` };
+        }
+
+        if (!response.ok) {
+            data.ok = false;
+            data.error = data.error || data.message || `${label}: HTTP ${response.status}`;
+        }
+
+        return data;
+    }
+
+    async function postSyncStep(url, label) {
+        const response = await fetch(url, {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': '{{ csrf_token }}',
+                'Content-Type': 'application/json'
+            }
+        });
+
+        return readSyncResponse(response, label);
+    }
+
+    async function fetchSyncStatus(url, label) {
+        const response = await fetch(url, {
+            method: 'GET',
+            headers: {
+                'X-CSRFToken': '{{ csrf_token }}'
+            }
+        });
+
+        return readSyncResponse(response, label);
+    }
+
+    async function pollGSheetSyncStatus(status) {
+        const deadline = Date.now() + {{ gsheet_sync_poll_timeout_ms }};
+
+        while (Date.now() < deadline) {
+            await new Promise(resolve => setTimeout(resolve, 2500));
+
+            const syncStatus = await fetchSyncStatus('{% url "sales_sync_gsheet_status" %}', 'Google Sheet status');
+            const state = syncStatus.state || '';
+
+            if (state === 'queued' || state === 'running') {
+                status.textContent = `⏳ ${syncStatus.message || 'Google Sheet đang chạy nền...'}`;
+                status.style.color = '#fde68a';
+                continue;
+            }
+
+            if (state === 'completed') {
+                return syncStatus.result || syncStatus;
+            }
+
+            if (state === 'skipped') {
+                return syncStatus;
+            }
+
+            const detail = syncStatus.message || syncStatus.error || 'Google Sheet sync thất bại';
+            throw new Error(detail);
+        }
+
+        throw new Error('Google Sheet sync đang chạy quá lâu. Mở file kiểm tra lại sau ít phút.');
+    }
+
+    async function syncGSheet() {
+        const status = document.getElementById('importStatus');
+        status.textContent = 'Đang đưa tác vụ Google Sheet vào worker riêng...';
+        status.style.color = 'rgba(245,243,255,0.85)';
+
+        try {
+            const syncStart = await postSyncStep('{% url "sales_sync_gsheet" %}', 'Google Sheet');
+            if (!syncStart.ok) {
+                throw new Error(syncStart.message || syncStart.error || 'Sync Google Sheet thất bại');
+            }
+
+            let syncResult = syncStart;
+            if (syncStart.started || syncStart.running) {
+                status.textContent = syncStart.message || 'Google Sheet đang chạy nền...';
+                status.style.color = '#fde68a';
+                syncResult = await pollGSheetSyncStatus(status);
+            }
+
+            if (!syncResult.ok && !syncResult.skipped) {
+                throw new Error(syncResult.message || syncResult.error || 'Sync Google Sheet thất bại');
+            }
+
+            const masterResult = syncResult.master || {};
+            const dailyResult = syncResult.daily || {};
+            const messages = [];
+
+            if (masterResult.ok) {
+                messages.push(`Master: ${masterResult.rows || 0} KH`);
+            } else {
+                messages.push(masterResult.message || masterResult.error || 'Master lỗi');
+            }
+
+            if (dailyResult.skipped) {
+                messages.push(dailyResult.message || 'Daily workbook chưa cấu hình');
+            } else if (dailyResult.ok) {
+                messages.push(`Daily: ${dailyResult.sheet_name || 'sheet hôm nay'} / ${dailyResult.rows || 0} KH`);
+            } else if (dailyResult.error || dailyResult.message) {
+                messages.push(dailyResult.message || dailyResult.error);
+            } else if (syncResult.message) {
+                messages.push(syncResult.message);
+            }
+
+            status.textContent = messages.join(' | ');
+            status.style.color = dailyResult.skipped ? '#fde68a' : '#86efac';
+        } catch (err) {
+            status.textContent = `Lỗi: ${err.message}`;
+            status.style.color = '#fca5a5';
+        }
+    }
+</script>
+{% endblock %}

@@ -1,0 +1,2684 @@
+{% extends 'core/base.html' %}
+{% load static %}
+
+{% block title %}Chi tiết log - {{ log.session_id }}{% endblock %}
+
+{% block extra_css %}
+<style>
+    .log-detail-container {
+        padding: 20px;
+        max-width: 1200px;
+        margin: 0 auto;
+    }
+
+    .back-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        color: #2d5e87;
+        text-decoration: none;
+        margin-bottom: 20px;
+        font-weight: 500;
+    }
+
+    .back-link:hover {
+        text-decoration: underline;
+    }
+
+    .log-header {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 24px;
+        margin-bottom: 20px;
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        flex-wrap: wrap;
+        gap: 20px;
+    }
+
+    .log-header h1 {
+        font-size: 20px;
+        margin: 0 0 8px 0;
+    }
+
+    .log-meta {
+        display: flex;
+        gap: 20px;
+        flex-wrap: wrap;
+    }
+
+    .meta-item {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    .meta-label {
+        font-size: 11px;
+        color: var(--text-light);
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+    }
+
+    .meta-value {
+        font-size: 14px;
+        color: var(--text);
+        font-family: 'Monaco', 'Consolas', monospace;
+    }
+
+    .status-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 8px 16px;
+        border-radius: 20px;
+        font-size: 14px;
+        font-weight: 600;
+    }
+
+    .status-badge.success {
+        background: #dcfce7;
+        color: #166534;
+    }
+
+    .status-badge.error {
+        background: #fee2e2;
+        color: #991b1b;
+    }
+
+    .section {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        margin-bottom: 20px;
+        overflow: hidden;
+    }
+
+    .section-header {
+        background: #f1f5f9;
+        padding: 16px 20px;
+        font-weight: 600;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        color: #475569;
+        border-bottom: 1px solid var(--border);
+    }
+
+    .section-header .icon {
+        font-size: 18px;
+    }
+
+    .section-content {
+        padding: 20px;
+    }
+
+    .text-block {
+        background: #f8fafc;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 16px;
+        font-family: 'Monaco', 'Consolas', monospace;
+        font-size: 13px;
+        line-height: 1.6;
+        white-space: pre-wrap;
+        word-break: break-word;
+        color: var(--text);
+    }
+
+    .analysis-text {
+        margin-top: 10px;
+        font-size: 12px;
+        color: #475569;
+        line-height: 1.5;
+    }
+
+    .flag-list {
+        margin-top: 12px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .flag-chip {
+        background: #fee2e2;
+        color: #991b1b;
+        font-size: 12px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        border: 1px solid #fecaca;
+    }
+
+    .json-block {
+        background: #f8fafc;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 16px;
+        font-family: 'Monaco', 'Consolas', monospace;
+        font-size: 12px;
+        line-height: 1.5;
+        overflow-x: auto;
+        max-height: 400px;
+        overflow-y: auto;
+    }
+
+    .json-block::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+    }
+
+    .json-block::-webkit-scrollbar-track {
+        background: #e2e8f0;
+        border-radius: 4px;
+    }
+
+    .json-block::-webkit-scrollbar-thumb {
+        background: #cbd5f5;
+        border-radius: 4px;
+    }
+
+    .http-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+    }
+
+    @media (max-width: 900px) {
+        .http-grid {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    .http-card {
+        background: #f8fafc;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 14px;
+    }
+
+    .http-card-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 10px;
+    }
+
+    .http-title {
+        font-size: 14px;
+        font-weight: 600;
+        color: #334155;
+    }
+
+    .http-badges {
+        display: flex;
+        gap: 6px;
+        flex-wrap: wrap;
+    }
+
+    .http-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+        background: #e2e8f0;
+        color: #334155;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+    }
+
+    .http-badge.method {
+        background: #e0f2fe;
+        color: #0369a1;
+    }
+
+    .http-badge.status.ok {
+        background: #dcfce7;
+        color: #166534;
+    }
+
+    .http-badge.status.error {
+        background: #fee2e2;
+        color: #991b1b;
+    }
+
+    .http-kv {
+        display: grid;
+        grid-template-columns: 100px 1fr;
+        gap: 6px 12px;
+        font-size: 12px;
+    }
+
+    .http-kv .k {
+        color: #64748b;
+        text-transform: uppercase;
+        font-size: 10px;
+        font-weight: 600;
+        letter-spacing: 0.5px;
+    }
+
+    .http-kv .v {
+        color: #0f172a;
+        word-break: break-word;
+    }
+
+    .http-code {
+        background: #0f172a;
+        color: #e2e8f0;
+        border-radius: 8px;
+        padding: 10px;
+        font-family: 'Monaco', 'Consolas', monospace;
+        font-size: 12px;
+        line-height: 1.5;
+        white-space: pre-wrap;
+        word-break: break-word;
+        margin: 0;
+    }
+
+    .http-code.light {
+        background: #f1f5f9;
+        color: #0f172a;
+        border: 1px solid var(--border);
+    }
+
+    .http-empty {
+        color: #94a3b8;
+        font-style: italic;
+        font-size: 12px;
+        margin-top: 6px;
+    }
+
+    .flow-step {
+        background: #f8fafc;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 16px;
+        margin-bottom: 12px;
+        border-left: 3px solid #2d5e87;
+    }
+
+    .flow-step-header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 10px;
+    }
+
+    .flow-step-number {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: #2d5e87;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 12px;
+        font-weight: 700;
+    }
+
+    .flow-step-name {
+        font-weight: 600;
+        color: var(--text);
+    }
+
+    .flow-step-type {
+        font-size: 12px;
+        color: var(--text-light);
+        background: #eef2ff;
+        padding: 2px 8px;
+        border-radius: 4px;
+    }
+
+    .flow-step-content {
+        margin-top: 10px;
+    }
+
+    .flow-step-content .label {
+        font-size: 11px;
+        color: var(--text-light);
+        text-transform: uppercase;
+        margin-bottom: 4px;
+    }
+
+    .flow-step-content .value {
+        font-family: 'Monaco', 'Consolas', monospace;
+        font-size: 12px;
+        background: #ffffff;
+        border: 1px solid var(--border);
+        padding: 8px;
+        border-radius: 4px;
+        max-height: 150px;
+        overflow: auto;
+    }
+
+    .source-doc {
+        background: #f8fafc;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 12px;
+        margin-bottom: 10px;
+        border-left: 3px solid #22c55e;
+    }
+
+    .source-doc-content {
+        font-size: 13px;
+        line-height: 1.5;
+        color: var(--text);
+    }
+
+    .source-doc-meta {
+        margin-top: 8px;
+        font-size: 11px;
+        color: var(--text-light);
+    }
+
+    .sql-block {
+        background: #eef2ff;
+        border: 1px solid #c7d2fe;
+        border-radius: 8px;
+        padding: 16px;
+        font-family: 'Monaco', 'Consolas', monospace;
+        font-size: 13px;
+        color: #0c3357;
+    }
+
+    .empty-section {
+        text-align: center;
+        padding: 30px;
+        color: var(--text-light);
+    }
+
+    .grid-2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+    }
+
+    @media (max-width: 768px) {
+        .grid-2 {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    /* Tool Call Enhanced Styles */
+    .tool-input-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+        margin-top: 8px;
+    }
+
+    .tool-input-table th,
+    .tool-input-table td {
+        padding: 8px 12px;
+        text-align: left;
+        border: 1px solid var(--border);
+    }
+
+    .tool-input-table th {
+        background: #f1f5f9;
+        font-weight: 600;
+        color: #475569;
+        width: 140px;
+    }
+
+    .tool-input-table td {
+        background: #ffffff;
+        font-family: 'Monaco', 'Consolas', monospace;
+    }
+
+    .tool-output-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12px;
+        margin-top: 8px;
+    }
+
+    .tool-output-table th {
+        background: #0ea5e9;
+        color: white;
+        padding: 10px 8px;
+        text-align: left;
+        font-weight: 600;
+        border: 1px solid #0284c7;
+    }
+
+    .tool-output-table td {
+        padding: 8px;
+        border: 1px solid var(--border);
+        background: #ffffff;
+    }
+
+    .tool-output-table tr:nth-child(even) td {
+        background: #f8fafc;
+    }
+
+    .tool-output-table tr:hover td {
+        background: #e0f2fe;
+    }
+
+    .meta-badges {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 12px;
+        padding-top: 12px;
+        border-top: 1px dashed var(--border);
+    }
+
+    .meta-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 12px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 600;
+    }
+
+    .meta-badge.intent {
+        background: #dbeafe;
+        color: #1e40af;
+        border: 1px solid #93c5fd;
+    }
+
+    .meta-badge.count {
+        background: #dcfce7;
+        color: #166534;
+        border: 1px solid #86efac;
+    }
+
+    .meta-badge.count.zero {
+        background: #fee2e2;
+        color: #991b1b;
+        border: 1px solid #fca5a5;
+    }
+
+    .meta-badge.mode {
+        background: #fef3c7;
+        color: #92400e;
+        border: 1px solid #fcd34d;
+    }
+
+    .meta-badge.mode.suggest {
+        background: #fee2e2;
+        color: #991b1b;
+        border: 1px solid #fca5a5;
+    }
+
+    .toggle-raw {
+        font-size: 11px;
+        color: #2d5e87;
+        cursor: pointer;
+        margin-left: 10px;
+    }
+
+    .toggle-raw:hover {
+        text-decoration: underline;
+    }
+
+    .raw-content {
+        display: none;
+        margin-top: 10px;
+    }
+
+    .raw-content.show {
+        display: block;
+    }
+
+    .price-cell {
+        color: #dc2626;
+        font-weight: 600;
+    }
+
+    .stock-cell {
+        color: #059669;
+        font-size: 11px;
+    }
+
+    .condition-new {
+        color: #059669;
+        font-weight: 500;
+    }
+
+    .condition-used {
+        color: #d97706;
+        font-weight: 500;
+    }
+
+    /* NLP Parsed Input Styles */
+    .nlp-parse-card {
+        background: linear-gradient(135deg, #2d5e87 0%, #16625d 100%);
+        border-radius: 12px;
+        padding: 20px;
+        margin-top: 12px;
+        color: white;
+    }
+
+    .nlp-parse-title {
+        font-size: 14px;
+        font-weight: 600;
+        margin-bottom: 12px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+    }
+
+    .nlp-flow {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    .nlp-input-box {
+        background: rgba(255, 255, 255, 0.15);
+        border-radius: 8px;
+        padding: 12px 16px;
+        font-family: 'Monaco', 'Consolas', monospace;
+        font-size: 13px;
+    }
+
+    .nlp-arrow {
+        text-align: center;
+        font-size: 20px;
+    }
+
+    .nlp-output-box {
+        background: rgba(0, 0, 0, 0.2);
+        border-radius: 8px;
+        padding: 16px;
+    }
+
+    .nlp-field {
+        display: flex;
+        align-items: flex-start;
+        margin-bottom: 8px;
+        font-size: 13px;
+    }
+
+    .nlp-field:last-child {
+        margin-bottom: 0;
+    }
+
+    .nlp-field-name {
+        min-width: 120px;
+        opacity: 0.8;
+        font-size: 12px;
+    }
+
+    .nlp-field-value {
+        font-weight: 600;
+        font-family: 'Monaco', 'Consolas', monospace;
+    }
+
+    .nlp-field-value.null {
+        opacity: 0.5;
+        font-style: italic;
+    }
+
+    .nlp-field-value.highlight {
+        background: rgba(255, 255, 255, 0.2);
+        padding: 2px 8px;
+        border-radius: 4px;
+    }
+
+    /* Design system sync with /flowise-logs */
+    .log-detail-container {
+        max-width: 1440px;
+        margin: 0 auto;
+        padding: 1rem 1.2rem 1.4rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+    }
+
+    .detail-hero {
+        position: relative;
+        border-radius: 1rem;
+        padding: 1rem 1.1rem;
+        background:
+            radial-gradient(circle at top right, rgba(255, 255, 255, 0.22), transparent 45%),
+            linear-gradient(135deg, var(--primary) 0%, #16625d 50%, #2b628f 100%);
+        color: #ecfeff;
+        box-shadow: 0 16px 30px rgba(17, 68, 115, 0.2);
+        overflow: hidden;
+    }
+
+    .detail-hero::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: linear-gradient(120deg, rgba(255, 255, 255, 0.05), transparent 60%);
+    }
+
+    .detail-hero-main {
+        position: relative;
+        z-index: 1;
+    }
+
+    .detail-eyebrow {
+        margin: 0;
+        font-size: 0.7rem;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        font-weight: 700;
+        color: rgba(236, 254, 255, 0.86);
+    }
+
+    .detail-title {
+        margin: 0.3rem 0 0;
+        font-size: clamp(1.12rem, 2.1vw, 1.45rem);
+        font-weight: 760;
+        color: #ffffff;
+    }
+
+    .detail-subtitle {
+        margin: 0.42rem 0 0;
+        font-size: 0.82rem;
+        line-height: 1.55;
+        color: rgba(236, 254, 255, 0.95);
+    }
+
+    .detail-hero-meta {
+        position: relative;
+        z-index: 1;
+        margin-top: 0.72rem;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+    }
+
+    .hero-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        border-radius: 999px;
+        padding: 0.24rem 0.62rem;
+        font-size: 0.7rem;
+        font-weight: 650;
+        color: #ecfeff;
+        border: 1px solid rgba(236, 254, 255, 0.25);
+        background: rgba(15, 23, 42, 0.22);
+        white-space: nowrap;
+    }
+
+    .hero-chip.success {
+        background: rgba(34, 197, 94, 0.22);
+        border-color: rgba(134, 239, 172, 0.5);
+        color: #dcfce7;
+    }
+
+    .hero-chip.error {
+        background: rgba(248, 113, 113, 0.22);
+        border-color: rgba(252, 165, 165, 0.5);
+        color: #fee2e2;
+    }
+
+    .back-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        color: #0c3357;
+        text-decoration: none;
+        font-size: 0.8rem;
+        font-weight: 700;
+        margin-bottom: 0;
+    }
+
+    .back-link:hover {
+        text-decoration: underline;
+    }
+
+    .detail-hero .back-link {
+        color: #e2e8f0;
+    }
+
+    .detail-hero .back-link:hover {
+        color: #ffffff;
+    }
+
+    .log-header {
+        margin-bottom: 0;
+        border-radius: 1rem;
+        border: 1px solid rgba(148, 163, 184, 0.24);
+        box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+        padding: 1rem;
+        gap: 0.95rem;
+    }
+
+    .log-header h1 {
+        margin: 0;
+        font-size: 1.02rem;
+        color: #0f172a;
+        font-weight: 760;
+    }
+
+    .log-header-title {
+        display: flex;
+        flex-direction: column;
+        gap: 0.24rem;
+    }
+
+    .log-meta {
+        margin-top: 0.65rem;
+        gap: 0.58rem;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        width: 100%;
+    }
+
+    .meta-item {
+        border: 1px solid rgba(148, 163, 184, 0.22);
+        border-radius: 0.72rem;
+        padding: 0.55rem 0.65rem;
+        background: #f8fafc;
+        gap: 0.22rem;
+        min-width: 0;
+    }
+
+    .meta-label {
+        font-size: 0.62rem;
+        letter-spacing: 0.06em;
+        font-weight: 700;
+        color: #64748b;
+    }
+
+    .meta-value {
+        font-size: 0.76rem;
+        font-weight: 650;
+        color: #0f172a;
+        overflow-wrap: anywhere;
+    }
+
+    .status-badge {
+        padding: 0.34rem 0.72rem;
+        border-radius: 999px;
+        font-size: 0.73rem;
+        font-weight: 760;
+        border: 1px solid transparent;
+    }
+
+    .status-badge.success {
+        border-color: #86efac;
+    }
+
+    .status-badge.error {
+        border-color: #fca5a5;
+    }
+
+    .section {
+        margin-bottom: 0;
+        border-radius: 1rem;
+        border: 1px solid rgba(148, 163, 184, 0.24);
+        box-shadow: 0 10px 22px rgba(15, 23, 42, 0.08);
+    }
+
+    .section-header {
+        padding: 0.74rem 0.9rem;
+        font-size: 0.85rem;
+        font-weight: 720;
+        color: #334155;
+        background: #f8fafc;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.24);
+    }
+
+    .section-header .icon {
+        font-size: 0.96rem;
+    }
+
+    .section-header.section-header-error {
+        background: #fee2e2;
+        color: #991b1b;
+        border-bottom-color: #fecaca;
+    }
+
+    .section-header.section-header-sql {
+        background: linear-gradient(135deg, #114473 0%, #0c3357 100%);
+        color: #ffffff;
+    }
+
+    .section-header.section-header-clickable {
+        cursor: pointer;
+    }
+
+    .section-header.section-header-clickable:hover {
+        background: #eef2ff;
+    }
+
+    .section-content {
+        padding: 0.9rem;
+    }
+
+    .grid-2 {
+        gap: 1rem;
+    }
+
+    .text-block,
+    .json-block,
+    .sql-block,
+    .http-code,
+    .flow-step-content .value,
+    .tool-input-table td {
+        border-radius: 0.72rem;
+    }
+
+    .text-block,
+    .json-block,
+    .flow-step-content .value {
+        font-size: 0.76rem;
+    }
+
+    .text-block {
+        line-height: 1.55;
+    }
+
+    .text-block.text-block-error {
+        color: #991b1b;
+        background: #fff7f7;
+        border-color: #fecaca;
+    }
+
+    .label {
+        font-size: 0.69rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #64748b;
+        margin-bottom: 0.4rem;
+    }
+
+    .analysis-text {
+        font-size: 0.75rem;
+    }
+
+    .search-btn {
+        height: 36px;
+        border-radius: 0.68rem;
+        border: 1px solid transparent;
+        padding: 0 0.8rem;
+        font-size: 0.75rem;
+        font-weight: 700;
+        background: linear-gradient(135deg, #114473 0%, #0c3357 100%);
+        color: #ffffff;
+        box-shadow: 0 8px 16px rgba(17, 68, 115, 0.24);
+    }
+
+    .search-btn:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 10px 20px rgba(17, 68, 115, 0.3);
+    }
+
+    .tool-output-table,
+    .tool-input-table {
+        font-size: 0.74rem;
+    }
+
+    .tool-output-table th {
+        font-size: 0.68rem;
+        letter-spacing: 0.03em;
+    }
+
+    .meta-badges {
+        gap: 0.42rem;
+    }
+
+    .meta-badge {
+        font-size: 0.68rem;
+        padding: 0.22rem 0.56rem;
+    }
+
+    .meta-badges-compact {
+        margin-bottom: 0.7rem;
+        border-top: none;
+        padding-top: 0;
+    }
+
+    .meta-badges-no-top {
+        border-top: none;
+        padding-top: 0;
+        margin-top: 0;
+    }
+
+    .raw-content {
+        margin-top: 0.55rem;
+    }
+
+    .toggle-raw {
+        font-size: 0.68rem;
+        margin-left: 0.35rem;
+        font-weight: 650;
+        color: #0c3357;
+    }
+
+    .http-grid {
+        gap: 0.72rem;
+    }
+
+    .http-card {
+        border-radius: 0.78rem;
+    }
+
+    .http-title {
+        font-size: 0.78rem;
+    }
+
+    .http-kv {
+        grid-template-columns: 86px 1fr;
+        font-size: 0.72rem;
+    }
+
+    .http-kv .k {
+        font-size: 0.62rem;
+    }
+
+    .flow-step {
+        border-radius: 0.78rem;
+        padding: 0.78rem;
+    }
+
+    .flow-step-number {
+        width: 24px;
+        height: 24px;
+        font-size: 0.68rem;
+    }
+
+    .flow-step-name {
+        font-size: 0.82rem;
+    }
+
+    .flow-step-type {
+        font-size: 0.64rem;
+    }
+
+    .flow-step-tool {
+        border-left-color: #0ea5e9;
+    }
+
+    .section-actions {
+        margin-top: 0.62rem;
+        display: flex;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+        align-items: center;
+    }
+
+    .block-top-sm {
+        margin-top: 0.5rem;
+    }
+
+    .block-top {
+        margin-top: 0.75rem;
+    }
+
+    .block-top-md {
+        margin-top: 0.85rem;
+    }
+
+    .block-top-lg {
+        margin-top: 1rem;
+    }
+
+    .table-spaced {
+        margin-top: 0.6rem;
+    }
+
+    .table-scroll {
+        overflow-x: auto;
+    }
+
+    .table-scroll .tool-output-table {
+        min-width: 560px;
+    }
+
+    .debug-stack {
+        margin-top: 0.45rem;
+        font-size: 0.68rem;
+        color: #64748b;
+        font-family: Monaco, Consolas, monospace;
+        line-height: 1.75;
+    }
+
+    .result-title {
+        font-size: 0.71rem;
+        color: var(--text-light);
+        margin-bottom: 0.42rem;
+        font-weight: 650;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+
+    .response-keys-wrap {
+        display: flex;
+        gap: 0.42rem;
+        flex-wrap: wrap;
+    }
+
+    .response-key-chip {
+        background: #e0e7ff;
+        color: #3730a3;
+        padding: 0.2rem 0.6rem;
+        border-radius: 999px;
+        font-size: 0.69rem;
+        font-weight: 650;
+        border: 1px solid rgba(17, 68, 115, 0.24);
+    }
+
+    .toggle-icon {
+        margin-left: auto;
+    }
+
+    .is-hidden {
+        display: none;
+    }
+
+    .null-value {
+        color: #94a3b8;
+        font-style: italic;
+    }
+
+    @media (max-width: 1160px) {
+        .log-meta {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @media (max-width: 900px) {
+        .log-detail-container {
+            padding: 0.85rem 0.85rem 1.2rem;
+        }
+
+        .log-header {
+            padding: 0.85rem;
+        }
+
+        .grid-2 {
+            grid-template-columns: 1fr;
+        }
+    }
+
+    @media (max-width: 640px) {
+        .detail-hero {
+            padding: 0.85rem;
+        }
+
+        .detail-subtitle {
+            font-size: 0.76rem;
+        }
+
+        .log-meta {
+            grid-template-columns: 1fr;
+            margin-top: 0.55rem;
+        }
+
+        .section-header {
+            font-size: 0.78rem;
+            padding: 0.66rem 0.72rem;
+        }
+
+        .section-content {
+            padding: 0.72rem;
+        }
+
+        .http-kv {
+            grid-template-columns: 1fr;
+            gap: 0.22rem;
+        }
+
+        .http-kv .k {
+            margin-top: 0.22rem;
+        }
+
+        .tool-output-table,
+        .tool-input-table {
+            font-size: 0.69rem;
+        }
+    }
+
+    /* Agent Flow Info Section */
+    .afi-card {
+        border-radius: 1rem;
+        border: 1px solid rgba(148, 163, 184, 0.24);
+        box-shadow: 0 10px 22px rgba(15, 23, 42, 0.08);
+        overflow: hidden;
+    }
+
+    .afi-header {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.74rem 0.9rem;
+        font-size: 0.85rem;
+        font-weight: 720;
+        color: #ffffff;
+        background: linear-gradient(135deg, #2b628f 0%, #1c5a5e 50%, #1f6d68 100%);
+        border-bottom: none;
+    }
+
+    .afi-body {
+        padding: 0.9rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+        background: var(--card);
+    }
+
+    .afi-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 0.65rem;
+    }
+
+    .afi-item {
+        padding: 0.6rem 0.72rem;
+        border-radius: 0.72rem;
+        background: #f8fafc;
+        border: 1px solid rgba(148, 163, 184, 0.22);
+    }
+
+    .afi-label {
+        font-size: 0.62rem;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        font-weight: 700;
+        color: #64748b;
+        margin-bottom: 0.28rem;
+    }
+
+    .afi-value {
+        font-size: 0.82rem;
+        font-weight: 660;
+        color: #0f172a;
+    }
+
+    .afi-value.null {
+        color: #94a3b8;
+        font-style: italic;
+        font-weight: 500;
+    }
+
+    .afi-intent-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        padding: 0.26rem 0.65rem;
+        border-radius: 999px;
+        font-size: 0.76rem;
+        font-weight: 700;
+        letter-spacing: 0.02em;
+    }
+
+    .afi-intent-badge.dich-vu {
+        background: #dbeafe;
+        color: #1e40af;
+        border: 1px solid #93c5fd;
+    }
+
+    .afi-intent-badge.tu-van {
+        background: #dcfce7;
+        color: #166534;
+        border: 1px solid #86efac;
+    }
+
+    .afi-intent-badge.ngoai-luong {
+        background: #fef3c7;
+        color: #92400e;
+        border: 1px solid #fcd34d;
+    }
+
+    .afi-intent-badge.unknown {
+        background: #f1f5f9;
+        color: #475569;
+        border: 1px solid #cbd5e1;
+    }
+
+    .afi-agent-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        padding: 0.24rem 0.6rem;
+        border-radius: 999px;
+        font-size: 0.73rem;
+        font-weight: 660;
+        background: #e4f2f0;
+        color: #0f5150;
+        border: 1px solid #9ac7c1;
+    }
+
+    .afi-customer-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        padding: 0.22rem 0.55rem;
+        border-radius: 999px;
+        font-size: 0.69rem;
+        font-weight: 660;
+    }
+
+    .afi-customer-badge.new {
+        background: #fef3c7;
+        color: #92400e;
+        border: 1px solid #fcd34d;
+    }
+
+    .afi-customer-badge.existing {
+        background: #dcfce7;
+        color: #166534;
+        border: 1px solid #86efac;
+    }
+
+    .afi-newer-box {
+        background: #f0fdf4;
+        border: 1px solid #bbf7d0;
+        border-radius: 0.72rem;
+        padding: 0.55rem 0.72rem;
+        font-size: 0.8rem;
+        color: #166534;
+        line-height: 1.5;
+    }
+
+    .afi-history-box {
+        background: #f8fafc;
+        border: 1px solid rgba(148, 163, 184, 0.22);
+        border-radius: 0.72rem;
+        padding: 0.55rem 0.72rem;
+        font-size: 0.76rem;
+        color: #475569;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        line-height: 1.6;
+        white-space: pre-wrap;
+        max-height: 120px;
+        overflow-y: auto;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="log-detail-container">
+    <div class="detail-hero">
+        <div class="detail-hero-main">
+            <a href="{% url 'flowise_logs' %}" class="back-link">&larr; Quay lại danh sách log</a>
+            <p class="detail-eyebrow">Nhật ký Flowise / Chi tiết</p>
+            <h1 class="detail-title">Chi tiết log phiên chat</h1>
+            <p class="detail-subtitle">
+                Theo dõi đầy đủ session, request/response, SQL Sum, tool call và replay trên một màn hình.
+            </p>
+            <div class="detail-hero-meta">
+                <span class="hero-chip">Session: {{ log.session_id|default:"-" }}</span>
+                <span class="hero-chip">Phản hồi: {{ log.response_time_ms|default:"-" }}ms</span>
+                <span class="hero-chip">{{ log.created_at|date:"d/m/Y H:i:s" }}</span>
+                {% if log.is_error %}
+                <span class="hero-chip error">Lỗi {{ log.response_status }}</span>
+                {% else %}
+                <span class="hero-chip success">Thành công {{ log.response_status }}</span>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="log-header">
+        <div class="log-header-title">
+            <h1>Thông tin phiên log</h1>
+            <div class="log-meta">
+                <div class="meta-item">
+                    <span class="meta-label">Session ID</span>
+                    <span class="meta-value">{{ log.session_id }}</span>
+                </div>
+                <div class="meta-item">
+                    <span class="meta-label">Zalo User ID</span>
+                    <span class="meta-value">{{ log.zalo_user_id|default:"-" }}</span>
+                </div>
+                <div class="meta-item">
+                    <span class="meta-label">Thời gian</span>
+                    <span class="meta-value">{{ log.created_at|date:"d/m/Y H:i:s" }}</span>
+                </div>
+                <div class="meta-item">
+                    <span class="meta-label">Thời gian phản hồi</span>
+                    <span class="meta-value">{{ log.response_time_ms }}ms</span>
+                </div>
+            </div>
+        </div>
+        <div>
+            {% if log.is_error %}
+            <span class="status-badge error">Lỗi {{ log.response_status }}</span>
+            {% else %}
+            <span class="status-badge success">Thành công {{ log.response_status }}</span>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if analysis_summary or issue_flags %}
+    <!-- Tóm tắt phân tích -->
+    <div class="section">
+        <div class="section-header">
+            <span class="icon">🧾</span>
+            Tóm tắt phân tích
+        </div>
+        <div class="section-content">
+            {% if analysis_summary %}
+            <div class="text-block">{{ analysis_summary }}</div>
+            {% else %}
+            <div class="analysis-text">Không có tóm tắt.</div>
+            {% endif %}
+            {% if issue_flags %}
+            <div class="flag-list">
+                {% for flag in issue_flags %}
+                <span class="flag-chip">{{ flag }}</span>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    {% if agent_flow_info.found %}
+    <!-- Agent Flow Info -->
+    <div class="afi-card">
+        <div class="afi-header">
+            <span class="icon">🤖</span>
+            Agent Flow
+        </div>
+        <div class="afi-body">
+            <div class="afi-grid">
+                <!-- Intent -->
+                <div class="afi-item">
+                    <div class="afi-label">Intent Classification</div>
+                    <div class="afi-value">
+                        {% if agent_flow_info.intent == 'DICH_VU' %}
+                        <span class="afi-intent-badge dich-vu">🛒 DICH_VU</span>
+                        {% elif agent_flow_info.intent == 'TU_VAN' %}
+                        <span class="afi-intent-badge tu-van">💡 TU_VAN</span>
+                        {% elif agent_flow_info.intent == 'NGOAI_LUONG' %}
+                        <span class="afi-intent-badge ngoai-luong">🔀 NGOAI_LUONG</span>
+                        {% elif agent_flow_info.intent %}
+                        <span class="afi-intent-badge unknown">{{ agent_flow_info.intent }}</span>
+                        {% else %}
+                        <span class="afi-value null">Chưa xác định</span>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Active Agent -->
+                <div class="afi-item">
+                    <div class="afi-label">Agent xử lý</div>
+                    <div class="afi-value">
+                        {% if agent_flow_info.active_agent_label %}
+                        <span class="afi-agent-badge">⚡ {{ agent_flow_info.active_agent_label }}</span>
+                        {% else %}
+                        <span class="afi-value null">Không rõ</span>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Customer Name -->
+                <div class="afi-item">
+                    <div class="afi-label">Tên khách hàng</div>
+                    <div class="afi-value">
+                        {% if agent_flow_info.customer_name %}
+                        {{ agent_flow_info.customer_name }}
+                        {% else %}
+                        <span class="afi-value null">—</span>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Customer Phone -->
+                <div class="afi-item">
+                    <div class="afi-label">Số điện thoại</div>
+                    <div class="afi-value">
+                        {% if agent_flow_info.customer_phone %}
+                        {{ agent_flow_info.customer_phone }}
+                        {% else %}
+                        <span class="afi-value null">—</span>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Customer status -->
+                <div class="afi-item">
+                    <div class="afi-label">Trạng thái khách</div>
+                    <div class="afi-value">
+                        {% if agent_flow_info.is_new_customer %}
+                        <span class="afi-customer-badge new">🆕 Khách mới</span>
+                        {% else %}
+                        <span class="afi-customer-badge existing">✅ Khách cũ</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            {% if agent_flow_info.newer %}
+            <div>
+                <div class="afi-label">Câu mới nhất (newer)</div>
+                <div class="afi-newer-box">💬 {{ agent_flow_info.newer }}</div>
+            </div>
+            {% endif %}
+
+            {% if agent_flow_info.history_chat %}
+            <div>
+                <div class="afi-label">Lịch sử chat <span class="toggle-raw" onclick="toggleRaw('afi-history-raw')">[xem/ẩn]</span></div>
+                <div id="afi-history-raw" class="afi-history-box raw-content">{{ agent_flow_info.history_chat }}</div>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Câu hỏi & phản hồi -->
+    <div class="grid-2">
+        <div class="section">
+            <div class="section-header">
+                <span class="icon">❓</span>
+                Câu hỏi
+            </div>
+            <div class="section-content">
+                <div class="text-block">{{ log.question }}</div>
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="section-header">
+                <span class="icon">💬</span>
+                Phản hồi
+            </div>
+            <div class="section-content">
+                <div class="text-block">{{ log.response_text|default:"(trống)" }}</div>
+            </div>
+        </div>
+    </div>
+
+    {% if log.is_error and log.error_message %}
+    <!-- Thông báo lỗi -->
+    <div class="section">
+        <div class="section-header section-header-error">
+            <span class="icon">❌</span>
+            Thông báo lỗi
+        </div>
+        <div class="section-content">
+            <div class="text-block text-block-error">{{ log.error_message }}</div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if sql_sum_details.found %}
+    <!-- SQL Sum Details - NLP Parsing -->
+    <div class="section">
+        <div class="section-header section-header-sql">
+            <span class="icon">🧠</span>
+            SQL Sum
+        </div>
+        <div class="section-content">
+            <!-- Meta Badges -->
+            <div class="meta-badges meta-badges-compact">
+                <span class="meta-badge intent" id="sql-sum-meta-intent"{% if not sql_sum_details.meta.intent %} style="display:none;"{% endif %}>Ý định: <strong>{{ sql_sum_details.meta.intent|default:'' }}</strong></span>
+                <span class="meta-badge count {% if sql_sum_details.meta.count == 0 %}zero{% endif %}" id="sql-sum-meta-count"{% if sql_sum_details.meta.count is None %} style="display:none;"{% endif %}>Số lượng: <strong>{{ sql_sum_details.meta.count }}</strong></span>
+                <span class="meta-badge {% if sql_sum_details.meta.mode == 'suggest' %}mode suggest{% else %}mode{% endif %}" id="sql-sum-meta-mode"{% if not sql_sum_details.meta.mode %} style="display:none;"{% endif %}>Chế độ: <strong>{{ sql_sum_details.meta.mode }}</strong></span>
+            </div>
+
+            <div class="label">Đầu vào SQL Sum</div>
+            <pre class="http-code light" id="sql-sum-input-raw">{{ sql_sum_details.raw_input|default:"-" }}</pre>
+
+
+
+            <div id="sql-sum-output-block" {% if not sql_sum_details.raw_output %}style="display:none;"{% endif %}>
+                <div class="label">Đầu ra SQL Sum <span class="toggle-raw"
+                        onclick="toggleRaw('sql-sum-output-raw')">[xem raw]</span></div>
+                <div id="sql-sum-output-parsed" class="table-scroll"></div>
+                <div id="sql-sum-output-raw" class="raw-content">
+                    <pre class="value" id="sql-sum-output-raw-text">{{ sql_sum_details.raw_output }}</pre>
+                </div>
+            </div>
+            {% if not sql_sum_details.raw_output %}
+            <div class="section-actions block-top-sm">
+                <button class="search-btn" type="button" onclick="replaySqlSum()">Kiểm tra SQL Sum</button>
+                <span class="analysis-text" id="sql-sum-check-status"></span>
+            </div>
+            <pre class="json-block is-hidden" id="sql-sum-check-debug"></pre>
+            {% endif %}
+
+            <div class="block-top-md">
+                <div class="label">Nút HTTP</div>
+                <div class="http-grid" id="http-node-grid">
+                    <div class="http-card" id="http-node-input-card">
+                        <div class="http-card-header">
+                            <div class="http-title">Yêu cầu HTTP</div>
+                            <div class="http-badges">
+                                <span class="http-badge method" id="http-input-method">
+                                    {% if http_node_input.method %}{{ http_node_input.method }}{% else %}-{% endif %}
+                                </span>
+                                <span class="http-badge" id="http-input-bodytype">
+                                    {% if http_node_input.bodyType %}{{ http_node_input.bodyType }}{% else %}-{% endif %}
+                                </span>
+                            </div>
+                        </div>
+                        <div class="http-kv">
+                            <div class="k">URL</div>
+                            <div class="v" id="http-input-url">{% if http_node_input.url %}{{ http_node_input.url }}{% else %}-{% endif %}</div>
+                            <div class="k">Headers</div>
+                            <div class="v">
+                                <pre class="http-code light" id="http-input-headers">{% if http_node_input.headers %}{{ http_node_input.headers|pprint }}{% else %}-{% endif %}</pre>
+                            </div>
+                            <div class="k">Truy vấn</div>
+                            <div class="v">
+                                <pre class="http-code light" id="http-input-query">{% if http_node_input.queryParams %}{{ http_node_input.queryParams|pprint }}{% else %}-{% endif %}</pre>
+                            </div>
+                            <div class="k">Kiểu phản hồi</div>
+                            <div class="v" id="http-input-response">{% if http_node_input.responseType %}{{ http_node_input.responseType }}{% else %}-{% endif %}</div>
+                            <div class="k">Nội dung</div>
+                            <div class="v">
+                                <pre class="http-code" id="http-input-body">{% if http_node_input.body %}{{ http_node_input.body }}{% else %}-{% endif %}</pre>
+                            </div>
+                            <div class="k">Raw</div>
+                            <div class="v">
+                                <pre class="http-code light" id="http-input-raw">{% if http_node_input %}{{ http_node_input|pprint }}{% else %}-{% endif %}</pre>
+                            </div>
+                        </div>
+                        <div class="http-empty" id="http-input-empty" {% if http_node_input %}style="display:none;"{% endif %}>Không ghi nhận HTTP request.</div>
+                    </div>
+                    <div class="http-card" id="http-node-output-card">
+                        <div class="http-card-header">
+                            <div class="http-title">Phản hồi HTTP</div>
+                            <div class="http-badges">
+                                <span class="http-badge status {% if http_node_output.status and http_node_output.status|add:'0' >= 400 %}error{% else %}ok{% endif %}"
+                                    id="http-output-status">
+                                    {% if http_node_output.status %}{{ http_node_output.status }}{% else %}-{% endif %}
+                                </span>
+                                <span class="http-badge" id="http-output-statustext">
+                                    {% if http_node_output.statusText %}{{ http_node_output.statusText }}{% else %}-{% endif %}
+                                </span>
+                            </div>
+                        </div>
+                        <div class="http-kv">
+                            <div class="k">Headers</div>
+                            <div class="v">
+                                <pre class="http-code light" id="http-output-headers">{% if http_node_output.headers %}{{ http_node_output.headers|pprint }}{% else %}-{% endif %}</pre>
+                            </div>
+                            <div class="k">Dữ liệu</div>
+                            <div class="v">
+                                <pre class="http-code" id="http-output-data">{% if http_node_output.data %}{{ http_node_output.data }}{% else %}-{% endif %}</pre>
+                            </div>
+                            <div class="k">Raw</div>
+                            <div class="v">
+                                <pre class="http-code light" id="http-output-raw">{% if http_node_output %}{{ http_node_output|pprint }}{% else %}-{% endif %}</pre>
+                            </div>
+                        </div>
+                        <div class="http-empty" id="http-output-empty" {% if http_node_output %}style="display:none;"{% endif %}>Không ghi nhận HTTP response.</div>
+                    </div>
+                </div>
+                {% if http_node_debug and not http_node_input or http_node_debug and not http_node_output %}
+                <div class="block-top-sm">
+                    <span class="toggle-raw" onclick="toggleRaw('http-node-debug-raw')">[debug nhận diện http]</span>
+                    <div id="http-node-debug-raw" class="raw-content">
+                        <pre class="json-block">{{ http_node_debug|pprint }}</pre>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+
+            <!-- NLP Parse Visualization -->
+            <div class="nlp-parse-card block-top-md">
+                <div class="nlp-parse-title">
+                    <span>🔍</span>
+                    Bộ phân tích đầu vào (từ câu hỏi)
+                </div>
+                <div class="nlp-flow">
+                    <div class="nlp-input-box">
+                        "{{ sql_sum_details.raw_input|default:'' }}"
+                    </div>
+                    <div class="nlp-arrow">↓</div>
+                    <div class="nlp-output-box">
+                        {% if sql_sum_details.parsed_input %}
+                        <div class="nlp-field">
+                            <span class="nlp-field-name">intent:</span>
+                            <span
+                                class="nlp-field-value {% if sql_sum_details.parsed_input.intent %}highlight{% else %}null{% endif %}">
+                                {{ sql_sum_details.parsed_input.intent|default:'null' }}
+                            </span>
+                        </div>
+                        <div class="nlp-field">
+                            <span class="nlp-field-name">ten_san_pham:</span>
+                            {% with val=sql_sum_details.parsed_input.ten_san_pham %}
+                            <span
+                                class="nlp-field-value {% if val and '{{' not in val %}highlight{% else %}null{% endif %}">
+                                {% if val and '{{' not in val %}["{{ val }}"]{% else %}null{% endif %}
+                            </span>
+                            {% endwith %}
+                        </div>
+                        <div class="nlp-field">
+                            <span class="nlp-field-name">dung_luong:</span>
+                            {% with val=sql_sum_details.parsed_input.dung_luong %}
+                            <span
+                                class="nlp-field-value {% if val and '{{' not in val %}highlight{% else %}null{% endif %}">
+                                {% if val and '{{' not in val %}["{{ val }}"]{% else %}null{% endif %}
+                            </span>
+                            {% endwith %}
+                        </div>
+                        <div class="nlp-field">
+                            <span class="nlp-field-name">mau_sac:</span>
+                            {% with val=sql_sum_details.parsed_input.mau_sac %}
+                            <span
+                                class="nlp-field-value {% if val and '{{' not in val %}highlight{% else %}null{% endif %}">
+                                {% if val and '{{' not in val %}["{{ val }}"]{% else %}null{% endif %}
+                            </span>
+                            {% endwith %}
+                        </div>
+                        <div class="nlp-field">
+                            <span class="nlp-field-name">tinh_trang:</span>
+                            {% with val=sql_sum_details.parsed_input.tinh_trang %}
+                            <span
+                                class="nlp-field-value {% if val and '{{' not in val %}highlight{% else %}null{% endif %}">
+                                {% if val and '{{' not in val %}{{ val }}{% else %}null{% endif %}
+                            </span>
+                            {% endwith %}
+                        </div>
+                        {% else %}
+                        <div class="nlp-field">
+                            <span class="nlp-field-value null">Không phân tích được đầu vào</span>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+
+            {% if price_reference_compare %}
+            <!-- So sánh giá tham chiếu -->
+            <div class="block-top-lg">
+                <div class="meta-badges meta-badges-no-top">
+                    <span class="meta-badge intent">Giá tham chiếu</span>
+                    {% if price_reference_compare.match_type %}
+                    <span class="meta-badge mode">Khớp: <strong>{{ price_reference_compare.match_type }}</strong></span>
+                    {% endif %}
+                    {% if price_reference_compare.detected_brand %}
+                    <span class="meta-badge intent">Hãng: <strong>{{ price_reference_compare.detected_brand }}</strong></span>
+                    {% endif %}
+                    {% if price_reference_compare.found %}
+                    <span class="meta-badge count">{{ price_reference_compare.grouped_products|length }} SP ({{ price_reference_compare.exact_matches|length }} d&ograve;ng{% if price_reference_compare.total_before_filter != price_reference_compare.exact_matches|length %}, tr&#432;&#7899;c l&#7885;c: {{ price_reference_compare.total_before_filter }}{% endif %})</span>
+                    {% elif price_reference_compare.fuzzy_matches %}
+                    <span class="meta-badge mode suggest">Fuzzy: {{ price_reference_compare.grouped_products|length }} SP ({{ price_reference_compare.fuzzy_matches|length }} d&ograve;ng)</span>
+                    {% else %}
+                    <span class="meta-badge mode suggest">Không tìm thấy</span>
+                    {% endif %}
+                </div>
+
+                <!-- Normalization debug -->
+                <div class="debug-stack">
+                    <div>&#128269; Câu truy vấn: <code>{{ price_reference_compare.query }}</code></div>
+                    <div>&#128221; Chuẩn hóa: <code>{{ price_reference_compare.normalized }}</code></div>
+                    {% if price_reference_compare.normalized_stripped %}
+                    <div>&#128295; Rút gọn: <code>{{ price_reference_compare.normalized_stripped }}</code></div>
+                    {% endif %}
+                    {% if price_reference_compare.normalized_base %}
+                    <div>&#9881; Gốc: <code>{{ price_reference_compare.normalized_base }}</code></div>
+                    {% endif %}
+                    {% if price_reference_compare.normalized_no_brand %}
+                    <div>&#127991; Bỏ hãng: <code>{{ price_reference_compare.normalized_no_brand }}</code></div>
+                    {% endif %}
+                    <div>
+                        &#127919; Bộ lọc:
+                        Màu=<code>{% if price_reference_compare.applied_color %}{{ price_reference_compare.applied_color }}{% else %}-{% endif %}</code>
+                        ROM=<code>{% if price_reference_compare.applied_rom %}{{ price_reference_compare.applied_rom }}{% else %}-{% endif %}</code>
+                    </div>
+                    {% if price_reference_compare.available_colors %}
+                    <div>&#127912; Màu sẵn có: <code>{{ price_reference_compare.available_colors|join:", " }}</code></div>
+                    {% endif %}
+                    {% if price_reference_compare.available_roms %}
+                    <div>&#128190; ROM sẵn có: <code>{{ price_reference_compare.available_roms|join:", " }}</code></div>
+                    {% endif %}
+                </div>
+
+                {% if price_reference_compare.found and price_reference_compare.total_before_filter and price_reference_compare.exact_matches|length == 0 %}
+                <div class="analysis-text block-top-sm">
+                    Ch&#7849;n &#273;o&aacute;n: Match tr&#432;&#7899;c l&#7885;c c&oacute; {{ price_reference_compare.total_before_filter }} d&ograve;ng ({{ price_reference_compare.match_type }}),
+                    nh&#432;ng sau l&#7885;c m&agrave;u/ROM c&ograve;n 0 d&ograve;ng. Ki&#7875;m tra gi&aacute; tr&#7883; <code>mau_sac</code> / <code>dung_luong</code> parse t&#7915; <code>sql_sum</code>.
+                </div>
+                {% elif not price_reference_compare.found and not price_reference_compare.fuzzy_matches and price_reference_compare.normalized_no_brand and price_reference_compare.normalized_no_brand|length <= 2 %}
+                <div class="analysis-text block-top-sm">
+                    Ch&#7849;n &#273;o&aacute;n: No-brand qu&aacute; ng&#7855;n (<code>{{ price_reference_compare.normalized_no_brand }}</code>), fallback no-brand c&oacute; th&#7875; b&#7883; b&#7887; qua &#273;&#7875; tr&aacute;nh match sai.
+                </div>
+                {% endif %}
+
+                {% if price_reference_compare.found and price_reference_compare.exact_matches|length == 0 and price_reference_compare.exact_matches_before_filter %}
+                <div class="block-top-sm">
+                    <span class="toggle-raw" onclick="toggleRaw('price-ref-before-filter')">[xem {{ price_reference_compare.exact_matches_before_filter|length }} d&ograve;ng tr&#432;&#7899;c l&#7885;c]</span>
+                </div>
+                <div id="price-ref-before-filter" class="raw-content">
+                    <div class="table-scroll">
+                        <table class="tool-output-table table-spaced">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Sản phẩm</th>
+                                    <th>Màu</th>
+                                    <th>ROM</th>
+                                    <th>Giá tham chiếu</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in price_reference_compare.exact_matches_before_filter|slice:":20" %}
+                                <tr>
+                                    <td>{{ forloop.counter }}</td>
+                                    <td>{{ item.product_name }}</td>
+                                    <td>{{ item.color|default:"-" }}</td>
+                                    <td>{{ item.rom|default:"-" }}</td>
+                                    <td class="price-cell">{{ item.reference_price|default:"-" }}</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    {% if price_reference_compare.exact_matches_before_filter|length > 20 %}
+                    <div class="analysis-text">Hi&#7875;n th&#7883; 20/{{ price_reference_compare.exact_matches_before_filter|length }} d&ograve;ng tr&#432;&#7899;c l&#7885;c.</div>
+                    {% endif %}
+                </div>
+                {% endif %}
+
+                {% if price_reference_compare.grouped_products %}
+                <!-- Grouped Product Table -->
+                <div class="table-scroll">
+                    <table class="tool-output-table table-spaced">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>S&#7843;n ph&#7849;m</th>
+                                <th>Bi&#7871;n th&#7875;</th>
+                                <th>Gi&aacute; tham chi&#7871;u</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for group in price_reference_compare.grouped_products %}
+                            <tr>
+                                <td><strong>{{ forloop.counter }}</strong></td>
+                                <td>{{ group.product_name }}</td>
+                                <td>{{ group.variants|length }} phi&ecirc;n b&#7843;n</td>
+                                <td class="price-cell">
+                                    {% if group.min_price == group.max_price %}
+                                    {{ group.min_price|floatformat:0 }}
+                                    {% else %}
+                                    {{ group.min_price|floatformat:0 }} ~ {{ group.max_price|floatformat:0 }}
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Detailed rows (collapsed by default) -->
+                <div class="block-top-sm">
+                    <span class="toggle-raw" onclick="toggleRaw('price-ref-details')">[chi ti&#7871;t t&#7845;t c&#7843; bi&#7871;n th&#7875;]</span>
+                </div>
+                <div id="price-ref-details" class="raw-content">
+                    <div class="table-scroll">
+                        <table class="tool-output-table table-spaced">
+                            <thead>
+                                <tr>
+                                    <th>#</th>
+                                    <th>Sản phẩm</th>
+                                    <th>Màu</th>
+                                    <th>ROM</th>
+                                    <th>Giá tham chiếu</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% if price_reference_compare.found %}
+                                {% for item in price_reference_compare.exact_matches %}
+                                <tr>
+                                    <td>{{ forloop.counter }}</td>
+                                    <td>{{ item.product_name }}</td>
+                                    <td>{{ item.color|default:"-" }}</td>
+                                    <td>{{ item.rom|default:"-" }}</td>
+                                    <td class="price-cell">{{ item.reference_price|default:"-" }}</td>
+                                </tr>
+                                {% endfor %}
+                                {% else %}
+                                {% for item in price_reference_compare.fuzzy_matches %}
+                                <tr>
+                                    <td>{{ forloop.counter }}</td>
+                                    <td>{{ item.product_name }}</td>
+                                    <td>{{ item.color|default:"-" }}</td>
+                                    <td>{{ item.rom|default:"-" }}</td>
+                                    <td class="price-cell">{{ item.reference_price|default:"-" }}</td>
+                                </tr>
+                                {% endfor %}
+                                {% endif %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                {% elif not price_reference_compare.found %}
+                <div class="analysis-text">Kh&ocirc;ng t&igrave;m th&#7845;y trong price_reference.json.</div>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    {% if agent_flow_steps %}
+    <!-- Luồng thực thi agent -->
+    <div class="section">
+        <div class="section-header">
+            <span class="icon">🔄</span>
+            Luồng thực thi agent ({{ agent_flow_steps|length }} bước)
+        </div>
+        <div class="section-content">
+            {% for step in agent_flow_steps %}
+            <div class="flow-step">
+                <div class="flow-step-header">
+                    <span class="flow-step-number">{{ forloop.counter }}</span>
+                    <span class="flow-step-name">{{ step.name }}</span>
+                    <span class="flow-step-type">{{ step.type }}</span>
+                </div>
+                <div class="flow-step-content">
+                    {% if step.input %}
+                    <div class="label">⬇️ Input</div>
+                    <pre class="value">{{ step.input|pprint }}</pre>
+                    {% endif %}
+                    {% if step.output %}
+                    <div class="label block-top-sm">⬆️ Output</div>
+                    <pre class="value">{{ step.output|pprint }}</pre>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    {% if source_documents %}
+    <!-- Tài liệu nguồn -->
+    <div class="section">
+        <div class="section-header">
+            <span class="icon">📚</span>
+            Tài liệu nguồn ({{ source_documents|length }})
+        </div>
+        <div class="section-content">
+            {% for doc in source_documents %}
+            <div class="source-doc">
+                <div class="source-doc-content">{{ doc.content|truncatechars:500 }}
+                </div>
+                {% if doc.metadata %}
+                <div class="source-doc-meta">📎 Siêu dữ liệu: {{ doc.metadata }}</div>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    {% if log.sql_query %}
+    <!-- Truy vấn SQL -->
+    <div class="section">
+        <div class="section-header">
+            <span class="icon">🗄️</span>
+            Truy vấn SQL
+        </div>
+        <div class="section-content">
+            <div class="sql-block">{{ log.sql_query }}</div>
+            {% if log.sql_result %}
+            <div class="block-top-lg">
+                <div class="result-title">📊 Kết quả</div>
+                <pre class="json-block">{{ log.sql_result|pprint }}</pre>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
+
+    {% if tool_calls %}
+    <!-- Lệnh gọi tool -->
+    <div class="section">
+        <div class="section-header">
+            <span class="icon">🧰</span>
+            Lệnh gọi tool ({{ tool_calls|length }})
+        </div>
+        <div class="section-content">
+            {% for call in tool_calls %}
+            <div class="flow-step flow-step-tool">
+                <div class="flow-step-header">
+                    <span class="flow-step-number">{{ forloop.counter }}</span>
+                    <span class="flow-step-name">{{ call.name|default:"(không rõ)" }}</span>
+                </div>
+                <div class="flow-step-content">
+                    {% if call.input %}
+                    <div class="label">⬇️ Đầu vào <span class="toggle-raw"
+                            onclick="toggleRaw('input-raw-{{ forloop.counter }}')">[xem raw]</span></div>
+                    <div id="tool-input-parsed-{{ forloop.counter }}" class="table-scroll"></div>
+                    <!-- NLP Parse Visualization -->
+                    <div id="nlp-parse-{{ forloop.counter }}"></div>
+                    <div id="input-raw-{{ forloop.counter }}" class="raw-content">
+                        <pre class="value">{{ call.input }}</pre>
+                    </div>
+                    {% endif %}
+                    {% if call.output %}
+                    <div class="label block-top-sm">⬆️ Đầu ra <span class="toggle-raw"
+                            onclick="toggleRaw('output-raw-{{ forloop.counter }}')">[xem raw]</span></div>
+                    <div id="tool-output-parsed-{{ forloop.counter }}" class="table-scroll"></div>
+                    <div id="output-raw-{{ forloop.counter }}" class="raw-content">
+                        <pre class="value">{{ call.output }}</pre>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    {% if log.token_usage %}
+    <!-- Token sử dụng -->
+    <div class="section">
+        <div class="section-header">
+            <span class="icon">📈</span>
+            Token sử dụng
+        </div>
+        <div class="section-content">
+            <pre class="json-block">{{ log.token_usage|pprint }}</pre>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Flowise Replay -->
+    <div class="section">
+        <div class="section-header">
+            <span class="icon">🔁</span>
+            Phát lại Flowise (Fetch API)
+        </div>
+        <div class="section-content">
+            <div class="analysis-text">
+                Gửi lại câu hỏi lên Flowise để lấy phản hồi đầy đủ (bao gồm agentFlowExecutedData).
+            </div>
+            <div class="section-actions block-top-md">
+                <button class="search-btn" type="button" onclick="replayFlowise()">Phát lại</button>
+                <span class="analysis-text" id="replay-status"></span>
+            </div>
+            <div class="block-top-md">
+                <div class="label">Payload gửi</div>
+                <pre class="json-block" id="replay-payload"></pre>
+            </div>
+            <div class="block-top-md">
+                <div class="label">Phản hồi</div>
+                <pre class="json-block" id="replay-response"></pre>
+            </div>
+        </div>
+    </div>
+
+    <!-- Các khóa phản hồi -->
+    <div class="section">
+        <div class="section-header">
+            <span class="icon">🔑</span>
+            Các khóa phản hồi
+        </div>
+        <div class="section-content">
+            <div class="response-keys-wrap">
+                {% for key in log.response_keys %}
+                <span class="response-key-chip">{{ key }}</span>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Toàn bộ phản hồi (thu gọn) -->
+    <div class="section">
+        <div class="section-header section-header-clickable" onclick="toggleFullResponse()">
+            <span class="icon">📋</span>
+            Toàn bộ phản hồi (bấm để mở)
+            <span id="toggle-icon" class="toggle-icon">&#9660;</span>
+        </div>
+        <div class="section-content is-hidden" id="full-response">
+            <pre class="json-block" id="full-response-json"></pre>
+        </div>
+    </div>
+</div>
+
+{{ tool_calls|default:"[]"|json_script:"tool-calls-data" }}
+{{ sql_sum_details.raw_output|default:""|json_script:"sql-sum-output-data" }}
+{{ http_node_input|json_script:"http-node-input-data" }}
+{{ http_node_output|json_script:"http-node-output-data" }}
+<script>
+    // Store full response JSON
+    const fullResponse = JSON.parse('{{ full_response_json|escapejs }}');
+
+    const FLOWISE_REPLAY_URL = "{% url 'flowise_log_replay' log.id %}";
+    const replayQuestion = "{{ sql_sum_details.raw_input|default:log.question|escapejs }}";
+    const replaySessionId = "{{ log.session_id|escapejs }}";
+
+    // Tool calls data (safe JSON from template)
+    const toolCallsData = JSON.parse(document.getElementById('tool-calls-data').textContent)
+        .map((tc, i) => ({
+            ...tc,
+            index: tc.index || (i + 1),
+        }));
+
+    const sqlSumRawOutput = JSON.parse(document.getElementById('sql-sum-output-data').textContent || '""');
+    const httpNodeInputData = JSON.parse(document.getElementById('http-node-input-data').textContent || 'null');
+    const httpNodeOutputData = JSON.parse(document.getElementById('http-node-output-data').textContent || 'null');
+
+    function toggleFullResponse() {
+        const el = document.getElementById('full-response');
+        const icon = document.getElementById('toggle-icon');
+        const isHidden = el.classList.contains('is-hidden') || el.style.display === 'none'
+            || window.getComputedStyle(el).display === 'none';
+
+        if (isHidden) {
+            el.classList.remove('is-hidden');
+            el.style.display = 'block';
+            icon.textContent = '▲';
+            document.getElementById('full-response-json').textContent =
+                JSON.stringify(fullResponse, null, 2);
+        } else {
+            el.style.display = 'none';
+            el.classList.add('is-hidden');
+            icon.textContent = '▼';
+        }
+    }
+
+    function toggleRaw(id) {
+        const el = document.getElementById(id);
+        if (el) {
+            el.classList.toggle('show');
+        }
+    }
+
+    function getCookie(name) {
+        const value = `; ${document.cookie}`;
+        const parts = value.split(`; ${name}=`);
+        if (parts.length === 2) return parts.pop().split(';').shift();
+        return '';
+    }
+
+    function looksLikeHttpInput(value) {
+        if (!value || typeof value !== 'object') return false;
+        const keys = [
+            'url', 'uri', 'endpoint', 'path',
+            'method', 'httpMethod',
+            'headers', 'header',
+            'queryParams', 'query', 'params',
+            'body', 'bodyType', 'responseType', 'data'
+        ];
+        return keys.some((key) => Object.prototype.hasOwnProperty.call(value, key));
+    }
+
+    function looksLikeHttpOutput(value) {
+        if (!value || typeof value !== 'object') return false;
+        const keys = [
+            'status', 'statusCode', 'statusText',
+            'headers', 'header',
+            'data', 'body', 'result', 'output'
+        ];
+        return keys.some((key) => Object.prototype.hasOwnProperty.call(value, key));
+    }
+
+    function unwrapHttpPayload(value) {
+        if (!value || typeof value !== 'object') return value;
+        if (value.http && typeof value.http === 'object') return value.http;
+        if (value.request && typeof value.request === 'object') return value.request;
+        if (value.req && typeof value.req === 'object') return value.req;
+        return value;
+    }
+
+    function normalizeHttpInput(value) {
+        if (!value || typeof value !== 'object') return value;
+        return {
+            ...value,
+            method: value.method || value.httpMethod || '',
+            url: value.url || value.uri || value.endpoint || value.path || '',
+            headers: value.headers !== undefined ? value.headers : value.header,
+            queryParams: value.queryParams !== undefined ? value.queryParams : (value.query !== undefined ? value.query : value.params),
+            responseType: value.responseType || '',
+            bodyType: value.bodyType || '',
+            body: value.body !== undefined ? value.body : value.data,
+        };
+    }
+
+    function normalizeHttpOutput(value) {
+        if (!value || typeof value !== 'object') return value;
+        const response = value.response && typeof value.response === 'object' ? value.response : value;
+        return {
+            ...response,
+            status: response.status !== undefined ? response.status : response.statusCode,
+            statusText: response.statusText || response.message || '',
+            headers: response.headers !== undefined ? response.headers : response.header,
+            data: response.data !== undefined ? response.data : (response.body !== undefined ? response.body : (response.result !== undefined ? response.result : response.output)),
+        };
+    }
+
+    function extractHttpNodeIO(payload) {
+        if (!payload) return { input: null, output: null };
+        const steps = payload.agentFlowExecutedData;
+        if (!Array.isArray(steps)) return { input: null, output: null };
+
+        for (const step of steps) {
+            const data = (step && step.data && typeof step.data === 'object') ? step.data : {};
+            const name = data.name || step.nodeLabel || step.nodeName || step.nodeId || '';
+
+            const inputRaw = data.input || step.input || step.nodeInput || null;
+            const outputRaw = data.output || step.output || step.nodeOutput || null;
+            const inputVal = unwrapHttpPayload(inputRaw);
+            const outputVal = unwrapHttpPayload(outputRaw);
+
+            const nameMatch = String(name).toLowerCase().includes('http');
+            const shapeMatch = looksLikeHttpInput(inputVal) || looksLikeHttpOutput(outputVal);
+            if (nameMatch || shapeMatch) {
+                return {
+                    input: normalizeHttpInput(inputVal),
+                    output: normalizeHttpOutput(outputVal),
+                };
+            }
+        }
+
+        return { input: null, output: null };
+    }
+
+    function extractHttpNodeOutput(payload) {
+        const io = extractHttpNodeIO(payload);
+        return io ? io.output : null;
+    }
+
+function extractSqlSumOutput(payload) {
+        if (!payload) return '';
+        const steps = payload.agentFlowExecutedData;
+        if (Array.isArray(steps)) {
+            for (const step of steps) {
+                const data = step && step.data;
+                const httpData = data && data.output && data.output.http && data.output.http.data;
+                if (httpData) return httpData;
+            }
+        }
+        if (payload.text) return payload.text;
+        return '';
+    }
+
+    function updateSqlSumMetaFromOutput(output) {
+        if (!output) return;
+        const countMatch = output.match(/count=(\d+)/i);
+        const intentMatch = output.match(/intent=([a-z_]+)/i);
+        const modeMatch = output.match(/mode=(\w+)/i);
+
+        const intentEl = document.getElementById('sql-sum-meta-intent');
+        if (intentEl && intentMatch) {
+            intentEl.style.display = 'inline-flex';
+            intentEl.innerHTML = `Ý định: <strong>${intentMatch[1]}</strong>`;
+        }
+
+        const countEl = document.getElementById('sql-sum-meta-count');
+        if (countEl && countMatch) {
+            const countVal = parseInt(countMatch[1], 10);
+            countEl.style.display = 'inline-flex';
+            countEl.classList.toggle('zero', countVal === 0);
+            countEl.innerHTML = `Số lượng: <strong>${countVal}</strong>`;
+        }
+
+        const modeEl = document.getElementById('sql-sum-meta-mode');
+        if (modeEl && modeMatch) {
+            const modeVal = modeMatch[1];
+            modeEl.style.display = 'inline-flex';
+            if (modeVal === 'suggest') {
+                modeEl.classList.add('suggest');
+                modeEl.innerHTML = `Chế độ: <strong>${modeVal}</strong>`;
+            } else {
+                modeEl.classList.remove('suggest');
+                modeEl.innerHTML = `Chế độ: <strong>${modeVal}</strong>`;
+            }
+        }
+    }
+
+    function formatHttpValue(value) {
+        if (value === null || value === undefined || value === '') return '-';
+        if (typeof value === 'object') return JSON.stringify(value, null, 2);
+        return String(value);
+    }
+
+    function formatJsonMaybe(value) {
+        if (value === null || value === undefined || value === '') return '-';
+        if (typeof value === 'object') return JSON.stringify(value, null, 2);
+        if (typeof value === 'string') {
+            const trimmed = value.trim();
+            if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+                try {
+                    return JSON.stringify(JSON.parse(trimmed), null, 2);
+                } catch (err) {
+                    return value;
+                }
+            }
+            return value;
+        }
+        return String(value);
+    }
+
+    function renderHttpNodeIO(io) {
+        const input = (io && io.input) || null;
+        const output = (io && io.output) || null;
+
+        const setText = (id, val) => {
+            const el = document.getElementById(id);
+            if (el) el.textContent = val;
+        };
+
+        const inputBody = input ? formatJsonMaybe(input.body) : '-';
+        setText('http-input-method', input && input.method ? input.method : '-');
+        setText('http-input-bodytype', input && input.bodyType ? input.bodyType : '-');
+        setText('http-input-url', input && input.url ? input.url : '-');
+        setText('http-input-response', input && input.responseType ? input.responseType : '-');
+        setText('http-input-headers', formatHttpValue(input ? input.headers : null));
+        setText('http-input-query', formatHttpValue(input ? input.queryParams : null));
+        setText('http-input-body', inputBody);
+        setText('http-input-raw', formatHttpValue(input));
+
+        const statusCode = output && Number.isFinite(Number(output.status)) ? Number(output.status) : null;
+        setText('http-output-status', statusCode !== null ? String(statusCode) : '-');
+        setText('http-output-statustext', output && output.statusText ? output.statusText : '-');
+        setText('http-output-headers', formatHttpValue(output ? output.headers : null));
+        setText('http-output-data', formatJsonMaybe(output ? output.data : null));
+        setText('http-output-raw', formatHttpValue(output));
+
+        const statusEl = document.getElementById('http-output-status');
+        if (statusEl) {
+            statusEl.classList.remove('ok', 'error');
+            if (statusCode !== null) {
+                statusEl.classList.add(statusCode >= 400 ? 'error' : 'ok');
+            }
+        }
+
+        const inputEmptyEl = document.getElementById('http-input-empty');
+        if (inputEmptyEl) {
+            inputEmptyEl.style.display = input ? 'none' : 'block';
+        }
+        const outputEmptyEl = document.getElementById('http-output-empty');
+        if (outputEmptyEl) {
+            outputEmptyEl.style.display = output ? 'none' : 'block';
+        }
+    }
+
+    
+    
+    async function replaySqlSum() {
+        const statusEl = document.getElementById('sql-sum-check-status');
+        const blockEl = document.getElementById('sql-sum-output-block');
+        const rawEl = document.getElementById('sql-sum-output-raw-text');
+        const parsedEl = document.getElementById('sql-sum-output-parsed');
+        const debugEl = document.getElementById('sql-sum-check-debug');
+
+        statusEl.textContent = 'Đang gọi Flowise...';
+        if (debugEl) {
+            debugEl.style.display = 'none';
+            debugEl.textContent = '';
+        }
+
+        const payload = {
+            question: replayQuestion,
+            overrideConfig: { sessionId: replaySessionId }
+        };
+
+        try {
+            const response = await fetch(FLOWISE_REPLAY_URL, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken')
+                },
+                body: JSON.stringify(payload)
+            });
+            const respText = await response.text();
+            let result;
+            try {
+                result = JSON.parse(respText);
+            } catch (err) {
+                result = respText;
+            }
+
+            // If server returned wrapped response, unwrap but keep debug
+            let flowiseData = result;
+            if (result && typeof result === 'object' && 'ok' in result && 'data' in result) {
+                flowiseData = result.data;
+                if (!result.ok) {
+                    statusEl.textContent = `Lỗi (${result.status || response.status})`;
+                    if (debugEl) {
+                        debugEl.style.display = 'block';
+                        debugEl.textContent = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
+                    }
+                    return;
+                }
+            }
+
+            const httpNodeIO = extractHttpNodeIO(flowiseData);
+            if (httpNodeIO) {
+                renderHttpNodeIO(httpNodeIO);
+            }
+
+            const output = extractSqlSumOutput(flowiseData);
+            if (!output) {
+                statusEl.textContent = response.ok ? 'Không có toolOutput từ sql_sum.' : `Lỗi (${response.status})`;
+                if (debugEl) {
+                    debugEl.style.display = 'block';
+                    debugEl.textContent = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
+                }
+                return;
+            }
+
+            if (rawEl) rawEl.textContent = output;
+            if (parsedEl) parsedEl.innerHTML = parseToolOutput(output);
+            if (blockEl) blockEl.style.display = 'block';
+            updateSqlSumMetaFromOutput(output);
+
+            statusEl.textContent = response.ok ? `OK (${response.status})` : `Lỗi (${response.status})`;
+        } catch (err) {
+            statusEl.textContent = 'Lỗi replay';
+            if (debugEl) {
+                debugEl.style.display = 'block';
+                debugEl.textContent = String(err);
+            }
+        }
+    }
+
+    
+    async function replayFlowise() {
+        const statusEl = document.getElementById('replay-status');
+        const payloadEl = document.getElementById('replay-payload');
+        const responseEl = document.getElementById('replay-response');
+
+        const payload = {
+            question: replayQuestion,
+            overrideConfig: { sessionId: replaySessionId }
+        };
+
+        payloadEl.textContent = JSON.stringify(payload, null, 2);
+        responseEl.textContent = '';
+        statusEl.textContent = 'Đang gọi Flowise...';
+
+        try {
+            const response = await fetch(FLOWISE_REPLAY_URL, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': getCookie('csrftoken')
+                },
+                body: JSON.stringify(payload)
+            });
+            const respText = await response.text();
+            let result;
+            try {
+                result = JSON.parse(respText);
+            } catch (err) {
+                result = respText;
+            }
+            responseEl.textContent = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
+            statusEl.textContent = response.ok ? `OK (${response.status})` : `Lỗi (${response.status})`;
+        } catch (err) {
+            statusEl.textContent = 'Lỗi replay';
+            responseEl.textContent = String(err);
+        }
+    }
+
+    // Parse Tool Input (JSON format)
+    function parseToolInput(input) {
+        if (!input) return '';
+
+        try {
+            let data = typeof input === 'string' ? JSON.parse(input) : input;
+            if (typeof data === 'string') {
+                data = { input: data };
+            }
+
+            let html = '<table class="tool-input-table">';
+            for (const [key, value] of Object.entries(data)) {
+                let displayValue = value;
+                if (Array.isArray(value)) {
+                    displayValue = value.join(', ');
+                } else if (typeof value === 'object' && value !== null) {
+                    displayValue = JSON.stringify(value);
+                } else if (value === null) {
+                    displayValue = '<em class="null-value">null</em>';
+                }
+
+                const keyLabel = key.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
+                html += `<tr><th>${keyLabel}</th><td>${displayValue}</td></tr>`;
+            }
+            html += '</table>';
+            return html;
+        } catch (e) {
+            return `<pre class="value">${input}</pre>`;
+        }
+    }
+
+    // Parse Tool Output (TOON format)
+    function parseToolOutput(output) {
+        if (!output) return '';
+
+        const lines = output.split('\n').filter(l => l.trim());
+        if (lines.length === 0) return '';
+
+        // Extract header line: phones[8]{ten_may, dl, mau, ...}:
+        const headerMatch = lines[0].match(/^(\w+)\[(\d+)\]\{([^}]+)\}:?/);
+
+        let html = '';
+        let dataLines = [];
+        let metaLine = '';
+
+        // Find meta line and data lines
+        for (let i = 1; i < lines.length; i++) {
+            const line = lines[i].trim();
+            if (line.startsWith('meta:')) {
+                metaLine = line;
+            } else if (line && !line.startsWith('phones[')) {
+                dataLines.push(line);
+            }
+        }
+
+        // Parse meta
+        if (metaLine) {
+            const countMatch = metaLine.match(/count=(\d+)/);
+            const intentMatch = metaLine.match(/intent=(\w+)/);
+            const modeMatch = metaLine.match(/mode=(\w+)/);
+
+            html += '<div class="meta-badges">';
+            if (intentMatch) {
+                html += `<span class="meta-badge intent">📋 Ý định: <strong>${intentMatch[1]}</strong></span>`;
+            }
+            if (countMatch) {
+                html += `<span class="meta-badge count">📊 Số lượng: <strong>${countMatch[1]}</strong></span>`;
+            }
+            if (modeMatch) {
+                const mode = modeMatch[1];
+                const modeClass = mode === 'suggest' ? 'mode suggest' : 'mode';
+                const modeIcon = mode === 'suggest' ? '💡' : '⚙️';
+                html += `<span class="meta-badge ${modeClass}">${modeIcon} Chế độ: <strong>${mode}</strong></span>`;
+            }
+            html += '</div>';
+        }
+
+        // Parse product data
+        if (headerMatch && dataLines.length > 0) {
+            const columns = headerMatch[3].split(',').map(c => c.trim());
+
+            // Column name mapping
+            const colLabels = {
+                'ten_may': 'Tên máy',
+                'dl': 'Dung lượng',
+                'mau': 'Màu',
+                'tinh_trang': 'Tình trạng',
+                'gia_min': 'Giá',
+                'chip': 'Chip',
+                'ton_online': 'Tồn online',
+                'stock_info': 'Chi nhánh'
+            };
+
+            html += '<table class="tool-output-table"><thead><tr>';
+            html += '<th>#</th>';
+            for (const col of columns) {
+                html += `<th>${colLabels[col] || col}</th>`;
+            }
+            html += '</tr></thead><tbody>';
+
+            for (const line of dataLines) {
+                // Parse: 1, iPhone 14 Pro, 128GB, Đen, ...
+                const parts = line.split(',').map(p => p.trim());
+                if (parts.length < 2) continue;
+
+                const rowNum = parts[0];
+                const values = parts.slice(1);
+
+                html += '<tr>';
+                html += `<td><strong>${rowNum}</strong></td>`;
+
+                for (let i = 0; i < columns.length && i < values.length; i++) {
+                    const col = columns[i];
+                    let val = values[i] || '';
+
+                    // Style based on column
+                    if (col === 'gia_min') {
+                        html += `<td class="price-cell">${val}</td>`;
+                    } else if (col === 'tinh_trang') {
+                        const cls = val.toLowerCase().includes('mới') ? 'condition-new' : 'condition-used';
+                        html += `<td class="${cls}">${val}</td>`;
+                    } else if (col === 'stock_info') {
+                        html += `<td class="stock-cell">${val}</td>`;
+                    } else {
+                        html += `<td>${val}</td>`;
+                    }
+                }
+                html += '</tr>';
+            }
+
+            html += '</tbody></table>';
+        } else if (!metaLine) {
+            // Fallback: show as preformatted
+            html = `<pre class="value">${output}</pre>`;
+        }
+
+        return html;
+    }
+
+    // Initialize tool call displays
+    document.addEventListener('DOMContentLoaded', function () {
+        const sqlSumOutputEl = document.getElementById('sql-sum-output-parsed');
+        if (sqlSumOutputEl && sqlSumRawOutput) {
+            let sqlSumOutputText = sqlSumRawOutput;
+            if (typeof sqlSumOutputText !== 'string') {
+                sqlSumOutputText = JSON.stringify(sqlSumOutputText);
+            }
+            sqlSumOutputEl.innerHTML = parseToolOutput(sqlSumOutputText);
+        }
+
+        renderHttpNodeIO({ input: httpNodeInputData, output: httpNodeOutputData });
+
+        for (const tc of toolCallsData) {
+            // Parse input
+            const inputEl = document.getElementById(`tool-input-parsed-${tc.index}`);
+            if (inputEl && tc.input) {
+                inputEl.innerHTML = parseToolInput(tc.input);
+            }
+
+            // Parse output
+            const outputEl = document.getElementById(`tool-output-parsed-${tc.index}`);
+            if (outputEl && tc.output) {
+                outputEl.innerHTML = parseToolOutput(tc.output);
+            }
+
+            // Parse NLP Input visualization
+            const nlpEl = document.getElementById(`nlp-parse-${tc.index}`);
+            if (nlpEl && tc.input && tc.name === 'sql_sum') {
+                nlpEl.innerHTML = parseNLPInput(tc.input);
+            }
+        }
+    });
+
+    // Parse NLP Input - Extract structured data from natural language
+    function parseNLPInput(input) {
+        if (!input) return '';
+
+        // Get the raw input text
+        let inputText = '';
+        if (typeof input === 'string') {
+            inputText = input;
+        } else if (typeof input === 'object') {
+            inputText = input.input || JSON.stringify(input);
+        }
+
+        // Detect intent
+        let intent = 'unknown';
+        const intentPatterns = {
+            'hangton': /hàng tồn|tồn kho|còn hàng|hang ton|ton kho|con hang|stock|inventory/i,
+            'gia': /giá|gia|price|bao nhiêu|bao nhieu|chi phí|chi phi/i,
+            'thongtin': /thông tin|thong tin|info|chi tiết|chi tiet|cấu hình|cau hinh|spec/i,
+            'sosanh': /so sánh|so sanh|compare|khác nhau|khac nhau/i
+        };
+        for (const [key, pattern] of Object.entries(intentPatterns)) {
+            if (pattern.test(inputText)) {
+                intent = key;
+                break;
+            }
+        }
+
+        // Extract product name - remove intent keywords and capacity/color
+        let productName = inputText
+            .replace(/hàng tồn|tồn kho|còn hàng|hang ton|ton kho|con hang|giá|gia|price|thông tin|thong tin/gi, '')
+            .replace(/\\d+\\s*(GB|TB)/gi, '')
+            .replace(/màu\\s+\\S+|mau\\s+\\S+/gi, '')
+            .replace(/mới|moi|cũ|cu|99%|95%|90%|like new/gi, '')
+            .trim();
+
+        // Clean up product name
+        productName = productName.replace(/\s+/g, ' ').trim();
+
+        // Extract storage/capacity
+        const storageMatch = inputText.match(/(\d+)\s*(GB|TB)/i);
+        const storage = storageMatch ? `${storageMatch[1]}${storageMatch[2].toUpperCase()}` : null;
+
+        // Extract color
+        const colorPatterns = /màu\\s*(\\S+)|mau\\s*(\\S+)|đen|den|trắng|trang|xanh|đỏ|do|vàng|vang|tím|tim|hồng|hong|xám|xam|bạc|bac|gold|silver|black|white|blue|red|purple|pink|gray|grey/i;
+        const colorMatch = inputText.match(colorPatterns);
+        const color = colorMatch ? (colorMatch[1] || colorMatch[0]) : null;
+
+        // Extract condition
+        const conditionMatch = inputText.match(/mới|moi|cũ|cu|99%|95%|90%|like new/i);
+        const condition = conditionMatch ? conditionMatch[0] : null;
+
+        // Build the visualization
+        let html = `
+        <div class="nlp-parse-card is-hidden">
+            <div class="nlp-parse-title">
+                <span>🧠</span>
+                Bộ phân tích NLP đầu vào
+            </div>
+            <div class="nlp-flow">
+                <div class="nlp-input-box">
+                    "${inputText}"
+                </div>
+                <div class="nlp-arrow">↓</div>
+                <div class="nlp-output-box">
+                    <div class="nlp-field">
+                        <span class="nlp-field-name">intent:</span>
+                        <span class="nlp-field-value highlight">${intent}</span>
+                    </div>
+                    <div class="nlp-field">
+                        <span class="nlp-field-name">ten_san_pham:</span>
+                        <span class="nlp-field-value ${productName ? 'highlight' : 'null'}">${productName ? `["${productName}"]` : 'null'}</span>
+                    </div>
+                    <div class="nlp-field">
+                        <span class="nlp-field-name">dung_luong:</span>
+                        <span class="nlp-field-value ${storage ? 'highlight' : 'null'}">${storage ? `["${storage}"]` : 'null'}</span>
+                    </div>
+                    <div class="nlp-field">
+                        <span class="nlp-field-name">mau_sac:</span>
+                        <span class="nlp-field-value ${color ? '' : 'null'}">${color ? `["${color}"]` : 'null'}</span>
+                    </div>
+                    <div class="nlp-field">
+                        <span class="nlp-field-name">tinh_trang:</span>
+                        <span class="nlp-field-value ${condition ? '' : 'null'}">${condition || 'null'}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+        `;
+
+        return html;
+    }
+</script>
+{% endblock %}
+

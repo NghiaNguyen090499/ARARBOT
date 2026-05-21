@@ -1,0 +1,473 @@
+{% extends 'core/base.html' %}
+
+{% block title %}Đánh giá Intent Flowise{% endblock %}
+
+{% block extra_css %}
+<style>
+    .intent-page {
+        max-width: 1440px;
+        margin: 0 auto;
+        padding: 1rem 1.25rem 1.5rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+    }
+
+    .intent-hero {
+        border-radius: 1rem;
+        padding: 1.2rem;
+        background: linear-gradient(135deg, var(--primary) 0%, #16625d 50%, #2b628f 100%);
+        color: #ecfeff;
+        box-shadow: 0 14px 28px rgba(17, 68, 115, 0.18);
+    }
+
+    .intent-hero h1 {
+        margin: 0;
+        font-size: 1.35rem;
+        font-weight: 760;
+    }
+
+    .intent-hero p {
+        margin: 0.45rem 0 0;
+        font-size: 0.86rem;
+        line-height: 1.55;
+        color: rgba(236, 254, 255, 0.96);
+    }
+
+    .panel {
+        background: var(--card);
+        border: 1px solid rgba(148, 163, 184, 0.24);
+        border-radius: 1rem;
+        padding: 0.9rem;
+        box-shadow: 0 10px 22px rgba(15, 23, 42, 0.08);
+    }
+
+    .filters-grid {
+        display: grid;
+        grid-template-columns: minmax(260px, 1.8fr) minmax(140px, 0.8fr) minmax(170px, 1fr) minmax(140px, 0.8fr) auto auto;
+        gap: 0.55rem;
+        align-items: center;
+    }
+
+    .field {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+    }
+
+    .field label {
+        font-size: 0.68rem;
+        color: #64748b;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        font-weight: 650;
+    }
+
+    .field input,
+    .field select {
+        height: 40px;
+        border: 1px solid rgba(148, 163, 184, 0.42);
+        border-radius: 0.72rem;
+        padding: 0 0.75rem;
+        font-size: 0.82rem;
+        color: #0f172a;
+        background: #ffffff;
+    }
+
+    .field input:focus,
+    .field select:focus {
+        outline: none;
+        border-color: #2b628f;
+        box-shadow: 0 0 0 4px rgba(43, 98, 143, 0.14);
+    }
+
+    .btn {
+        height: 40px;
+        border: 1px solid transparent;
+        border-radius: 0.72rem;
+        padding: 0 0.95rem;
+        font-size: 0.8rem;
+        font-weight: 650;
+        cursor: pointer;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    .btn-search {
+        background: linear-gradient(135deg, #114473 0%, #0c3357 100%);
+        color: #ffffff;
+    }
+
+    .btn-clear {
+        background: #ffffff;
+        color: #334155;
+        border-color: rgba(148, 163, 184, 0.38);
+    }
+
+    .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 0.65rem;
+    }
+
+    .stat-card {
+        background: var(--card);
+        border: 1px solid rgba(148, 163, 184, 0.24);
+        border-radius: 0.95rem;
+        padding: 0.76rem 0.85rem;
+        box-shadow: 0 8px 18px rgba(15, 23, 42, 0.07);
+    }
+
+    .stat-label {
+        font-size: 0.68rem;
+        color: #64748b;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        font-weight: 650;
+    }
+
+    .stat-value {
+        margin-top: 0.32rem;
+        font-size: 1.32rem;
+        font-weight: 760;
+        color: #0f172a;
+    }
+
+    .table-shell {
+        background: var(--card);
+        border: 1px solid rgba(148, 163, 184, 0.24);
+        border-radius: 1rem;
+        box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+        overflow: hidden;
+    }
+
+    .table-wrap {
+        overflow: auto;
+    }
+
+    .intent-table {
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+        min-width: 1080px;
+    }
+
+    .intent-table th {
+        background: #f8fafc;
+        color: #475569;
+        font-size: 0.68rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        font-weight: 700;
+        text-align: left;
+        padding: 0.7rem 0.75rem;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+        position: sticky;
+        top: 0;
+    }
+
+    .intent-table td {
+        padding: 0.74rem 0.75rem;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.15);
+        vertical-align: top;
+        font-size: 0.8rem;
+    }
+
+    .intent-table tr:last-child td {
+        border-bottom: none;
+    }
+
+    .chip {
+        display: inline-flex;
+        align-items: center;
+        border-radius: 999px;
+        padding: 0.15rem 0.52rem;
+        font-size: 0.66rem;
+        font-weight: 700;
+        border: 1px solid transparent;
+        white-space: nowrap;
+    }
+
+    .chip.pending {
+        background: #fef3c7;
+        color: #92400e;
+        border-color: #fcd34d;
+    }
+
+    .chip.approved {
+        background: #dcfce7;
+        color: #166534;
+        border-color: #86efac;
+    }
+
+    .chip.needs_human {
+        background: #fee2e2;
+        color: #991b1b;
+        border-color: #fca5a5;
+    }
+
+    .chip.rejected {
+        background: #e2e8f0;
+        color: #334155;
+        border-color: #cbd5e1;
+    }
+
+    .chip.stop-true {
+        background: #fee2e2;
+        color: #991b1b;
+        border-color: #fecaca;
+    }
+
+    .chip.stop-false {
+        background: #dcfce7;
+        color: #166534;
+        border-color: #86efac;
+    }
+
+    .session-text {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+        color: #0c3357;
+        font-size: 0.72rem;
+        font-weight: 620;
+    }
+
+    .muted {
+        margin-top: 0.2rem;
+        color: #64748b;
+        font-size: 0.71rem;
+    }
+
+    .ellipsis {
+        max-width: 280px;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    .pagination {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 0.45rem;
+        padding-top: 0.15rem;
+    }
+
+    .page-link {
+        min-width: 72px;
+        height: 36px;
+        border: 1px solid rgba(148, 163, 184, 0.35);
+        border-radius: 0.68rem;
+        text-decoration: none;
+        color: #334155;
+        background: #ffffff;
+        font-size: 0.76rem;
+        font-weight: 650;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0 0.75rem;
+    }
+
+    .page-current {
+        min-height: 36px;
+        border-radius: 0.68rem;
+        padding: 0 0.82rem;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 0.76rem;
+        font-weight: 700;
+        color: #ffffff;
+        background: linear-gradient(135deg, #114473 0%, #0c3357 100%);
+    }
+
+    .empty-state {
+        padding: 2.5rem 1rem;
+        text-align: center;
+        color: #64748b;
+    }
+
+    @media (max-width: 1180px) {
+        .filters-grid {
+            grid-template-columns: 1fr 1fr;
+        }
+
+        .btn {
+            width: 100%;
+        }
+
+        .stats-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+        }
+    }
+
+    @media (max-width: 780px) {
+        .intent-page {
+            padding: 0.8rem 0.9rem 1.2rem;
+        }
+
+        .stats-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="intent-page">
+    <section class="intent-hero">
+        <h1>Đánh giá Intent Flowise</h1>
+        <p>
+            Quản lý callback intent và cặp câu hỏi khách hàng - trả lời bot để đánh giá mức độ có thể cho phép bot tự động phản hồi.
+        </p>
+    </section>
+
+    <form method="get" class="panel">
+        <div class="filters-grid">
+            <div class="field">
+                <label>Tìm kiếm</label>
+                <input type="text" name="q" value="{{ search_query }}" placeholder="session, intent, câu hỏi, trả lời...">
+            </div>
+            <div class="field">
+                <label>Kênh</label>
+                <select name="channel">
+                    <option value="">Tất cả</option>
+                    <option value="facebook" {% if channel == 'facebook' %}selected{% endif %}>Facebook</option>
+                    <option value="zalo" {% if channel == 'zalo' %}selected{% endif %}>Zalo</option>
+                    <option value="web" {% if channel == 'web' %}selected{% endif %}>Web</option>
+                </select>
+            </div>
+            <div class="field">
+                <label>Trạng thái đánh giá</label>
+                <select name="review_status">
+                    <option value="">Tất cả</option>
+                    {% for value, label in review_status_choices %}
+                    <option value="{{ value }}" {% if review_status == value %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="field">
+                <label>Dừng bot</label>
+                <select name="stop_bot">
+                    <option value="">Tất cả</option>
+                    <option value="1" {% if stop_bot == '1' %}selected{% endif %}>Có</option>
+                    <option value="0" {% if stop_bot == '0' %}selected{% endif %}>Không</option>
+                </select>
+            </div>
+            <button type="submit" class="btn btn-search">Tìm kiếm</button>
+            <a href="{% url 'flowise_intents' %}" class="btn btn-clear">Đặt lại</a>
+        </div>
+    </form>
+
+    <section class="stats-grid">
+        <article class="stat-card">
+            <div class="stat-label">Tổng bản ghi</div>
+            <div class="stat-value">{{ total_records }}</div>
+        </article>
+        <article class="stat-card">
+            <div class="stat-label">Chờ duyệt</div>
+            <div class="stat-value">{{ pending_records }}</div>
+        </article>
+        <article class="stat-card">
+            <div class="stat-label">Đã duyệt</div>
+            <div class="stat-value">{{ approved_records }}</div>
+        </article>
+        <article class="stat-card">
+            <div class="stat-label">Cần người xử lý</div>
+            <div class="stat-value">{{ needs_human_records }}</div>
+        </article>
+        <article class="stat-card">
+            <div class="stat-label">Từ chối</div>
+            <div class="stat-value">{{ rejected_records }}</div>
+        </article>
+    </section>
+
+    <section class="table-shell">
+        {% if page_obj.object_list %}
+        <div class="table-wrap">
+            <table class="intent-table">
+                <thead>
+                    <tr>
+                        <th>Thời gian</th>
+                        <th>Phiên</th>
+                        <th>Intent</th>
+                        <th>Câu hỏi khách hàng</th>
+                        <th>Trả lời bot</th>
+                        <th>Dừng bot</th>
+                        <th>Đánh giá</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for record in page_obj.object_list %}
+                    <tr>
+                        <td>{{ record.created_at|date:"d/m H:i:s" }}</td>
+                        <td>
+                            <div class="session-text">{{ record.session_id|truncatechars:30 }}</div>
+                            {% if record.chat_id %}
+                            <div class="muted">chat_id: {{ record.chat_id|truncatechars:30 }}</div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="ellipsis" title="{{ record.intent }}">{{ record.intent|default:"N/A" }}</div>
+                            <div class="muted">{{ record.event_type|default:"-" }}</div>
+                            {% if record.intent_detail %}
+                            <div class="muted">chi tiết: {{ record.intent_detail }}</div>
+                            {% endif %}
+                        </td>
+                        <td><div class="ellipsis" title="{{ record.user_question }}">{{ record.get_question_preview|default:"-" }}</div></td>
+                        <td>
+                            <div class="ellipsis" title="{{ record.bot_response }}">{{ record.get_response_preview|default:"-" }}</div>
+                            {% if record.reply_source %}
+                            <div class="muted">nguồn: {{ record.reply_source }}</div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if record.stop_bot == True %}
+                            <span class="chip stop-true">Có</span>
+                            {% elif record.stop_bot == False %}
+                            <span class="chip stop-false">Không</span>
+                            {% else %}
+                            <span class="chip rejected">N/A</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="chip {{ record.review_status }}">{{ record.get_review_status_display }}</span>
+                            {% if record.auto_reply_acceptable == True or record.auto_reply_acceptable == False %}
+                            <div class="muted">auto_reply: {{ record.auto_reply_acceptable|yesno:"có,không" }}</div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <a class="btn btn-search" style="height:34px;" href="{% url 'flowise_intent_detail' record.id %}">Chi tiết</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <div class="empty-state">
+            Không có bản ghi intent nào khớp bộ lọc hiện tại.
+        </div>
+        {% endif %}
+    </section>
+
+    {% if page_obj.has_other_pages %}
+    <nav class="pagination">
+        {% if page_obj.has_previous %}
+        <a class="page-link" href="?page=1&q={{ search_query }}&channel={{ channel }}&review_status={{ review_status }}&stop_bot={{ stop_bot }}">Đầu</a>
+        <a class="page-link" href="?page={{ page_obj.previous_page_number }}&q={{ search_query }}&channel={{ channel }}&review_status={{ review_status }}&stop_bot={{ stop_bot }}">Trước</a>
+        {% endif %}
+
+        <span class="page-current">Trang {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+
+        {% if page_obj.has_next %}
+        <a class="page-link" href="?page={{ page_obj.next_page_number }}&q={{ search_query }}&channel={{ channel }}&review_status={{ review_status }}&stop_bot={{ stop_bot }}">Sau</a>
+        <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}&q={{ search_query }}&channel={{ channel }}&review_status={{ review_status }}&stop_bot={{ stop_bot }}">Cuối</a>
+        {% endif %}
+    </nav>
+    {% endif %}
+</div>
+{% endblock %}

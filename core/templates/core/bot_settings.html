@@ -1,0 +1,940 @@
+{% extends "core/base.html" %}
+{% load static %}
+
+{% block title %}Cài đặt Bot - ChatDash{% endblock %}
+
+{% block extra_css %}
+<style>
+    .settings-page {
+        padding: 2rem 0;
+        max-width: 1400px;
+        margin: 0 auto;
+    }
+    
+    .settings-header {
+        background: linear-gradient(135deg, #114473 0%, #16625d 100%);
+        border-radius: 1rem;
+        padding: 1.5rem 2rem;
+        margin-bottom: 1.5rem;
+        color: white;
+        box-shadow: 0 10px 25px rgba(17, 68, 115, 0.25);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        position: relative;
+        overflow: hidden;
+    }
+    
+    .settings-header::before {
+        content: '';
+        position: absolute;
+        top: -50%;
+        right: -20%;
+        width: 500px;
+        height: 500px;
+        background: radial-gradient(circle, rgba(255,255,255,0.1) 0%, transparent 70%);
+        border-radius: 50%;
+    }
+    
+    .settings-header > div {
+        position: relative;
+        z-index: 1;
+    }
+    
+    .settings-header h1 {
+        font-size: 1.2rem;
+        font-weight: 700;
+        color: white;
+        margin: 0;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+    }
+    
+    .settings-header p {
+        color: rgba(255, 255, 255, 0.9);
+        font-size: 0.95rem;
+        margin: 0.35rem 0 0 0;
+    }
+    
+    .hero-icon {
+        font-size: 1.15rem;
+        animation: heroIconBounce 3s ease-in-out infinite;
+    }
+    
+    @keyframes heroIconBounce {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(-10px); }
+    }
+    
+    .settings-layout {
+        display: grid;
+        grid-template-columns: 6fr 6fr;
+        gap: 1rem;
+        min-width: 0;
+    }
+    
+    .left-column {
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+    }
+    
+    .settings-panel {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 1.25rem;
+        box-shadow: 0 10px 25px rgba(15, 23, 42, 0.08);
+        overflow: hidden;
+        min-width: 0;
+    }
+    
+    @media (max-width: 1024px) {
+        .settings-layout {
+            grid-template-columns: 1fr;
+            gap: 1rem;
+        }
+    }
+    
+    .panel-header {
+        padding: 0.85rem 1rem;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.25);
+        background: linear-gradient(135deg, #ffffff 0%, #f8fafc 100%);
+    }
+    
+    .panel-header h2 {
+        font-size: 0.95rem;
+        font-weight: 600;
+        color: var(--text);
+        margin: 0;
+    }
+    
+    .panel-body {
+        padding: 1rem;
+    }
+    
+    /* Prompt Editor */
+    .prompt-editor {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+    }
+    
+    .prompt-textarea {
+        width: 100%;
+        min-height: 350px;
+        max-height: 600px;
+        padding: 0.75rem;
+        border: 1px solid var(--border);
+        border-radius: 0.75rem;
+        font-family: 'Courier New', monospace;
+        font-size: 0.85rem;
+        line-height: 1.5;
+        resize: vertical;
+        background: var(--card);
+        color: var(--text);
+        transition: all 0.2s ease;
+        overflow-y: auto;
+    }
+    
+    .prompt-textarea::-webkit-scrollbar {
+        width: 6px;
+    }
+    
+    .prompt-textarea::-webkit-scrollbar-track {
+        background: transparent;
+    }
+    
+    .prompt-textarea::-webkit-scrollbar-thumb {
+        background: rgba(148, 163, 184, 0.3);
+        border-radius: 999px;
+        transition: background 0.2s ease;
+    }
+    
+    .prompt-textarea::-webkit-scrollbar-thumb:hover {
+        background: rgba(148, 163, 184, 0.6);
+    }
+    
+    .prompt-textarea:focus {
+        outline: none;
+        border-color: var(--primary);
+        box-shadow: 0 0 0 4px rgba(17, 68, 115, 0.1);
+    }
+    
+    .prompt-actions {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 0.75rem;
+    }
+    
+    .char-count {
+        font-size: 0.8rem;
+        color: var(--text-light);
+    }
+    
+    .char-count.warning {
+        color: var(--warning);
+    }
+    
+    .char-count.error {
+        color: var(--danger);
+    }
+    
+    .btn-save {
+        padding: 0.6rem 1.5rem;
+        background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);
+        color: white;
+        border: none;
+        border-radius: 0.75rem;
+        font-weight: 600;
+        font-size: 0.85rem;
+        cursor: pointer;
+        box-shadow: 0 4px 12px rgba(17, 68, 115, 0.3);
+        transition: all 0.25s ease;
+    }
+    
+    .btn-save:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 16px rgba(17, 68, 115, 0.4);
+    }
+    
+    .btn-save:active {
+        transform: translateY(0);
+    }
+    
+    .btn-save:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+        transform: none;
+    }
+    
+    /* Document Upload */
+    .document-upload {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+    }
+    
+    .document-upload.dragover {
+        position: relative;
+    }
+    
+    .document-upload.dragover::before {
+        content: '';
+        position: absolute;
+        top: -1.5rem;
+        left: -1.5rem;
+        right: -1.5rem;
+        bottom: -1.5rem;
+        border: 2px dashed var(--primary);
+        border-radius: 0.75rem;
+        background: rgba(17, 68, 115, 0.05);
+        z-index: -1;
+    }
+    
+    .upload-tabs {
+        display: flex;
+        gap: 0.4rem;
+        border-bottom: 1px solid var(--border);
+        margin-bottom: 0.6rem;
+    }
+    
+    .upload-tab {
+        padding: 0.35rem 0.6rem;
+        background: none;
+        border: none;
+        border-bottom: 2px solid transparent;
+        color: var(--text-light);
+        cursor: pointer;
+        font-size: 0.75rem;
+        transition: all 0.2s ease;
+    }
+    
+    .upload-tab.active {
+        color: var(--primary);
+        border-bottom-color: var(--primary);
+        font-weight: 600;
+    }
+    
+    .upload-tab:hover {
+        color: var(--text);
+    }
+    
+    .upload-content {
+        display: none;
+    }
+    
+    .upload-content.active {
+        display: block;
+    }
+    
+    .upload-panel .form-group {
+        margin-bottom: 0.6rem;
+    }
+    
+    .upload-panel .form-label {
+        font-size: 0.75rem;
+        margin-bottom: 0.35rem;
+    }
+    
+    .upload-panel .form-input,
+    .upload-panel .form-textarea {
+        padding: 0.5rem;
+        font-size: 0.8rem;
+    }
+    
+    .form-group {
+        margin-bottom: 0.75rem;
+    }
+    
+    .form-label {
+        display: block;
+        margin-bottom: 0.4rem;
+        font-weight: 500;
+        color: var(--text);
+        font-size: 0.8rem;
+    }
+    
+    .form-input,
+    .form-textarea {
+        width: 100%;
+        padding: 0.6rem;
+        border: 1px solid var(--border);
+        border-radius: 0.5rem;
+        font-size: 0.85rem;
+        background: var(--card);
+        color: var(--text);
+        transition: all 0.2s ease;
+    }
+    
+    .form-input:focus,
+    .form-textarea:focus {
+        outline: none;
+        border-color: var(--primary);
+        box-shadow: 0 0 0 3px rgba(17, 68, 115, 0.1);
+    }
+    
+    .file-input-wrapper {
+        position: relative;
+        display: inline-block;
+        width: 100%;
+    }
+    
+    .file-input {
+        position: absolute;
+        opacity: 0;
+        width: 100%;
+        height: 100%;
+        cursor: pointer;
+    }
+    
+    .file-input-label {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 0.75rem;
+        border: 2px dashed var(--border);
+        border-radius: 0.75rem;
+        background: var(--card);
+        cursor: pointer;
+        transition: all 0.2s ease;
+        text-align: center;
+    }
+    
+    .file-input-label:hover {
+        border-color: var(--primary);
+        background: rgba(17, 68, 115, 0.05);
+    }
+    
+    .file-input-label.has-file {
+        border-color: var(--success);
+        background: rgba(16, 185, 129, 0.05);
+    }
+    
+    .file-icon {
+        font-size: 1.5rem;
+        margin-bottom: 0.3rem;
+    }
+    
+    .file-text {
+        font-size: 0.7rem;
+        color: var(--text);
+        margin-bottom: 0.1rem;
+    }
+    
+    .file-hint {
+        font-size: 0.6rem;
+        color: var(--text-light);
+    }
+    
+    .btn-upload {
+        padding: 0.5rem 1rem;
+        background: var(--primary);
+        color: white;
+        border: none;
+        border-radius: 0.75rem;
+        font-weight: 600;
+        font-size: 0.8rem;
+        cursor: pointer;
+        transition: all 0.2s ease;
+        width: 100%;
+    }
+    
+    .btn-upload:hover {
+        background: var(--primary-dark);
+        transform: translateY(-1px);
+    }
+    
+    .btn-upload:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+        transform: none;
+    }
+    
+    /* Documents List */
+    .documents-list {
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+        max-height: calc(100vh - 200px);
+        overflow-y: auto;
+    }
+    
+    .documents-list::-webkit-scrollbar {
+        width: 6px;
+    }
+    
+    .documents-list::-webkit-scrollbar-track {
+        background: transparent;
+    }
+    
+    .documents-list::-webkit-scrollbar-thumb {
+        background: rgba(148, 163, 184, 0.3);
+        border-radius: 999px;
+        transition: background 0.2s ease;
+    }
+    
+    .documents-list::-webkit-scrollbar-thumb:hover {
+        background: rgba(148, 163, 184, 0.6);
+    }
+    
+    .document-item {
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        padding: 1rem;
+        border: 1px solid var(--border);
+        border-radius: 0.75rem;
+        background: var(--card);
+        transition: all 0.2s ease;
+    }
+    
+    .document-item:hover {
+        border-color: var(--primary);
+        box-shadow: 0 2px 8px rgba(17, 68, 115, 0.1);
+        transform: translateY(-1px);
+    }
+    
+    .document-icon {
+        width: 48px;
+        height: 48px;
+        border-radius: 0.5rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.5rem;
+        flex-shrink: 0;
+    }
+    
+    .document-icon.image {
+        background: linear-gradient(135deg, #f0f9ff 0%, #dbeafe 100%);
+    }
+    
+    .document-icon.file {
+        background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
+    }
+    
+    .document-icon.google_sheet {
+        background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
+    }
+    
+    .document-icon.google_doc {
+        background: linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%);
+    }
+    
+    .document-info {
+        flex: 1;
+        min-width: 0;
+    }
+    
+    .document-name {
+        font-weight: 600;
+        color: var(--text);
+        margin-bottom: 0.25rem;
+        font-size: 0.95rem;
+    }
+    
+    .document-meta {
+        font-size: 0.75rem;
+        color: var(--text-light);
+        display: flex;
+        gap: 0.75rem;
+        align-items: center;
+    }
+    
+    .document-type-badge {
+        padding: 0.2rem 0.5rem;
+        border-radius: 0.25rem;
+        font-size: 0.7rem;
+        font-weight: 600;
+        text-transform: uppercase;
+    }
+    
+    .document-actions {
+        display: flex;
+        gap: 0.5rem;
+    }
+    
+    .btn-icon {
+        width: 36px;
+        height: 36px;
+        border: none;
+        border-radius: 0.5rem;
+        background: rgba(148, 163, 184, 0.1);
+        color: var(--text);
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.2s ease;
+    }
+    
+    .btn-icon:hover {
+        background: rgba(239, 68, 68, 0.1);
+        color: var(--danger);
+    }
+    
+    .status-message {
+        padding: 0.75rem 1rem;
+        border-radius: 0.5rem;
+        margin-bottom: 1rem;
+        font-size: 0.9rem;
+        display: none;
+    }
+    
+    .status-message.show {
+        display: block;
+    }
+    
+    .status-message.success {
+        background: rgba(16, 185, 129, 0.1);
+        color: #059669;
+        border: 1px solid rgba(16, 185, 129, 0.2);
+    }
+    
+    .status-message.error {
+        background: rgba(239, 68, 68, 0.1);
+        color: #dc2626;
+        border: 1px solid rgba(239, 68, 68, 0.2);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="container settings-page">
+    <div class="settings-header">
+        <div>
+            <h1><span class="hero-icon">⚙️</span> Cài đặt Bot</h1>
+            <p>Cấu hình prompt và quản lý documents cho bot</p>
+        </div>
+    </div>
+    
+    <div class="settings-layout">
+        <!-- Left Column: Prompt Editor + Upload -->
+        <div class="left-column">
+            <!-- Prompt Editor -->
+            <div class="settings-panel">
+                <div class="panel-header">
+                    <h2>📝 Update Prompt</h2>
+                </div>
+                <div class="panel-body">
+                    <div id="statusMessage" class="status-message"></div>
+                    
+                    <form class="prompt-editor" id="promptForm">
+                        {% csrf_token %}
+                        <input type="hidden" id="botId" value="{{ bot_config.id }}">
+                        
+                        <textarea 
+                            id="promptTextarea" 
+                            class="prompt-textarea" 
+                            placeholder="Nhập prompt/instructions cho bot...&#10;&#10;Ví dụ:&#10;&lt;identity&gt;&#10;1- Bạn là nhân viên tư vấn...&#10;&lt;/identity&gt;&#10;&#10;&lt;goal&gt;&#10;Mục đích chính của hội thoại:...&#10;&lt;/goal&gt;"
+                        >{{ bot_config.prompt }}</textarea>
+                        
+                        <div class="prompt-actions">
+                            <div class="char-count" id="charCount">0 / 65,500</div>
+                            <button type="submit" class="btn-save" id="saveBtn">
+                                💾 Save Changes
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+            
+            <!-- Upload Document -->
+            <div class="settings-panel upload-panel">
+                <div class="panel-header">
+                    <h2>📤 Upload Document</h2>
+                </div>
+                <div class="panel-body">
+                    <!-- Upload Section -->
+                    <div class="document-upload" id="documentUpload">
+                        <div class="upload-tabs">
+                            <button type="button" class="upload-tab active" data-tab="file">📁 Upload File</button>
+                            <button type="button" class="upload-tab" data-tab="link">🔗 Google Link</button>
+                        </div>
+                        
+                        <!-- File Upload Tab -->
+                        <div class="upload-content active" id="uploadFile">
+                            <form id="uploadFileForm" enctype="multipart/form-data">
+                                {% csrf_token %}
+                                <input type="hidden" name="bot_id" value="{{ bot_config.id }}">
+                                <input type="hidden" name="type" value="file">
+                                
+                                <div class="form-group">
+                                    <label class="form-label">Tên document</label>
+                                    <input type="text" name="name" class="form-input" placeholder="Nhập tên document">
+                                </div>
+                                
+                                <div class="form-group">
+                                    <label class="form-label">File</label>
+                                    <div class="file-input-wrapper">
+                                        <input type="file" name="file" class="file-input" id="fileInput" accept="image/*,.pdf,.doc,.docx,.xls,.xlsx">
+                                        <label for="fileInput" class="file-input-label" id="fileInputLabel">
+                                            <div class="file-icon">📎</div>
+                                            <div class="file-text">Click để chọn file hoặc kéo thả vào đây</div>
+                                            <div class="file-hint">Hỗ trợ: Ảnh, PDF, Word, Excel</div>
+                                        </label>
+                                    </div>
+                                </div>
+                                
+                                <div class="form-group">
+                                    <label class="form-label">Mô tả (tùy chọn)</label>
+                                    <textarea name="description" class="form-textarea" rows="2" placeholder="Mô tả về document này..."></textarea>
+                                </div>
+                                
+                                <button type="submit" class="btn-upload">📤 Upload Document</button>
+                            </form>
+                        </div>
+                        
+                        <!-- Google Link Tab -->
+                        <div class="upload-content" id="uploadLink">
+                            <form id="uploadLinkForm">
+                                {% csrf_token %}
+                                <input type="hidden" name="bot_id" value="{{ bot_config.id }}">
+                                
+                                <div class="form-group">
+                                    <label class="form-label">Tên document</label>
+                                    <input type="text" name="name" class="form-input" placeholder="Nhập tên document">
+                                </div>
+                                
+                                <div class="form-group">
+                                    <label class="form-label">Google Sheet hoặc Google Docs link</label>
+                                    <input type="url" name="file_link" class="form-input" placeholder="https://docs.google.com/spreadsheets/...">
+                                </div>
+                                
+                                <div class="form-group">
+                                    <label class="form-label">Mô tả (tùy chọn)</label>
+                                    <textarea name="description" class="form-textarea" rows="2" placeholder="Mô tả về document này..."></textarea>
+                                </div>
+                                
+                                <button type="submit" class="btn-upload">➕ Add Document</button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Right Column: Documents List -->
+        <div class="settings-panel">
+            <div class="panel-header">
+                <h2>📄 List Documents</h2>
+            </div>
+            <div class="panel-body">
+                <!-- Documents List -->
+                <div class="documents-list" id="documentsList">
+                    {% for doc in documents %}
+                    <div class="document-item" data-doc-id="{{ doc.id }}">
+                        <div class="document-icon {{ doc.type }}">
+                            {% if doc.type == 'image' %}🖼️
+                            {% elif doc.type == 'google_sheet' %}📊
+                            {% elif doc.type == 'google_doc' %}📝
+                            {% else %}📄{% endif %}
+                        </div>
+                        <div class="document-info">
+                            <div class="document-name">{{ doc.name }}</div>
+                            <div class="document-meta">
+                                <span class="document-type-badge">{{ doc.get_type_display }}</span>
+                                <span>{{ doc.created_at|date:"d/m H:i" }}</span>
+                            </div>
+                        </div>
+                        <div class="document-actions">
+                            <a href="{{ doc.get_file_url }}" target="_blank" class="btn-icon">🔗</a>
+                            <button type="button" class="btn-icon btn-delete" data-doc-id="{{ doc.id }}">🗑️</button>
+                        </div>
+                    </div>
+                    {% empty %}
+                    <div style="text-align: center; padding: 2rem; color: var(--text-light);">
+                        <div style="font-size: 2rem; margin-bottom: 0.5rem;">📄</div>
+                        <div>Chưa có documents nào</div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const botId = document.getElementById('botId').value;
+const promptTextarea = document.getElementById('promptTextarea');
+const charCount = document.getElementById('charCount');
+const saveBtn = document.getElementById('saveBtn');
+const promptForm = document.getElementById('promptForm');
+const statusMessage = document.getElementById('statusMessage');
+
+// Update character count
+function updateCharCount() {
+    const count = promptTextarea.value.length;
+    const max = 65500;
+    charCount.textContent = `${count.toLocaleString()} / ${max.toLocaleString()}`;
+    
+    if (count > max * 0.9) {
+        charCount.classList.add('error');
+        charCount.classList.remove('warning');
+    } else if (count > max * 0.7) {
+        charCount.classList.add('warning');
+        charCount.classList.remove('error');
+    } else {
+        charCount.classList.remove('warning', 'error');
+    }
+}
+
+promptTextarea.addEventListener('input', updateCharCount);
+updateCharCount();
+
+// Save prompt
+promptForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
+    saveBtn.disabled = true;
+    saveBtn.textContent = '⏳ Đang lưu...';
+    
+    try {
+        const response = await fetch('/api_dashboard/bot/save-prompt/', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+            },
+            body: JSON.stringify({
+                bot_id: botId,
+                prompt: promptTextarea.value
+            })
+        });
+        
+        const data = await response.json();
+        
+        if (data.ok) {
+            showStatus('success', data.message || 'Đã lưu prompt thành công');
+        } else {
+            showStatus('error', data.error || 'Lỗi khi lưu prompt');
+        }
+    } catch (error) {
+        showStatus('error', 'Lỗi: ' + error.message);
+    } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = '💾 Save Changes';
+    }
+});
+
+// Upload tabs
+document.querySelectorAll('.upload-tab').forEach(tab => {
+    tab.addEventListener('click', () => {
+        const tabName = tab.dataset.tab;
+        
+        // Update tabs
+        document.querySelectorAll('.upload-tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        
+        // Update content
+        document.querySelectorAll('.upload-content').forEach(c => c.classList.remove('active'));
+        document.getElementById(`upload${tabName.charAt(0).toUpperCase() + tabName.slice(1)}`).classList.add('active');
+    });
+});
+
+// File input
+const fileInput = document.getElementById('fileInput');
+const fileInputLabel = document.getElementById('fileInputLabel');
+
+fileInput.addEventListener('change', (e) => {
+    if (e.target.files.length > 0) {
+        fileInputLabel.classList.add('has-file');
+        fileInputLabel.querySelector('.file-text').textContent = e.target.files[0].name;
+    } else {
+        fileInputLabel.classList.remove('has-file');
+        fileInputLabel.querySelector('.file-text').textContent = 'Click để chọn file hoặc kéo thả vào đây';
+    }
+});
+
+// Drag and drop
+const documentUpload = document.getElementById('documentUpload');
+
+['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+    documentUpload.addEventListener(eventName, preventDefaults, false);
+});
+
+function preventDefaults(e) {
+    e.preventDefault();
+    e.stopPropagation();
+}
+
+['dragenter', 'dragover'].forEach(eventName => {
+    documentUpload.addEventListener(eventName, () => {
+        documentUpload.classList.add('dragover');
+    }, false);
+});
+
+['dragleave', 'drop'].forEach(eventName => {
+    documentUpload.addEventListener(eventName, () => {
+        documentUpload.classList.remove('dragover');
+    }, false);
+});
+
+documentUpload.addEventListener('drop', (e) => {
+    const files = e.dataTransfer.files;
+    if (files.length > 0) {
+        fileInput.files = files;
+        fileInput.dispatchEvent(new Event('change'));
+    }
+}, false);
+
+// Upload file form
+document.getElementById('uploadFileForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
+    const formData = new FormData(e.target);
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+    
+    submitBtn.disabled = true;
+    submitBtn.textContent = '⏳ Đang upload...';
+    
+    try {
+        const response = await fetch('/api_dashboard/bot/upload-document/', {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+            },
+            body: formData
+        });
+        
+        const data = await response.json();
+        
+        if (data.ok) {
+            showStatus('success', data.message || 'Đã upload document thành công');
+            e.target.reset();
+            fileInputLabel.classList.remove('has-file');
+            fileInputLabel.querySelector('.file-text').textContent = 'Click để chọn file hoặc kéo thả vào đây';
+            // Reload page to show new document
+            setTimeout(() => location.reload(), 1000);
+        } else {
+            showStatus('error', data.error || 'Lỗi khi upload document');
+        }
+    } catch (error) {
+        showStatus('error', 'Lỗi: ' + error.message);
+    } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = '📤 Upload Document';
+    }
+});
+
+// Upload link form
+document.getElementById('uploadLinkForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
+    const formData = new FormData(e.target);
+    const submitBtn = e.target.querySelector('button[type="submit"]');
+    
+    submitBtn.disabled = true;
+    submitBtn.textContent = '⏳ Đang thêm...';
+    
+    try {
+        const response = await fetch('/api_dashboard/bot/upload-document/', {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+            },
+            body: formData
+        });
+        
+        const data = await response.json();
+        
+        if (data.ok) {
+            showStatus('success', data.message || 'Đã thêm document thành công');
+            e.target.reset();
+            // Reload page to show new document
+            setTimeout(() => location.reload(), 1000);
+        } else {
+            showStatus('error', data.error || 'Lỗi khi thêm document');
+        }
+    } catch (error) {
+        showStatus('error', 'Lỗi: ' + error.message);
+    } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = '➕ Add Document';
+    }
+});
+
+// Delete document
+document.querySelectorAll('.btn-delete').forEach(btn => {
+    btn.addEventListener('click', async () => {
+        if (!confirm('Bạn có chắc muốn xóa document này?')) return;
+        
+        const docId = btn.dataset.docId;
+        
+        try {
+            const response = await fetch(`/api_dashboard/bot/delete-document/${docId}/`, {
+                method: 'DELETE',
+                headers: {
+                    'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+                }
+            });
+            
+            const data = await response.json();
+            
+            if (data.ok) {
+                showStatus('success', data.message || 'Đã xóa document thành công');
+                document.querySelector(`[data-doc-id="${docId}"]`).remove();
+            } else {
+                showStatus('error', data.error || 'Lỗi khi xóa document');
+            }
+        } catch (error) {
+            showStatus('error', 'Lỗi: ' + error.message);
+        }
+    });
+});
+
+// Show status message
+function showStatus(type, message) {
+    statusMessage.textContent = message;
+    statusMessage.className = `status-message show ${type}`;
+    setTimeout(() => {
+        statusMessage.classList.remove('show');
+    }, 5000);
+}
+</script>
+{% endblock %}
+
+

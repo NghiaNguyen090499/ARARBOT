@@ -1,0 +1,1899 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Test Dashboard Simple</title>
+  <style>
+    :root{ 
+      --bg:#f7f8fb; 
+      --card:#fff; 
+      --accent:#114473; 
+      --muted:#6b7280; 
+      --radius:12px;
+      --shadow: 0 8px 32px rgba(0,0,0,0.12);
+    }
+    
+    *{box-sizing:border-box}
+    
+    body{
+      font-family:Inter, Roboto, Arial, sans-serif; 
+      margin:0; 
+      background:linear-gradient(180deg,#f8fafc,#ffffff); 
+      color:#0f172a;
+      padding: 20px;
+      min-height: 100vh;
+    }
+    
+    /* Demo content */
+    .demo-content {
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 40px 20px;
+      text-align: center;
+    }
+    
+    .demo-content h1 {
+      color: var(--accent);
+      margin-bottom: 20px;
+    }
+    
+    .demo-content p {
+      color: var(--muted);
+      line-height: 1.6;
+      margin-bottom: 15px;
+    }
+    
+    /* Chat Widget Styles */
+    .chat-widget {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 1000;
+      font-family: Inter, Roboto, Arial, sans-serif;
+    }
+    
+    .widget-toggle {
+      width: 65px;
+      height: 65px;
+      border-radius: 0;
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      box-shadow: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      font-size: 28px;
+      transition: all 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+      position: relative;
+      overflow: hidden;
+    }
+    
+    .widget-toggle::before {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: linear-gradient(45deg, transparent, rgba(255,255,255,0.2), transparent);
+      transform: translateX(-100%);
+      transition: transform 0.6s ease;
+    }
+    
+    .widget-toggle:hover::before {
+      transform: translateX(100%);
+    }
+    
+    .widget-toggle:hover {
+      transform: scale(1.05);
+      box-shadow: none;
+      background: transparent;
+    }
+    
+    .widget-toggle:active {
+      transform: scale(0.95) rotate(-2deg);
+      transition: all 0.1s ease;
+    }
+    
+    /* Notification bubble */
+    .notification-bubble {
+      position: absolute;
+      bottom: 70px;
+      right: 0;
+      background: #ff4757;
+      color: white;
+      padding: 8px 12px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 500;
+      white-space: nowrap;
+      box-shadow: 0 4px 12px rgba(255,71,87,0.3);
+      animation: bounceIn 0.6s ease-out;
+      z-index: 1001;
+      max-width: 200px;
+    }
+    
+    .notification-bubble::after {
+      content: '';
+      position: absolute;
+      top: 100%;
+      right: 20px;
+      border: 6px solid transparent;
+      border-top-color: #ff4757;
+    }
+    
+    @keyframes bounceIn {
+      0% {
+        opacity: 0;
+        transform: scale(0.3) translateY(20px);
+      }
+      50% {
+        opacity: 1;
+        transform: scale(1.1) translateY(-5px);
+      }
+      100% {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+      }
+    }
+    
+    .widget-toggle.pulse {
+      animation: pulse 2s infinite;
+    }
+    
+    @keyframes pulse {
+      0% {
+        box-shadow: none;
+      }
+      70% {
+        box-shadow: none;
+      }
+      100% {
+        box-shadow: none;
+      }
+    }
+    
+    .notification-bubble.fadeOut {
+      animation: fadeOut 0.5s ease-out forwards;
+    }
+    
+    @keyframes fadeOut {
+      from {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+      }
+      to {
+        opacity: 0;
+        transform: scale(0.8) translateY(-10px);
+      }
+    }
+    
+    .widget-toggle.minimize {
+      background: transparent;
+    }
+    
+    .widget-container {
+      position: absolute;
+      bottom: 80px;
+      right: 0;
+      width: 380px;
+      height: 500px;
+      background: var(--card);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+      border: 1px solid rgba(15,23,42,0.08);
+    }
+    
+    .widget-container.show {
+      display: flex;
+      animation: slideUp 0.3s ease;
+    }
+    
+    @keyframes slideUp {
+      from {
+        opacity: 0;
+        transform: translateY(20px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    
+    .widget-header {
+      background: var(--accent);
+      color: white;
+      padding: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    
+    .widget-title {
+      font-weight: 600;
+      font-size: 16px;
+    }
+    
+    .widget-subtitle {
+      font-size: 12px;
+      opacity: 0.8;
+    }
+    
+    .connection-status {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-left: 8px;
+      display: inline-block;
+      transition: all 0.3s ease;
+    }
+    
+    .connection-status.online {
+      background: #10b981;
+      box-shadow: 0 0 6px rgba(16, 185, 129, 0.5);
+    }
+    
+    .connection-status.offline {
+      background: #ef4444;
+      box-shadow: 0 0 6px rgba(239, 68, 68, 0.5);
+    }
+    
+    .widget-close {
+      background: none;
+      border: none;
+      color: white;
+      cursor: pointer;
+      font-size: 18px;
+      padding: 4px;
+      border-radius: 4px;
+    }
+    
+    .widget-close:hover {
+      background: rgba(255,255,255,0.1);
+    }
+    
+    .widget-messages {
+      flex: 1;
+      padding: 16px;
+      overflow-y: auto;
+      background: #fafbfc;
+    }
+    
+    .message {
+      margin-bottom: 12px;
+      display: flex;
+      opacity: 0;
+      transform: translateY(20px);
+      animation: messageSlideIn 0.5s ease-out forwards;
+    }
+    
+    @keyframes messageSlideIn {
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    
+    .message.user {
+      justify-content: flex-end;
+    }
+    
+    .message.bot {
+      justify-content: flex-start;
+    }
+    
+    .message-bubble {
+      max-width: 100%;
+      padding: 10px 14px;
+      border-radius: 18px;
+      line-height: 1.4;
+      font-size: 14px;
+    }
+    
+    .message-bubble.user {
+      background: linear-gradient(135deg, var(--accent), #1c5a5e);
+      color: white;
+      border-bottom-right-radius: 4px;
+    }
+    
+    .message-bubble.bot {
+      background: white;
+      color: #374151;
+      border: 1px solid #e5e7eb;
+      border-bottom-left-radius: 4px;
+    }
+    
+    .widget-input-container {
+      padding: 16px;
+      background: white;
+      border-top: 1px solid #e5e7eb;
+    }
+    
+    .widget-quick-actions {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    
+    .quick-chip {
+      background: linear-gradient(135deg, #f3f4f6, #ffffff);
+      color: #374151;
+      padding: 8px 16px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 500;
+      cursor: pointer;
+      border: 2px solid #e5e7eb;
+      transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+    
+    .quick-chip:hover {
+      background: linear-gradient(135deg, #114473, #1c5a5e);
+      color: white;
+      transform: translateY(-2px) scale(1.05);
+      box-shadow: 0 8px 20px rgba(17,68,115,0.3);
+      border-color: #114473;
+    }
+    
+    .widget-input-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    
+    .widget-input {
+      flex: 1;
+      padding: 12px 18px;
+      border: 2px solid #d1d5db;
+      border-radius: 25px;
+      font-size: 14px;
+      outline: none;
+      transition: all 0.3s ease;
+      background: linear-gradient(135deg, #ffffff, #f8fafc);
+    }
+    
+    .widget-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(17,68,115,0.1);
+      transform: scale(1.02);
+      background: #ffffff;
+    }
+    
+    .widget-send {
+      background: linear-gradient(135deg, var(--accent), #1c5a5e);
+      color: white;
+      border: none;
+      padding: 12px 20px;
+      border-radius: 25px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 600;
+      transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+      box-shadow: 0 4px 12px rgba(17,68,115,0.3);
+    }
+    
+    .widget-send:hover {
+      background: linear-gradient(135deg, #1c5a5e, var(--accent));
+      transform: translateY(-2px) scale(1.05);
+      box-shadow: 0 8px 20px rgba(17,68,115,0.4);
+    }
+    
+    .widget-send:disabled {
+      background: #9ca3af;
+      cursor: not-allowed;
+    }
+    
+    /* Typing indicator */
+    .typing-indicator {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 18px;
+      background: linear-gradient(135deg, #f8fafc, #ffffff);
+      border: 2px solid #e5e7eb;
+      border-radius: 20px;
+      border-bottom-left-radius: 6px;
+      font-size: 14px;
+      color: #6b7280;
+    }
+    
+    .typing-dots {
+      display: flex;
+      gap: 2px;
+    }
+    
+    .typing-dot {
+      width: 8px;
+      height: 8px;
+      background: linear-gradient(135deg, #114473, #1c5a5e);
+      border-radius: 50%;
+      animation: typingPulse 1.4s infinite ease-in-out;
+    }
+    
+    .typing-dot:nth-child(1) { animation-delay: -0.32s; }
+    .typing-dot:nth-child(2) { animation-delay: -0.16s; }
+    .typing-dot:nth-child(3) { animation-delay: 0s; }
+    
+    @keyframes typingPulse {
+      0%, 80%, 100% {
+        transform: scale(0.8);
+        opacity: 0.5;
+      }
+      40% {
+        transform: scale(1);
+        opacity: 1;
+      }
+    }
+    
+    /* Mobile responsive */
+    @media (max-width: 480px) {
+      .widget-container {
+        width: calc(100vw - 20px);
+        height: 400px;
+        max-height: calc(100vh - 120px);
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        right: auto;
+        bottom: auto;
+        transform: translate(-50%, -50%);
+        margin: 0;
+      }
+      
+      .chat-widget {
+        right: 10px;
+        bottom: 10px;
+      }
+      
+      .widget-toggle {
+        width: 55px;
+        height: 55px;
+        font-size: 24px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Demo content -->
+  <div class="demo-content">
+    <h1>🚀 Test Dashboard Simple</h1>
+    <p>Giao diện đơn giản để test với dashboard tại <strong>https://chat.mobilecity.vn/api_dashboard/</strong></p>
+    <p>Click vào nút chat để mở/đóng widget và trải nghiệm tính năng.</p>
+    <p>Widget sẽ kết nối trực tiếp với dashboard production (đã sửa URL conflict với Flowise).</p>
+  </div>
+
+  <!-- Chat Widget -->
+  <div class="chat-widget">
+    <button type="button" class="widget-toggle pulse" id="widgetToggle" onclick="toggleWidget(event)">
+      💬
+    </button>
+    <div class="notification-bubble" id="notificationBubble">
+      Nhấn vào đây để test!
+    </div>
+    
+    <div class="widget-container" id="widgetContainer">
+      <div class="widget-header">
+        <div>
+          <div class="widget-title">Test Dashboard<span class="connection-status" id="connectionStatus"></span></div>
+          <div class="widget-subtitle">Kết nối với https://chat.mobilecity.vn/api_dashboard/</div>
+        </div>
+        <button type="button" class="widget-close" onclick="toggleWidget(event)">×</button>
+      </div>
+      
+      <div class="widget-messages" id="widgetMessages">
+        <!-- Messages will be added here -->
+      </div>
+      
+      <div class="widget-input-container">
+        <div class="widget-quick-actions">
+          <div class="quick-chip" onclick="testConnection()">🔧 Test API</div>
+          <div class="quick-chip" onclick="switchServer()">🔄 Switch Server</div>
+          <div class="quick-chip" onclick="testAllUrls()">🌐 Test All URLs</div>
+          <div class="quick-chip" onclick="sendQuickMessage('Xin chào', event)">Xin chào</div>
+          <div class="quick-chip" onclick="sendQuickMessage('Test tin nhắn', event)">Test tin nhắn</div>
+          <div class="quick-chip" onclick="sendQuickMessage('Hỗ trợ', event)">Hỗ trợ</div>
+        </div>
+        
+        <div class="widget-input-row">
+          <input 
+            type="text" 
+            class="widget-input" 
+            id="widgetInput" 
+            placeholder="Nhập tin nhắn..." 
+          />
+          <button type="button" class="widget-send" id="widgetSend">Gửi</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // CONFIG: Dashboard Configuration - Sử dụng api_dashboard để tránh conflict với Flowise
+    const DASHBOARD_CONFIG = {
+      base: 'https://chat.mobilecity.vn/api_dashboard',
+      token: 'REQUIRED_API_TOKEN_AT_RUNTIME', 
+      channel: 'web' // Channel: web, facebook, zalo
+    };
+    
+    // CONFIG: Flowise Chat API Configuration
+    const FLOWISE_API_BASE = 'https://chat.mobilecity.vn/api/v1/prediction/';
+    const FLOW_ID = '578b97cb-7363-4f31-bfc9-02747e8d0cb5';
+    const API_TOKEN = 'REQUIRED_FLOWISE_TOKEN_AT_RUNTIME';
+    
+    // API Configuration for Flowise
+    const API_CONFIG = {
+      baseURL: FLOWISE_API_BASE,
+      flowId: FLOW_ID,
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'Authorization': `Bearer ${API_TOKEN}`
+      },
+      timeout: 30000, // 30 seconds timeout
+      retryAttempts: 3,
+      retryDelay: 1000 // 1 second delay between retries
+    };
+    
+    // FEATURE FLAG: Gửi tin nhắn vào Django Chat Dashboard
+    const USE_DASHBOARD_SYNC = true;
+    
+    // Alternative URLs to test - Updated to use api_dashboard
+    const ALTERNATIVE_URLS = [
+      'https://chat.mobilecity.vn/',
+      'https://chat.mobilecity.vn/api_dashboard/',
+      'https://chat.mobilecity.vn/api_dashboard/inbound/',
+      'https://chat.mobilecity.vn/api_dashboard/messages/',
+      'https://chat.mobilecity.vn/template-message/',
+      'https://chat.mobilecity.vn/statistics/',
+      'https://chat.mobilecity.vn/export/'
+    ];
+    
+    // State
+    let isWidgetOpen = false;
+    let isTyping = false;
+    let apiCallInProgress = false;
+    let products = [];
+    let currentChatId = null; // Store chat session ID
+    let lastResponseTime = 0; // Track last response time to prevent duplicate messages
+    
+    // Dashboard state
+    let dashboardUserId = null;
+    let dashboardSessionId = null;
+    
+    // DOM elements
+    const widgetToggle = document.getElementById('widgetToggle');
+    const widgetContainer = document.getElementById('widgetContainer');
+    const widgetMessages = document.getElementById('widgetMessages');
+    const widgetInput = document.getElementById('widgetInput');
+    const widgetSend = document.getElementById('widgetSend');
+    const notificationBubble = document.getElementById('notificationBubble');
+    
+    // Toggle widget
+    function toggleWidget(event) {
+      if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      isWidgetOpen = !isWidgetOpen;
+      
+      if (isWidgetOpen) {
+        hideNotificationBubble();
+        widgetContainer.classList.add('show');
+        widgetToggle.innerHTML = '💬';
+        widgetToggle.classList.add('minimize');
+        widgetToggle.classList.remove('pulse');
+        widgetInput.focus();
+        
+        // Load initial message if first time
+        if (widgetMessages.children.length === 0) {
+          addMessage('Xin chào! Đây là test widget kết nối với dashboard production. Bạn có thể gửi tin nhắn để test!', 'bot');
+          // Initialize dashboard session
+          ensureDashboardSession();
+          // Start polling for agent messages
+          startDashboardPolling();
+        }
+      } else {
+        widgetContainer.classList.remove('show');
+        widgetToggle.innerHTML = '💬';
+        widgetToggle.classList.remove('minimize');
+        
+        // Stop polling when widget closes
+        stopDashboardPolling();
+        
+        // Show notification bubble again after a delay
+        setTimeout(() => {
+          showNotificationBubble();
+        }, 1000);
+      }
+    }
+    
+    // Add message to chat
+    function addMessage(text, sender = 'bot', extra = {}) {
+      // For comparison only - normalize whitespace for duplicate detection
+      const normalizedText = text.replace(/\s+/g, ' ').trim();
+      
+      // Check for duplicate messages (prevent showing same content within 2 seconds)
+      if (sender === 'bot') {
+        const currentTime = Date.now();
+        const lastMessage = widgetMessages.lastElementChild;
+        
+        if (lastMessage && lastMessage.querySelector('.message-bubble.bot')) {
+          const lastMessageText = lastMessage.querySelector('.message-bubble.bot').textContent.replace(/\s+/g, ' ').trim();
+          
+          // If same content and within 2 seconds, skip adding
+          if (lastMessageText === normalizedText && (currentTime - lastResponseTime) < 2000) {
+            console.log('Skipping duplicate message:', normalizedText);
+            return;
+          }
+        }
+        
+        lastResponseTime = currentTime;
+      }
+      
+      // Create unique message ID to prevent conflicts
+      const messageId = 'msg_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+      
+      const messageDiv = document.createElement('div');
+      messageDiv.className = `message ${sender}`;
+      messageDiv.id = messageId;
+      
+      const bubbleDiv = document.createElement('div');
+      bubbleDiv.className = 'message-bubble';
+      
+      if (sender === 'bot') {
+        // Display raw text exactly as received from API - preserve formatting
+        const formattedHTML = formatBotMessage(text);
+        bubbleDiv.innerHTML = formattedHTML;
+      } else {
+        // For user messages, trim but keep basic formatting
+        bubbleDiv.textContent = text.trim();
+      }
+      
+      // Add product carousel if provided
+      if (extra.products && extra.products.length > 0) {
+        const carousel = createProductCarousel(extra.products);
+        bubbleDiv.appendChild(carousel);
+      }
+      
+      messageDiv.appendChild(bubbleDiv);
+      widgetMessages.appendChild(messageDiv);
+      
+      // Scroll to bottom with smooth animation
+      setTimeout(() => {
+        widgetMessages.scrollTo({
+          top: widgetMessages.scrollHeight,
+          behavior: 'smooth'
+        });
+      }, 100);
+    }
+    
+    // Show typing indicator
+    function showTypingIndicator() {
+      if (isTyping) return;
+      
+      isTyping = true;
+      const messageDiv = document.createElement('div');
+      messageDiv.className = 'message bot';
+      messageDiv.id = 'typingIndicator';
+      
+      const bubbleDiv = document.createElement('div');
+      bubbleDiv.className = 'typing-indicator';
+      bubbleDiv.innerHTML = `
+        Đang gửi tin nhắn...
+        <div class="typing-dots">
+          <div class="typing-dot"></div>
+          <div class="typing-dot"></div>
+          <div class="typing-dot"></div>
+        </div>
+      `;
+      
+      messageDiv.appendChild(bubbleDiv);
+      widgetMessages.appendChild(messageDiv);
+      widgetMessages.scrollTop = widgetMessages.scrollHeight;
+    }
+    
+    // Hide typing indicator
+    function hideTypingIndicator() {
+      const indicator = document.getElementById('typingIndicator');
+      if (indicator) {
+        indicator.remove();
+      }
+      isTyping = false;
+    }
+    
+    // Send message
+    async function sendMessage(event) {
+      if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      
+      const text = widgetInput.value.trim();
+      if (!text || isTyping || apiCallInProgress) return false;
+      
+      // Prevent multiple simultaneous API calls
+      apiCallInProgress = true;
+      
+      // Add user message
+      addMessage(text, 'user');
+      widgetInput.value = '';
+      widgetSend.disabled = true;
+      
+      // Show typing indicator
+      showTypingIndicator();
+      
+      try {
+        // 1) Gửi tin nhắn user vào Django Dashboard
+        if (USE_DASHBOARD_SYNC) {
+          try {
+            await dashboardSendInbound(text);
+          } catch (e) {
+            console.warn('Dashboard sync failed:', e);
+            // Không throw error, tiếp tục với Flowise
+          }
+        }
+
+        // 2) ✅ CHECK MODE: Nếu agent đã takeover (mode='human'), KHÔNG gọi Flowise!
+        let conversationMode = 'bot'; // Default
+        if (USE_DASHBOARD_SYNC) {
+          try {
+            const convInfo = await dashboardGetConversation();
+            if (convInfo && convInfo.conversation) {
+              conversationMode = convInfo.conversation.mode;
+              console.log('📋 Conversation mode:', conversationMode);
+            }
+          } catch (e) {
+            console.warn('Failed to get conversation mode:', e);
+          }
+        }
+
+        // 3) Chỉ gọi Flowise nếu mode='bot'
+        if (conversationMode === 'bot') {
+          console.log('🤖 Bot mode: Calling Flowise...');
+          const response = await callFlowiseAPI(text);
+          hideTypingIndicator();
+
+          const formattedResponse = preprocessAPIResponse(response.text);
+          await new Promise(resolve => setTimeout(resolve, 300));
+          addMessage(formattedResponse, 'bot');
+
+          // ✅ Track message hash to prevent duplicate when polling
+          const messageHash = createMessageHash(formattedResponse, 'bot');
+          displayedMessageIds.add(messageHash);
+          console.log('✅ Tracked bot message hash:', messageHash);
+
+          // Gửi phản hồi bot vào Dashboard
+          if (USE_DASHBOARD_SYNC && formattedResponse) {
+            try { 
+              const result = await dashboardSendOutbound(formattedResponse);
+              console.log('✅ Dashboard bot sync success:', result);
+            } catch (e) { 
+              console.warn('Dashboard bot sync failed:', e);
+            }
+          }
+        } else {
+          // 4) ✅ Mode='human': Agent đang xử lý, chỉ hiển thị thông báo
+          console.log('👤 Human mode: Agent is handling, waiting for reply...');
+          hideTypingIndicator();
+          addMessage('💬 Nhân viên đang xem tin nhắn của bạn và sẽ phản hồi ngay...', 'bot');
+        }
+
+      } catch (error) {
+        console.error('Send message error:', error);
+        hideTypingIndicator();
+        handleAPIError(error);
+      } finally {
+        apiCallInProgress = false;
+        widgetSend.disabled = false;
+        widgetInput.focus();
+      }
+      
+      return false;
+    }
+    
+    // Test API connection
+    async function testConnection() {
+      try {
+        addMessage('🔧 Đang test kết nối API...', 'bot');
+        
+        // Test 1: Basic API endpoint
+        const apiUrl = `${DASHBOARD_CONFIG.base}/`;
+        console.log('🧪 Testing API endpoint:', apiUrl);
+        
+        const response = await fetch(apiUrl, {
+          method: 'GET',
+          headers: {
+            'Authorization': `Bearer ${DASHBOARD_CONFIG.token}`
+          }
+        });
+        
+        console.log('🧪 API response:', response.status, response.statusText);
+        console.log('🧪 Content-Type:', response.headers.get('content-type'));
+        console.log('🧪 Final URL:', response.url);
+        
+        if (response.ok) {
+          const contentType = response.headers.get('content-type');
+          if (contentType && contentType.includes('application/json')) {
+            const data = await response.json();
+            addMessage('✅ API kết nối thành công!', 'bot');
+            console.log('✅ API data:', data);
+          } else {
+            const htmlText = await response.text();
+            addMessage(`⚠️ API trả về HTML thay vì JSON. Có thể là error page.`, 'bot');
+            console.log('⚠️ HTML response:', htmlText.substring(0, 200));
+            
+            // Check if it's a redirect or error page
+            if (htmlText.includes('<!DOCTYPE')) {
+              addMessage('🔍 Server trả về HTML page. Có thể là redirect hoặc error page.', 'bot');
+            }
+          }
+        } else {
+          const errorText = await response.text();
+          addMessage(`❌ API lỗi: ${response.status} - ${errorText}`, 'bot');
+          console.error('❌ API error:', errorText);
+        }
+        
+      } catch (error) {
+        console.error('Test connection error:', error);
+        addMessage(`❌ Test failed: ${error.message}`, 'bot');
+      }
+    }
+    
+    // Test all alternative URLs
+    async function testAllUrls() {
+      try {
+        addMessage('🌐 Đang test tất cả URLs...', 'bot');
+        
+        let results = [];
+        
+        for (const url of ALTERNATIVE_URLS) {
+          try {
+            console.log(`🧪 Testing: ${url}`);
+            const response = await fetch(url, {
+              method: 'GET',
+              headers: {
+                'Authorization': `Bearer ${DASHBOARD_CONFIG.token}`
+              }
+            });
+            
+            const contentType = response.headers.get('content-type');
+            const isJson = contentType && contentType.includes('application/json');
+            const isHtml = contentType && contentType.includes('text/html');
+            
+            results.push({
+              url: url,
+              status: response.status,
+              contentType: contentType,
+              isJson: isJson,
+              isHtml: isHtml,
+              finalUrl: response.url
+            });
+            
+            console.log(`✅ ${url}: ${response.status} (${contentType})`);
+            
+          } catch (error) {
+            results.push({
+              url: url,
+              error: error.message
+            });
+            console.log(`❌ ${url}: ${error.message}`);
+          }
+        }
+        
+        // Display results
+        let resultText = '🌐 Kết quả test URLs:\n\n';
+        results.forEach(result => {
+          if (result.error) {
+            resultText += `❌ ${result.url}: ${result.error}\n`;
+          } else {
+            const status = result.status === 200 ? '✅' : '⚠️';
+            const type = result.isJson ? 'JSON' : result.isHtml ? 'HTML' : 'Other';
+            resultText += `${status} ${result.url}: ${result.status} (${type})\n`;
+          }
+        });
+        
+        addMessage(resultText, 'bot');
+        console.log('🌐 All URL test results:', results);
+        
+      } catch (error) {
+        console.error('Test all URLs error:', error);
+        addMessage(`❌ Test all URLs failed: ${error.message}`, 'bot');
+      }
+    }
+    
+    // Switch between local and production server
+    function switchServer() {
+      const currentBase = DASHBOARD_CONFIG.base;
+      
+      if (currentBase.includes('127.0.0.1') || currentBase.includes('localhost')) {
+        // Switch to production
+        DASHBOARD_CONFIG.base = 'https://chat.mobilecity.vn/api_dashboard';
+        addMessage('🔄 Switched to PRODUCTION server: https://chat.mobilecity.vn/api_dashboard', 'bot');
+      } else {
+        // Switch to local
+        DASHBOARD_CONFIG.base = 'http://127.0.0.1:8000/api_dashboard';
+        addMessage('🔄 Switched to LOCAL server: http://127.0.0.1:8000/api_dashboard', 'bot');
+      }
+      
+      console.log('🔄 Current server:', DASHBOARD_CONFIG.base);
+    }
+    
+    // Send quick message
+    function sendQuickMessage(text, event) {
+      if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      widgetInput.value = text;
+      sendMessage();
+    }
+    
+    // Handle key press
+    function handleKeyPress(event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        event.stopPropagation();
+        sendMessage();
+        return false;
+      }
+    }
+    
+    // Show notification bubble
+    function showNotificationBubble() {
+      if (!isWidgetOpen) {
+        notificationBubble.style.display = 'block';
+        notificationBubble.classList.remove('fadeOut');
+        notificationBubble.classList.add('bounceIn');
+        widgetToggle.classList.add('pulse');
+      }
+    }
+    
+    // Hide notification bubble
+    function hideNotificationBubble() {
+      notificationBubble.classList.add('fadeOut');
+      setTimeout(() => {
+        notificationBubble.style.display = 'none';
+        notificationBubble.classList.remove('bounceIn');
+      }, 500);
+    }
+    
+    // Auto-hide notification after some time
+    function autoHideNotification() {
+      setTimeout(() => {
+        if (!isWidgetOpen) {
+          hideNotificationBubble();
+        }
+      }, 8000);
+    }
+    
+    // ===== Flowise API Functions =====
+    // Call Flowise Chat API with proper error handling and retry logic
+    async function callFlowiseAPI(question, attempt = 1) {
+      const url = `${API_CONFIG.baseURL}/${API_CONFIG.flowId}`;
+      
+      const requestBody = {
+        question: question,
+        overrideConfig: {
+          sessionId: currentChatId || generateSessionId()
+        }
+      };
+      
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), API_CONFIG.timeout);
+      
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: API_CONFIG.headers,
+          body: JSON.stringify(requestBody),
+          signal: controller.signal
+        });
+        
+        clearTimeout(timeoutId);
+      
+        if (!response.ok) {
+          const errorText = await response.text();
+          throw new Error(`HTTP ${response.status}: ${errorText}`);
+        }
+      
+        // Handle different response types
+        const contentType = response.headers.get('content-type');
+        
+        if (contentType && contentType.includes('application/json')) {
+          const data = await response.json();
+          
+          // Store sessionId for conversation continuity
+          if (data.sessionId) {
+            currentChatId = data.sessionId;
+          }
+          
+          // Handle different response formats from Flowise
+          return processFlowiseResponse(data);
+        } else {
+          // Handle streaming response
+          return await processStreamingResponse(response);
+        }
+        
+      } catch (error) {
+        console.error(`API call attempt ${attempt} failed:`, error);
+        
+        // Retry logic
+        if (attempt < API_CONFIG.retryAttempts && !error.name === 'AbortError') {
+          await new Promise(resolve => setTimeout(resolve, API_CONFIG.retryDelay * attempt));
+          return callFlowiseAPI(question, attempt + 1);
+        }
+        
+        throw error;
+      }
+    }
+    
+    // Process Flowise JSON response
+    function processFlowiseResponse(data) {
+      console.log('Flowise Response:', data); // Debug log
+      
+      // Extract text from Flowise response
+      let responseText = '';
+      
+      // Handle different Flowise response formats
+      if (data.text) {
+        responseText = data.text;
+      } else if (data.data && data.data.text) {
+        responseText = data.data.text;
+      } else if (data.output && data.output.text) {
+        responseText = data.output.text;
+      } else if (data.message) {
+        responseText = data.message;
+      } else if (data.answer) {
+        responseText = data.answer;
+      } else if (data.response) {
+        responseText = data.response;
+      } else if (data.result) {
+        responseText = data.result;
+      } else if (data.content) {
+        responseText = data.content;
+      } else if (typeof data === 'string') {
+        responseText = data;
+      } else if (Array.isArray(data) && data.length > 0) {
+        // Handle array responses
+        const firstItem = data[0];
+        if (typeof firstItem === 'string') {
+          responseText = firstItem;
+        } else if (firstItem.text) {
+          responseText = firstItem.text;
+        } else if (firstItem.message) {
+          responseText = firstItem.message;
+        }
+      } else if (data.data && Array.isArray(data.data) && data.data.length > 0) {
+        // Handle nested array responses
+        const firstItem = data.data[0];
+        if (typeof firstItem === 'string') {
+          responseText = firstItem;
+        } else if (firstItem.text) {
+          responseText = firstItem.text;
+        } else if (firstItem.message) {
+          responseText = firstItem.message;
+        }
+      }
+      
+      console.log('Extracted text:', responseText); // Debug log
+      
+      // Clean and normalize the response text
+      if (responseText) {
+        responseText = responseText
+          .replace(/\\n/g, '\n') // Convert escaped \n to actual newline
+          .replace(/\r\n/g, '\n') // Normalize line endings
+          .replace(/\r/g, '\n') // Handle old Mac line endings
+          .replace(/\n\s*\n\s*\n/g, '\n\n') // Normalize excessive line breaks (3+ to 2)
+          .trim();
+      }
+      
+      // If no text found, return a helpful message
+      if (!responseText) {
+        responseText = 'Xin lỗi, tôi không thể xử lý phản hồi từ hệ thống. Vui lòng thử lại với câu hỏi khác.';
+      }
+      
+      console.log('Final processed text:', responseText); // Debug log
+      
+      return { text: responseText };
+    }
+    
+    // Process streaming response
+    async function processStreamingResponse(response) {
+      const reader = response.body.getReader();
+      const decoder = new TextDecoder();
+      let fullText = '';
+      
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          
+          const chunk = decoder.decode(value, { stream: true });
+          const lines = chunk.split('\n');
+          
+          for (const line of lines) {
+            if (line.startsWith('data: ')) {
+              try {
+                const data = JSON.parse(line.slice(6));
+                if (data.text) {
+                  fullText += data.text;
+                }
+              } catch (e) {
+                // Skip invalid JSON lines
+                continue;
+              }
+            }
+          }
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      
+      return { text: fullText };
+    }
+    
+    // Generate unique session ID
+    function generateSessionId() {
+      return 'chat_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+    }
+    
+    // Preprocess API response - return raw text exactly as received
+    function preprocessAPIResponse(text) {
+      if (!text) return '';
+      
+      // Return text exactly as received from API - no processing
+      return text;
+    }
+    
+    // Enhanced error handling for API calls
+    function handleAPIError(error) {
+      console.error('API Error:', error);
+      
+      let errorMessage = 'Xin lỗi, có lỗi xảy ra khi kết nối với hệ thống.';
+      
+      if (error.name === 'AbortError') {
+        errorMessage = 'Yêu cầu đã hết thời gian chờ. Vui lòng thử lại.';
+      } else if (error.message.includes('HTTP 401')) {
+        errorMessage = 'Lỗi xác thực. Vui lòng liên hệ quản trị viên.';
+      } else if (error.message.includes('HTTP 403')) {
+        errorMessage = 'Không có quyền truy cập. Vui lòng liên hệ quản trị viên.';
+      } else if (error.message.includes('HTTP 404')) {
+        errorMessage = 'Không tìm thấy dịch vụ. Vui lòng thử lại sau.';
+      } else if (error.message.includes('HTTP 500')) {
+        errorMessage = 'Lỗi máy chủ. Vui lòng thử lại sau ít phút.';
+      } else if (error.message.includes('HTTP 503')) {
+        errorMessage = 'Dịch vụ tạm thời không khả dụng. Vui lòng thử lại sau.';
+      } else if (error.message.includes('NetworkError') || error.message.includes('Failed to fetch')) {
+        errorMessage = 'Lỗi kết nối mạng. Vui lòng kiểm tra kết nối internet.';
+      } else if (error.message.includes('timeout')) {
+        errorMessage = 'Kết nối quá chậm. Vui lòng thử lại.';
+      }
+      
+      // Add retry suggestion for certain errors
+      if (error.message.includes('HTTP 5') || error.message.includes('NetworkError')) {
+        errorMessage += '<br><br><strong>Gợi ý:</strong> Bạn có thể thử lại sau 30 giây.';
+      }
+      
+      addMessage(errorMessage, 'bot');
+      
+      // Show retry button for certain errors
+      if (error.message.includes('HTTP 5') || error.message.includes('NetworkError')) {
+        showRetryButton();
+      }
+    }
+    
+    // Show retry button for failed requests
+    function showRetryButton() {
+      const retryButton = document.createElement('div');
+      retryButton.className = 'quick-chip';
+      retryButton.style.marginTop = '8px';
+      retryButton.innerHTML = 'Thử lại';
+      retryButton.onclick = () => {
+        retryButton.remove();
+        sendMessage();
+      };
+      
+      // Add to the last message
+      const lastMessage = widgetMessages.lastElementChild;
+      if (lastMessage && lastMessage.querySelector('.message-bubble.bot')) {
+        lastMessage.querySelector('.message-bubble.bot').appendChild(retryButton);
+      }
+    }
+    
+    // ===== Message Formatting Functions =====
+    // Format bot message - convert Markdown to HTML for better display
+    function formatBotMessage(text) {
+      if (!text) return '';
+      
+      // Check if this is a specs/configuration table (thông tin cấu hình)
+      const hasSpecsTable = /\*\s*(Màn hình|Chip|RAM|Camera|Pin|Bộ nhớ):/i.test(text);
+      
+      if (hasSpecsTable) {
+        return formatSpecsTable(text);
+      }
+      
+      // Check if this is a price table message
+      const hasPriceTable = /[\d-]+GB\s*\/.*?—/.test(text) && text.includes(':');
+      
+      if (hasPriceTable) {
+        return formatPriceTable(text);
+      }
+      
+      // Split text into lines for processing (for non-table messages)
+      const lines = text.split('\n');
+      let html = '';
+      let inList = false;
+      
+      for (let i = 0; i < lines.length; i++) {
+        let line = lines[i];
+        const trimmedLine = line.trim();
+        
+        if (!trimmedLine) {
+          // Empty line - close list if open
+          if (inList) {
+            html += '</ul>';
+            inList = false;
+          }
+          html += '<br>';
+          continue;
+        }
+        
+        // Check for price item pattern (e.g., "512GB / Hồng — 15.550.000 VNĐ")
+        const isPriceItem = /^\d+GB\s*\//.test(trimmedLine) || /—\s*[\d.,]+\s*(VNĐ|triệu|Liên hệ)/.test(trimmedLine);
+        
+        // Check for category header (ends with colon and optionally has **bold**)
+        const isHeader = trimmedLine.endsWith(':');
+        
+        if (isHeader) {
+          // Close previous list if open
+          if (inList) {
+            html += '</ul>';
+            inList = false;
+          }
+          
+          // Format header (bold text)
+          const formattedHeader = trimmedLine.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+          html += `<div style="margin: 8px 0; font-weight: 600;">${formattedHeader}</div>`;
+          
+        } else if (isPriceItem) {
+          // This is a price item - add to list
+          if (!inList) {
+            html += '<ul style="margin: 4px 0 8px 20px; padding-left: 0; list-style: none;">';
+            inList = true;
+          }
+          
+          const formattedItem = trimmedLine.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+          html += `<li style="margin: 2px 0; padding-left: 0; position: relative;">
+                     <span style="color: #2b628f; position: absolute; left: -15px;">◦</span>
+                     ${formattedItem}
+                   </li>`;
+          
+        } else {
+          // Regular text
+          if (inList) {
+            html += '</ul>';
+            inList = false;
+          }
+          
+          const formattedLine = trimmedLine.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+          html += formattedLine + '<br>';
+        }
+      }
+      
+      // Close any remaining open list
+      if (inList) {
+        html += '</ul>';
+      }
+      
+      return html;
+    }
+    
+    // Format specs/configuration table
+    function formatSpecsTable(text) {
+      const lines = text.split('\n');
+      let html = '';
+      let introText = '';
+      let productName = '';
+      let specRows = [];
+      let url = '';
+      let outroText = '';
+      let inSpecsSection = false;
+      
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line) continue;
+        
+        // Extract product name (line without bullets)
+        if (!line.startsWith('*') && !inSpecsSection && !productName && !line.includes('URL')) {
+          if (line.includes('Điện thoại') || line.includes('thông tin cấu hình')) {
+            if (line.includes('Điện thoại')) {
+              const match = line.match(/(Điện thoại\s+[^:]+)/);
+              if (match) {
+                productName = match[1];
+                introText += line + '<br>';
+              } else {
+                introText += line + '<br>';
+              }
+            } else {
+              introText += line + '<br>';
+            }
+          } else if (!line.includes('ranking')) {
+            productName = line;
+          }
+          continue;
+        }
+        
+        // Check for URL
+        const urlMatch = line.match(/\*\s*URL[^:]*:\s*(.+)/i);
+        if (urlMatch) {
+          url = urlMatch[1].trim();
+          continue;
+        }
+        
+        // Check for spec item (e.g., "* Màn hình: ...")
+        const specMatch = line.match(/\*\s*([^:]+):\s*(.+)/);
+        if (specMatch) {
+          const [, specName, specValue] = specMatch;
+          // Skip ranking fields
+          if (!specName.toLowerCase().includes('ranking')) {
+            specRows.push({
+              name: specName.trim(),
+              value: specValue.trim()
+            });
+            inSpecsSection = true;
+          }
+          continue;
+        }
+        
+        // Other text
+        if (inSpecsSection && !line.startsWith('*')) {
+          outroText += line + '<br>';
+        }
+      }
+      
+      // Build HTML
+      if (introText) {
+        html += introText;
+      }
+      
+      if (specRows.length > 0) {
+        html += createSpecsTableHTML(productName || 'Thông số kỹ thuật', specRows);
+      }
+      
+      if (url) {
+        html += createProductURLButton(url);
+      }
+      
+      if (outroText) {
+        html += outroText;
+      }
+      
+      return html;
+    }
+    
+    // Create HTML table for specs data
+    function createSpecsTableHTML(productName, rows) {
+      if (rows.length === 0) return '';
+      
+      let html = `
+        <div style="margin: 12px 0;">
+          <div style="font-weight: 700; color: #1e293b; margin-bottom: 8px; font-size: 15px;">
+            📱 ${productName}
+          </div>
+          <div style="overflow-x: auto;">
+            <table style="width: 100%; border-collapse: collapse; background: linear-gradient(135deg, #f8fafc 0%, #ffffff 100%); border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.08);">
+              <thead>
+                <tr style="background: linear-gradient(135deg, #114473, #2b628f); color: white;">
+                  <th style="padding: 10px 12px; text-align: left; font-weight: 600; font-size: 13px; border-bottom: 2px solid #e5e7eb; width: 38%;">Thông số</th>
+                  <th style="padding: 10px 12px; text-align: left; font-weight: 600; font-size: 13px; border-bottom: 2px solid #e5e7eb;">Chi tiết</th>
+                </tr>
+              </thead>
+              <tbody>
+      `;
+      
+      rows.forEach((row, index) => {
+        const bgColor = index % 2 === 0 ? '#ffffff' : '#f8fafc';
+        
+        html += `
+          <tr style="background: ${bgColor}; transition: all 0.2s ease;">
+            <td style="padding: 10px 12px; border-bottom: 1px solid #e5e7eb; font-size: 13px; font-weight: 600; color: #114473; vertical-align: top;">
+              ${row.name}
+            </td>
+            <td style="padding: 10px 12px; border-bottom: 1px solid #e5e7eb; font-size: 13px; color: #1f2937; line-height: 1.6;">
+              ${row.value}
+            </td>
+          </tr>
+        `;
+      });
+      
+      html += `
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+      
+      return html;
+    }
+    
+    // Create product URL button
+    function createProductURLButton(url) {
+      return `
+        <div style="margin: 16px 0; text-align: center;">
+          <a href="${url}" target="_blank" rel="noopener noreferrer" 
+             style="display: inline-flex; align-items: center; gap: 8px; 
+                    background: linear-gradient(135deg, #114473, #2b628f); 
+                    color: white; text-decoration: none; 
+                    padding: 12px 24px; border-radius: 25px; 
+                    font-weight: 600; font-size: 14px;
+                    box-shadow: 0 4px 12px rgba(17,68,115,0.3);
+                    transition: all 0.3s ease;">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+              <polyline points="15 3 21 3 21 9"></polyline>
+              <line x1="10" y1="14" x2="21" y2="3"></line>
+            </svg>
+            Xem chi tiết sản phẩm
+          </a>
+        </div>
+      `;
+    }
+    
+    // Format price data as table
+    function formatPriceTable(text) {
+      const lines = text.split('\n');
+      let html = '';
+      let currentCategory = '';
+      let tableRows = [];
+      let introText = '';
+      let outroText = '';
+      let inPriceSection = false;
+      
+      // Extract category from intro text if available
+      const categoryFromIntro = text.match(/giá tham khảo\s+(.*?)\s+\(theo/i);
+      const defaultCategory = categoryFromIntro ? categoryFromIntro[1] : 'Bảng giá';
+      
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line) continue;
+        
+        // Check if this is a category header (contains ** and ends with :)
+        const categoryMatch = line.match(/\*\s*\*\*(.*?)\*\*:/);
+        if (categoryMatch) {
+          // Start new category
+          if (tableRows.length > 0 && currentCategory) {
+            // Output previous table
+            html += createPriceTableHTML(currentCategory, tableRows);
+            tableRows = [];
+          }
+          currentCategory = categoryMatch[1];
+          inPriceSection = true;
+          continue;
+        }
+        
+        // Check if this is a price item - support both formats:
+        // 1. "256GB / Hồng — 15.550.000 VNĐ" (old format)
+        // 2. "8-256GB / Xanh lá — 6.050.000 VNĐ" (new format with RAM-Storage)
+        const priceMatch = line.match(/\*\s*([\d-]+GB)\s*\/\s*([^—]+)\s*—\s*(.+)/);
+        if (priceMatch) {
+          const [, storage, color, price] = priceMatch;
+          tableRows.push({
+            storage: storage.trim(),
+            color: color.trim(),
+            price: price.trim()
+          });
+          inPriceSection = true;
+          continue;
+        }
+        
+        // Regular text (intro or outro)
+        if (!inPriceSection && !categoryMatch) {
+          introText += line + '<br>';
+        } else if (inPriceSection && tableRows.length > 0 && !priceMatch) {
+          outroText += line + '<br>';
+        } else if (!priceMatch && !categoryMatch) {
+          outroText += line + '<br>';
+        }
+      }
+      
+      // Output table if exists (use default category if none specified)
+      if (tableRows.length > 0) {
+        const finalCategory = currentCategory || defaultCategory;
+        html += createPriceTableHTML(finalCategory, tableRows);
+      }
+      
+      // Combine intro + tables + outro
+      return (introText || '') + html + (outroText || '');
+    }
+    
+    // Create HTML table for price data
+    function createPriceTableHTML(category, rows) {
+      if (rows.length === 0) return '';
+      
+      let html = `
+        <div style="margin: 12px 0;">
+          <div style="font-weight: 700; color: #1e293b; margin-bottom: 8px; font-size: 15px;">
+            📱 ${category}
+          </div>
+          <div style="overflow-x: auto;">
+            <table style="width: 100%; border-collapse: collapse; background: linear-gradient(135deg, #f8fafc 0%, #ffffff 100%); border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.08);">
+              <thead>
+                <tr style="background: linear-gradient(135deg, #114473, #2b628f); color: white;">
+                  <th style="padding: 10px 12px; text-align: left; font-weight: 600; font-size: 13px; border-bottom: 2px solid #e5e7eb;">Dung lượng</th>
+                  <th style="padding: 10px 12px; text-align: left; font-weight: 600; font-size: 13px; border-bottom: 2px solid #e5e7eb;">Màu sắc</th>
+                  <th style="padding: 10px 12px; text-align: right; font-weight: 600; font-size: 13px; border-bottom: 2px solid #e5e7eb;">Giá</th>
+                </tr>
+              </thead>
+              <tbody>
+      `;
+      
+      rows.forEach((row, index) => {
+        const bgColor = index % 2 === 0 ? '#ffffff' : '#f8fafc';
+        const priceColor = row.price.includes('Liên hệ') ? '#2b628f' : '#dc2626';
+        const priceWeight = row.price.includes('Liên hệ') ? '600' : '700';
+        
+        html += `
+          <tr style="background: ${bgColor}; transition: all 0.2s ease;">
+            <td style="padding: 10px 12px; border-bottom: 1px solid #e5e7eb; font-size: 14px; color: #374151;">
+              <span style="background: linear-gradient(135deg, #dbeafe, #bfdbfe); color: #1e40af; padding: 4px 8px; border-radius: 6px; font-weight: 600; font-size: 13px;">
+                ${row.storage}
+              </span>
+            </td>
+            <td style="padding: 10px 12px; border-bottom: 1px solid #e5e7eb; font-size: 14px; color: #1f2937;">
+              ${row.color}
+            </td>
+            <td style="padding: 10px 12px; border-bottom: 1px solid #e5e7eb; text-align: right; font-size: 14px; font-weight: ${priceWeight}; color: ${priceColor};">
+              ${row.price}
+            </td>
+          </tr>
+        `;
+      });
+      
+      html += `
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+      
+      return html;
+    }
+    
+    // Create product carousel
+    function createProductCarousel(products) {
+      const carousel = document.createElement('div');
+      carousel.className = 'product-carousel';
+      
+      products.forEach(product => {
+        const card = document.createElement('div');
+        card.className = 'product-card';
+        
+        card.innerHTML = `
+          <img src="${product.image || `https://picsum.photos/seed/${product.id}/200/150`}" alt="${product.name}">
+          <h4>${product.name}</h4>
+          <div class="price">${formatPrice(product.price)}</div>
+          <button class="btn" onclick="handleProductClick('${product.id}')">Mua ngay</button>
+        `;
+        
+        carousel.appendChild(card);
+      });
+      
+      return carousel;
+    }
+    
+    // Handle product click
+    function handleProductClick(productId) {
+      addMessage(`Tôi muốn mua sản phẩm ${productId}`, 'user');
+      // Send to Flowise API for proper response
+      sendMessage();
+    }
+    
+    // Format price
+    function formatPrice(price) {
+      if (typeof price === 'number') {
+        return price.toLocaleString('vi-VN') + '₫';
+      }
+      return price;
+    }
+    
+    // ===== Dashboard helper functions =====
+    function randomString(len = 12) {
+      const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
+      let s = '';
+      for (let i = 0; i < len; i++) s += chars[Math.floor(Math.random() * chars.length)];
+      return s;
+    }
+    
+    // ✅ Create hash from message content to prevent duplicates
+    function createMessageHash(text, sender = 'bot') {
+      const normalized = text.replace(/\s+/g, ' ').trim();
+      // Simple hash function (không dùng timestamp để có thể match với message từ polling)
+      let hash = 0;
+      for (let i = 0; i < normalized.length; i++) {
+        const char = normalized.charCodeAt(i);
+        hash = ((hash << 5) - hash) + char;
+        hash = hash & hash; // Convert to 32bit integer
+      }
+      return `${sender}_${Math.abs(hash)}`;
+    }
+    
+    function ensureDashboardSession() {
+      try {
+        dashboardUserId = localStorage.getItem('dashboard_user_id');
+        if (!dashboardUserId) {
+          dashboardUserId = 'user_' + randomString(16);
+          localStorage.setItem('dashboard_user_id', dashboardUserId);
+        }
+        dashboardSessionId = `${DASHBOARD_CONFIG.channel}:${dashboardUserId}`;
+      } catch (e) {
+        dashboardUserId = dashboardUserId || ('user_' + randomString(16));
+        dashboardSessionId = `${DASHBOARD_CONFIG.channel}:${dashboardUserId}`;
+      }
+      console.log('📱 Dashboard Session:', dashboardSessionId);
+    }
+    
+    // Gửi tin nhắn user vào Dashboard
+    async function dashboardSendInbound(text) {
+      try {
+        const url = `${DASHBOARD_CONFIG.base}/inbound/`;
+        const body = {
+          channel: DASHBOARD_CONFIG.channel,
+          user_id: dashboardUserId,
+          session_id: dashboardSessionId,
+          message: {
+            type: 'text',
+            text: text,
+            attachments: []
+          },
+          timestamp: Date.now(),
+          raw: {
+            source: 'test-widget',
+            user_agent: navigator.userAgent,
+            page_url: window.location.href
+          }
+        };
+        
+        console.log('📤 Sending to:', url);
+        console.log('📤 Body:', JSON.stringify(body, null, 2));
+        
+        console.log('📤 Headers:', {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${DASHBOARD_CONFIG.token}`
+        });
+        
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${DASHBOARD_CONFIG.token}`
+          },
+          body: JSON.stringify(body)
+        });
+        
+        console.log('📥 Inbound response:', res.status, res.statusText);
+        console.log('📥 Content-Type:', res.headers.get('content-type'));
+        
+        if (!res.ok) {
+          const errorText = await res.text();
+          console.error('❌ Inbound error:', errorText);
+          throw new Error(`HTTP ${res.status}: ${errorText}`);
+        }
+        
+        const contentType = res.headers.get('content-type');
+        if (contentType && contentType.includes('application/json')) {
+          const result = await res.json();
+          console.log('✅ Inbound success:', result);
+          return result;
+        } else {
+          const htmlText = await res.text();
+          console.error('❌ Inbound returned HTML:', htmlText.substring(0, 200));
+          throw new Error(`Server returned HTML instead of JSON: ${htmlText.substring(0, 100)}`);
+        }
+      } catch (error) {
+        console.error('Dashboard inbound error:', error);
+        throw error;
+      }
+    }
+    
+    // Gửi tin nhắn bot vào Dashboard (direction=out) - để lưu lịch sử
+    async function dashboardSendOutbound(text) {
+      try {
+        const url = `${DASHBOARD_CONFIG.base}/inbound/`; // Dùng chung endpoint với trailing slash
+        const body = {
+          channel: DASHBOARD_CONFIG.channel,
+          user_id: 'bot', // Đánh dấu là từ bot
+          session_id: dashboardSessionId,
+          message: {
+            type: 'text',
+            text: text,
+            attachments: []
+          },
+          timestamp: Date.now(),
+          raw: {
+            source: 'flowise-bot',
+            flow_id: FLOW_ID
+          }
+        };
+        
+        console.log('📤 Sending bot message to dashboard:', {
+          url: url,
+          session_id: dashboardSessionId,
+          text_preview: text.substring(0, 50)
+        });
+        
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${DASHBOARD_CONFIG.token}`
+          },
+          body: JSON.stringify(body)
+        });
+        
+        console.log('📡 Dashboard outbound response:', {
+          status: res.status,
+          statusText: res.statusText,
+          contentType: res.headers.get('content-type')
+        });
+        
+        if (!res.ok) {
+          const errorText = await res.text();
+          console.warn(`Dashboard outbound failed: ${res.status}`, errorText);
+          return null;
+        }
+        
+        const result = await res.json();
+        console.log('✅ Dashboard outbound success:', result);
+        return result;
+      } catch (error) {
+        console.error('❌ Dashboard outbound error:', error);
+        return null; // Never throw, always return null
+      }
+    }
+    
+    // Lấy conversation metadata từ Dashboard
+    async function dashboardGetConversation() {
+      try {
+        const url = `${DASHBOARD_CONFIG.base}/conversation?session_id=${encodeURIComponent(dashboardSessionId)}`;
+        const res = await fetch(url, {
+          method: 'GET',
+          headers: { 
+            'Authorization': `Bearer ${DASHBOARD_CONFIG.token}`
+          }
+        });
+        if (!res.ok) {
+          console.warn('Failed to get conversation:', res.status);
+          return null;
+        }
+        return await res.json();
+      } catch (err) {
+        console.warn('Error getting conversation:', err);
+        return null;
+      }
+    }
+    
+    // Lấy messages mới từ Dashboard (polling)
+    async function dashboardGetMessages(sinceTs = null) {
+      let url = `${DASHBOARD_CONFIG.base}/messages/?session_id=${encodeURIComponent(dashboardSessionId)}`;
+      if (sinceTs) {
+        url += `&since=${sinceTs}`;
+      }
+      
+      console.log('🔍 Fetching messages from:', url);
+      
+      const res = await fetch(url, {
+        method: 'GET',
+        headers: { 
+          'Authorization': `Bearer ${DASHBOARD_CONFIG.token}`
+        }
+      });
+      
+      console.log('📥 Messages response:', res.status, res.statusText);
+      console.log('📥 Content-Type:', res.headers.get('content-type'));
+      
+      if (!res.ok) {
+        const errorText = await res.text();
+        console.error('❌ Messages error:', errorText);
+        throw new Error(`get_messages ${res.status}: ${errorText}`);
+      }
+      
+      const contentType = res.headers.get('content-type');
+      if (contentType && contentType.includes('application/json')) {
+        return await res.json();
+      } else {
+        const htmlText = await res.text();
+        console.error('❌ Messages returned HTML:', htmlText.substring(0, 200));
+        throw new Error(`Server returned HTML instead of JSON: ${htmlText.substring(0, 100)}`);
+      }
+    }
+    
+    // ===== POLLING: Nhận tin nhắn từ Dashboard =====
+    let lastMessageTimestamp = null;
+    let pollingInterval = null;
+    let displayedMessageIds = new Set();
+    
+    function startDashboardPolling() {
+      if (pollingInterval) {
+        clearInterval(pollingInterval);
+        pollingInterval = null;
+      }
+      
+      console.log('🔄 Starting Dashboard polling...');
+      
+      // Poll every 10 seconds (giảm tần suất để tránh spam)
+      pollingInterval = setInterval(async () => {
+        if (!isWidgetOpen) {
+          return; // Only poll when widget is open
+        }
+        
+        try {
+          const result = await dashboardGetMessages(lastMessageTimestamp);
+          
+          if (result && result.messages && result.messages.length > 0) {
+            console.log(`📨 Received ${result.messages.length} new message(s) from Dashboard`);
+            
+            result.messages.forEach(msg => {
+              // Chỉ hiển thị tin nhắn từ agent (direction='out')
+              if (msg.direction === 'out' && !displayedMessageIds.has(msg.id)) {
+                addMessage(msg.text, 'bot');
+                displayedMessageIds.add(msg.id);
+                lastMessageTimestamp = msg.ts;
+              }
+            });
+          }
+        } catch (err) {
+          console.warn('Polling error:', err);
+        }
+      }, 10000); // 10 seconds
+    }
+    
+    function stopDashboardPolling() {
+      if (pollingInterval) {
+        console.log('⏸️ Stopping Dashboard polling');
+        clearInterval(pollingInterval);
+        pollingInterval = null;
+      }
+    }
+    
+    // Initialize
+    document.addEventListener('DOMContentLoaded', function() {
+      // Thêm event listener cho nút Gửi
+      const sendBtn = document.getElementById('widgetSend');
+      if (sendBtn) {
+        sendBtn.addEventListener('click', function(e) {
+          e.preventDefault();
+          e.stopPropagation();
+          sendMessage(e);
+          return false;
+        });
+      }
+      
+      // Thêm event listener cho input Enter key
+      const input = document.getElementById('widgetInput');
+      if (input) {
+        input.addEventListener('keydown', function(e) {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            e.stopPropagation();
+            sendMessage(e);
+            return false;
+          }
+        });
+      }
+      
+      // Show notification bubble on page load
+      setTimeout(() => {
+        showNotificationBubble();
+        autoHideNotification();
+      }, 2000);
+    });
+  </script>
+</body>
+</html>

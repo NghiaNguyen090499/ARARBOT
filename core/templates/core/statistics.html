@@ -1,0 +1,299 @@
+{% extends "core/base.html" %}
+{% load static %}
+
+{% block title %}Thống kê - ChatDash{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'core/css/statistics-ui4.css' %}?v=20260416-date2">
+{% endblock %}
+
+{% block content %}
+<section class="container stats-page" id="statisticsPage" data-statistics-url="{% url 'statistics' %}" data-sync-url="/facebook/sync-conversations/">
+    <header class="stats-hero">
+        <p class="stats-hero__eyebrow">Bảng điều khiển thống kê</p>
+        <div class="stats-hero__header">
+            <div class="stats-hero__copy">
+                <h1 class="stats-hero__title">Thống kê tổng quan</h1>
+                <p class="stats-hero__subtitle">Theo dõi hội thoại, xu hướng tin nhắn và tiến độ thu thập số điện thoại trong {{ contact_summary.period_label|default:"khoảng thời gian đã chọn" }}.</p>
+            </div>
+            <div class="stats-hero__actions">
+                <label class="stats-range-picker" for="timeRange">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 3h-1V1h-2v2H8V1H6v2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11z"></path></svg>
+                    <span>Khoảng thời gian</span>
+                    <select id="timeRange" name="days" form="statisticsFilterForm">
+                        <option value="1" {% if days == 1 %}selected{% endif %}>1 ngày</option>
+                        <option value="3" {% if days == 3 %}selected{% endif %}>3 ngày</option>
+                        <option value="7" {% if days == 7 %}selected{% endif %}>7 ngày</option>
+                        <option value="14" {% if days == 14 %}selected{% endif %}>14 ngày</option>
+                        <option value="30" {% if days == 30 %}selected{% endif %}>30 ngày</option>
+                        <option value="90" {% if days == 90 %}selected{% endif %}>90 ngày</option>
+                    </select>
+                </label>
+                <button type="button" class="btn btn-primary stats-action-btn" id="statisticsSyncBtn">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.01-.25 1.97-.7 2.8l1.46 1.46A7.93 7.93 0 0 0 20 12c0-4.42-3.58-8-8-8zm0 14c-3.31 0-6-2.69-6-6 0-1.01.25-1.97.7-2.8L5.24 7.74A7.93 7.93 0 0 0 4 12c0 4.42 3.58 8 8 8v3l4-4-4-4v3z"></path></svg>
+                    Đồng bộ
+                </button>
+                <button type="button" class="btn stats-btn-outline stats-action-btn" id="statisticsReloadBtn">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"></path></svg>
+                    Làm mới
+                </button>
+            </div>
+        </div>
+        <div class="stats-hero__footer">
+            <div class="stats-hero__chips" aria-label="Tóm tắt phạm vi thống kê">
+                <span class="stats-chip">{{ total_conversations|default:0 }} hội thoại</span>
+                <span class="stats-chip">{{ total_messages|default:0 }} tin nhắn</span>
+                <span class="stats-chip">{{ contact_summary.with_phone_count|default:0 }} khách có số điện thoại</span>
+            </div>
+            <span class="stats-sync-status" id="statisticsSyncStatus" role="status" aria-live="polite"></span>
+        </div>
+    </header>
+
+    <section class="stats-kpi-grid" aria-label="Chỉ số tổng quan">
+        <article class="stats-kpi-card stats-kpi-card--primary"><p class="stats-kpi-card__label">Tổng hội thoại</p><p class="stats-kpi-card__value">{{ total_conversations|default:0 }}</p><p class="stats-kpi-card__meta">{{ conversations_secondary_text }}</p></article>
+        <article class="stats-kpi-card stats-kpi-card--danger"><p class="stats-kpi-card__label">Tổng tin nhắn</p><p class="stats-kpi-card__value">{{ total_messages|default:0 }}</p><p class="stats-kpi-card__meta">{{ messages_secondary_text }}</p></article>
+        <article class="stats-kpi-card stats-kpi-card--success"><p class="stats-kpi-card__label">Tỷ lệ bot xử lý</p><p class="stats-kpi-card__value">{% if total_conversations > 0 %}{% widthratio mode_stats.bot|default:0 total_conversations 100 %}%{% else %}0%{% endif %}</p><p class="stats-kpi-card__meta">{{ mode_stats.human|default:0 }} do nhân viên xử lý</p></article>
+        <article class="stats-kpi-card stats-kpi-card--warning"><p class="stats-kpi-card__label">Đang hoạt động trong 24h</p><p class="stats-kpi-card__value">{{ active_conversations|default:0 }}</p><p class="stats-kpi-card__meta">KH: FB {{ customer_channel_stats.facebook|default:0 }} · Zalo {{ customer_channel_stats.zalo|default:0 }} · Web {{ customer_channel_stats.web|default:0 }}</p></article>
+    </section>
+
+    <div class="stats-layout">
+        <aside class="stats-sidebar">
+            <form id="statisticsFilterForm" class="card stats-filter-card" method="get" action="{% url 'statistics' %}">
+                <div class="stats-filter-card__header">
+                    <h2 class="stats-section-title">Bộ lọc thống kê</h2>
+                    <p class="stats-section-subtitle">Áp dụng cho thẻ số liệu, biểu đồ và bảng hội thoại.</p>
+                </div>
+                <div class="stats-field">
+                    <label class="stats-field__label" for="dateFrom">Từ ngày</label>
+                    <input type="date" class="component-input__control" id="dateFrom" name="date_from" value="{{ date_from|default:'' }}">
+                </div>
+                <div class="stats-field">
+                    <label class="stats-field__label" for="dateTo">Đến ngày</label>
+                    <input type="date" class="component-input__control" id="dateTo" name="date_to" value="{{ date_to|default:'' }}">
+                </div>
+                <div class="stats-field">
+                    <label class="stats-field__label" for="hasPhone">Trạng thái số điện thoại</label>
+                    <select class="component-input__control" id="hasPhone" name="has_phone">
+                        <option value="">Tất cả</option>
+                        <option value="yes" {% if has_phone == 'yes' %}selected{% endif %}>Có SĐT</option>
+                        <option value="no" {% if has_phone == 'no' %}selected{% endif %}>Chưa có SĐT</option>
+                    </select>
+                </div>
+                <div class="stats-field">
+                    <span class="stats-field__label">Chọn nhanh</span>
+                    <div class="stats-shortcuts" role="group" aria-label="Khoảng thời gian nhanh">
+                        <button type="button" class="stats-shortcuts__btn" data-quick-range="1">1 ngày</button>
+                        <button type="button" class="stats-shortcuts__btn" data-quick-range="3">3 ngày</button>
+                        <button type="button" class="stats-shortcuts__btn" data-quick-range="7">7 ngày</button>
+                        <button type="button" class="stats-shortcuts__btn" data-quick-range="14">14 ngày</button>
+                        <button type="button" class="stats-shortcuts__btn" data-quick-range="30">30 ngày</button>
+                    </div>
+                </div>
+                <div class="stats-filter-card__actions">
+                    <button type="submit" class="btn btn-primary">Áp dụng bộ lọc</button>
+                    <button type="button" class="btn stats-btn-outline" id="clearDateBtn">Xóa bộ lọc</button>
+                </div>
+            </form>
+        </aside>
+
+        <div class="stats-content">
+            <section class="stats-visual-grid" aria-label="Biểu đồ thống kê">
+                <article class="card stats-panel">
+                    <div class="stats-panel__header"><div><h2 class="stats-section-title">Xu hướng theo ngày</h2><p class="stats-section-subtitle">Tổng tin nhắn phát sinh theo từng ngày trong kỳ.</p></div></div>
+                    <div class="stats-panel__body">
+                        {% if daily_stats %}
+                        <div class="stats-chart stats-chart--daily" role="img" aria-label="Biểu đồ tin nhắn theo ngày">
+                            <div class="stats-bar-chart">
+                                {% for day in daily_stats %}
+                                <div class="stats-bar-item">
+                                    <div class="stats-bar" data-height="{{ day.bar_height }}" aria-label="{{ day.date }} có {{ day.messages|default:0 }} tin nhắn"><span class="stats-bar__value">{{ day.messages|default:0 }}</span></div>
+                                    <span class="stats-bar__label">{{ day.date }}</span>
+                                </div>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% else %}
+                        <div class="component-empty-state stats-empty-state"><div class="component-empty-state__title">Chưa có dữ liệu biểu đồ</div><div class="component-empty-state__description">Không có tin nhắn nào trong khoảng thời gian đang chọn.</div></div>
+                        {% endif %}
+                    </div>
+                </article>
+
+                <article class="card stats-panel">
+                    <div class="stats-panel__header"><div><h2 class="stats-section-title">Tin nhắn theo kênh</h2><p class="stats-section-subtitle">So sánh Facebook, Zalo và Web trong 7 ngày gần nhất.</p></div></div>
+                    <div class="stats-panel__body">
+                        {% if total_messages > 0 and daily_stats %}
+                        <div class="stats-chart stats-chart--channels" role="img" aria-label="Biểu đồ tin nhắn theo kênh">
+                            <div class="stats-channel-chart">
+                                {% for day in daily_stats|slice:":7" %}
+                                {% with fb=day.messages_by_channel.facebook|default:0 zalo=day.messages_by_channel.zalo|default:0 web=day.messages_by_channel.web|default:0 %}
+                                <div class="stats-channel-chart__day">
+                                    <div class="stats-channel-chart__bars">
+                                        {% if fb > 0 %}<div class="stats-channel-bar stats-channel-bar--facebook" data-value="{{ fb }}" aria-label="Facebook ngày {{ day.date }} có {{ fb }} tin nhắn"><span class="stats-channel-bar__value">{{ fb }}</span></div>{% endif %}
+                                        {% if zalo > 0 %}<div class="stats-channel-bar stats-channel-bar--zalo" data-value="{{ zalo }}" aria-label="Zalo ngày {{ day.date }} có {{ zalo }} tin nhắn"><span class="stats-channel-bar__value">{{ zalo }}</span></div>{% endif %}
+                                        {% if web > 0 %}<div class="stats-channel-bar stats-channel-bar--web" data-value="{{ web }}" aria-label="Web ngày {{ day.date }} có {{ web }} tin nhắn"><span class="stats-channel-bar__value">{{ web }}</span></div>{% endif %}
+                                    </div>
+                                    <span class="stats-channel-chart__label">{{ day.date }}</span>
+                                </div>
+                                {% endwith %}
+                                {% endfor %}
+                            </div>
+                        </div>
+                        <div class="stats-chart-legend">
+                            <span class="stats-chart-legend__item"><i class="stats-chart-legend__dot stats-chart-legend__dot--facebook" aria-hidden="true"></i> Facebook</span>
+                            <span class="stats-chart-legend__item"><i class="stats-chart-legend__dot stats-chart-legend__dot--zalo" aria-hidden="true"></i> Zalo</span>
+                            <span class="stats-chart-legend__item"><i class="stats-chart-legend__dot stats-chart-legend__dot--web" aria-hidden="true"></i> Web</span>
+                        </div>
+                        {% else %}
+                        <div class="component-empty-state stats-empty-state"><div class="component-empty-state__title">Chưa có dữ liệu kênh</div><div class="component-empty-state__description">Cần có tin nhắn trong kỳ để hiển thị biểu đồ so sánh theo kênh.</div></div>
+                        {% endif %}
+                    </div>
+                </article>
+            </section>
+
+            <section class="card stats-panel stats-panel--table" aria-labelledby="recentConversationsTitle">
+                <div class="stats-panel__header stats-panel__header--stacked">
+                    <div>
+                        <h2 class="stats-section-title" id="recentConversationsTitle">Hội thoại gần đây</h2>
+                        <p class="stats-section-subtitle">{{ recent_conversations|length }} / {{ page_obj.paginator.count|default:0 }} hội thoại trong kết quả hiện tại.</p>
+                    </div>
+                </div>
+                <div class="stats-panel__body stats-panel__body--spacious">
+                    <div class="stats-contact-grid" aria-label="Tóm tắt liên hệ">
+                        <article class="stats-contact-card stats-contact-card--info"><p class="stats-contact-card__label">Đã nhắn</p><p class="stats-contact-card__value">{{ contact_summary.total_contacted|default:0 }}</p></article>
+                        <article class="stats-contact-card stats-contact-card--success"><p class="stats-contact-card__label">Có SĐT</p><p class="stats-contact-card__value">{{ contact_summary.with_phone_count|default:0 }}</p></article>
+                        <article class="stats-contact-card stats-contact-card--warning"><p class="stats-contact-card__label">Chờ SĐT</p><p class="stats-contact-card__value">{{ contact_summary.pending_phone_count|default:0 }}</p></article>
+                        <article class="stats-contact-card stats-contact-card--danger"><p class="stats-contact-card__label">Mất dấu</p><p class="stats-contact-card__value">{{ contact_summary.cannot_get_phone_count|default:0 }}</p></article>
+                    </div>
+
+                    {% if contact_summary.cannot_get_phone_people %}
+                    <div class="stats-people-grid">
+                        <section class="stats-people-panel stats-people-panel--danger" aria-labelledby="failedPhoneTitle">
+                            <div class="stats-people-panel__header"><h3 class="stats-people-panel__title" id="failedPhoneTitle">Không xin được</h3><span class="stats-people-panel__count">{{ contact_summary.cannot_get_phone_count|default:0 }}</span></div>
+                            <div class="stats-people-panel__list">
+                                {% for person in contact_summary.cannot_get_phone_people %}
+                                <a href="{{ person.chat_link }}" target="_blank" rel="noopener noreferrer" class="stats-person-chip stats-person-chip--danger">
+                                    <span class="stats-person-chip__name">{{ person.name }}</span>
+                                    <span class="stats-channel-badge stats-channel-badge--{{ person.channel_code }}">{{ person.channel }}</span>
+                                </a>
+                                {% endfor %}
+                            </div>
+                        </section>
+                    </div>
+                    {% endif %}
+
+                    <p class="stats-table-hint" id="statsTableHint">Cuộn ngang để xem đầy đủ các cột trên màn hình nhỏ.</p>
+                    <div class="stats-table-wrap" role="region" aria-labelledby="recentConversationsTitle" aria-describedby="statsTableHint" tabindex="0">
+                        {% if recent_conversations and recent_conversations|length > 0 %}
+                        <table class="stats-table">
+                            <caption class="sr-only">Danh sách hội thoại gần đây với trạng thái số điện thoại, nhu cầu và đường dẫn chi tiết.</caption>
+                            <thead>
+                                <tr>
+                                    <th scope="col">STT</th>
+                                    <th scope="col">Ngày</th>
+                                    <th scope="col">Tên khách hàng</th>
+                                    <th scope="col">SĐT</th>
+                                    <th scope="col">Trạng thái</th>
+                                    <th scope="col">Nhu cầu</th>
+                                    <th scope="col">Cửa hàng</th>
+                                    <th scope="col">Kênh</th>
+                                    <th scope="col">Liên kết</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for conv in recent_conversations %}
+                                <tr>
+                                    <th scope="row">{{ conv.row_number }}</th>
+                                    <td class="stats-table__date-cell">
+                                        <span class="stats-table__date-text" title="{{ conv.date|default:'-' }}">{{ conv.date|default:"-" }}</span>
+                                    </td>
+                                    <td>{{ conv.customer_name|default:"-" }}</td>
+                                    <td class="stats-table__mono">{{ conv.customer_phone|default:"-" }}</td>
+                                    <td>
+                                        <span class="stats-phone-badge stats-phone-badge--{{ conv.phone_status_code }}">{{ conv.phone_status_label }}</span>
+                                        {% if conv.lead_status_label and conv.phone_status_code != 'has_phone' %}
+                                        <div class="stats-phone-badge__hint">Lead: {{ conv.lead_status_label }}</div>
+                                        {% endif %}
+                                    </td>
+                                    <td class="stats-table__needs-cell">
+                                        {% if conv.customer_needs_list or conv.customer_needs %}
+                                        <button type="button" class="stats-needs-trigger" data-open-needs-modal data-customer-name="{{ conv.customer_name|default:'-'|escape }}" data-customer-needs="{{ conv.customer_needs|default:''|escape }}" data-customer-needs-list="{{ conv.customer_needs_list_json|default:'[]'|escape }}" aria-haspopup="dialog" aria-controls="customerNeedsModal">
+                                            <span class="stats-needs-trigger__text">{% if conv.customer_needs_list %}{{ conv.customer_needs_list|first|truncatewords:8 }}{% elif conv.customer_needs %}{{ conv.customer_needs|truncatewords:8 }}{% endif %}</span>
+                                        </button>
+                                        {% else %}
+                                        <span class="stats-muted">-</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>{{ conv.store_location|default:"-" }}</td>
+                                    <td><span class="stats-channel-badge stats-channel-badge--{{ conv.channel_code }}">{{ conv.channel }}</span></td>
+                                    <td><a href="{{ conv.chat_link }}" target="_blank" rel="noopener noreferrer" class="stats-link-btn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.9 12c0-1.71 1.39-3.1 3.1-3.1h4V7H7c-2.76 0-5 2.24-5 5s2.24 5 5 5h4v-1.9H7c-1.71 0-3.1-1.39-3.1-3.1zM8 13h8v-2H8v2zm9-6h-4v1.9h4c1.71 0 3.1 1.39 3.1 3.1s-1.39 3.1-3.1 3.1h-4V17h4c2.76 0 5-2.24 5-5s-2.24-5-5-5z"></path></svg>Xem</a></td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                        {% else %}
+                        <div class="component-empty-state stats-empty-state"><div class="component-empty-state__title">Chưa có dữ liệu hội thoại</div><div class="component-empty-state__description">Hãy bắt đầu chat từ Facebook, Zalo hoặc Web để hiển thị lịch sử tại đây.</div></div>
+                        {% endif %}
+                    </div>
+
+                    {% if page_obj and page_obj.has_other_pages %}
+                    <nav class="stats-pagination" aria-label="Phân trang hội thoại">
+                        {% if page_obj.has_previous %}
+                        <a href="?page={{ page_obj.previous_page_number }}&days={{ days }}{% if date_from %}&date_from={{ date_from }}{% endif %}{% if date_to %}&date_to={{ date_to }}{% endif %}{% if has_phone %}&has_phone={{ has_phone }}{% endif %}" class="stats-pagination__link">« Trước</a>
+                        {% endif %}
+                        <span class="stats-pagination__current">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+                        {% if page_obj.has_next %}
+                        <a href="?page={{ page_obj.next_page_number }}&days={{ days }}{% if date_from %}&date_from={{ date_from }}{% endif %}{% if date_to %}&date_to={{ date_to }}{% endif %}{% if has_phone %}&has_phone={{ has_phone }}{% endif %}" class="stats-pagination__link">Sau »</a>
+                        {% endif %}
+                    </nav>
+                    {% endif %}
+                </div>
+            </section>
+
+            <section class="card stats-panel stats-export" aria-labelledby="statsExportTitle">
+                <div class="stats-panel__header"><div><h2 class="stats-section-title" id="statsExportTitle">Xuất dữ liệu</h2><p class="stats-section-subtitle">Tải dữ liệu hội thoại theo session hoặc chi tiết từng tin nhắn.</p></div></div>
+                <div class="stats-panel__body stats-export__body">
+                    <div class="stats-export__group">
+                        <h3 class="stats-export__title">Theo session (nguyên đoạn chat)</h3>
+                        <div class="stats-export__actions">
+                            <a href="{% url 'export_conversations_by_session' %}" class="btn btn-primary stats-export__btn">Tất cả</a>
+                            <a href="{% url 'export_conversations_by_session' %}?{{ current_export_query }}" class="btn stats-btn-outline stats-export__btn">Theo bộ lọc</a>
+                            <a href="{% url 'export_conversations_by_session' %}?days=7" class="btn stats-btn-outline stats-export__btn">7 ngày</a>
+                            <a href="{% url 'export_conversations_by_session' %}?days=30" class="btn stats-btn-outline stats-export__btn">30 ngày</a>
+                            <a href="{% url 'export_conversations_by_session' %}?channel=facebook" class="btn stats-btn-outline stats-export__btn">Facebook</a>
+                            <a href="{% url 'export_conversations_by_session' %}?channel=zalo" class="btn stats-btn-outline stats-export__btn">Zalo</a>
+                        </div>
+                    </div>
+                    <div class="stats-export__group">
+                        <h3 class="stats-export__title">Chi tiết (từng tin nhắn)</h3>
+                        <div class="stats-export__actions">
+                            <a href="{% url 'export_conversations' %}" class="btn stats-btn-outline stats-export__btn">Tất cả</a>
+                            <a href="{% url 'export_conversations' %}?{{ current_export_query }}" class="btn btn-primary stats-export__btn">Theo bộ lọc</a>
+                            <a href="{% url 'export_conversations' %}?days=7" class="btn stats-btn-outline stats-export__btn">7 ngày</a>
+                            <a href="{% url 'export_conversations' %}?days=30" class="btn stats-btn-outline stats-export__btn">30 ngày</a>
+                            <a href="{% url 'export_conversations' %}?channel=facebook" class="btn stats-btn-outline stats-export__btn">Facebook</a>
+                            <a href="{% url 'export_conversations' %}?channel=zalo" class="btn stats-btn-outline stats-export__btn">Zalo</a>
+                            <a href="{% url 'export_conversations' %}?channel=web" class="btn stats-btn-outline stats-export__btn">Web</a>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+</section>
+
+<div class="stats-modal-backdrop" id="customerNeedsModal" hidden>
+    <div class="stats-modal" role="dialog" aria-modal="true" aria-labelledby="customerNeedsModalTitle" aria-describedby="customerNeedsModalBody" tabindex="-1">
+        <div class="stats-modal__header">
+            <h2 class="stats-modal__title" id="customerNeedsModalTitle">Nhu cầu khách hàng</h2>
+            <button type="button" class="stats-modal__close" data-close-modal aria-label="Đóng hộp thoại nhu cầu khách hàng">×</button>
+        </div>
+        <div class="stats-modal__body" id="customerNeedsModalBody">
+            <p class="stats-modal__placeholder">Chọn một khách hàng để xem nhu cầu chi tiết.</p>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'core/js/statistics-ui2.js' %}" defer></script>
+{% endblock %}

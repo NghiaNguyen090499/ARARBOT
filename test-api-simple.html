@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Test API Simple</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 20px;
+      background: #f5f5f5;
+    }
+    .container {
+      background: white;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    }
+    .test-section {
+      margin: 20px 0;
+      padding: 15px;
+      border: 1px solid #ddd;
+      border-radius: 5px;
+    }
+    .test-section h3 {
+      margin-top: 0;
+      color: #333;
+    }
+    button {
+      background: #4f46e5;
+      color: white;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 5px;
+      cursor: pointer;
+      margin: 5px;
+    }
+    button:hover {
+      background: #3730a3;
+    }
+    .result {
+      margin-top: 10px;
+      padding: 10px;
+      border-radius: 5px;
+      font-family: monospace;
+      white-space: pre-wrap;
+    }
+    .success {
+      background: #d1fae5;
+      border: 1px solid #10b981;
+      color: #065f46;
+    }
+    .error {
+      background: #fee2e2;
+      border: 1px solid #ef4444;
+      color: #991b1b;
+    }
+    .info {
+      background: #dbeafe;
+      border: 1px solid #3b82f6;
+      color: #1e40af;
+    }
+    input {
+      width: 100%;
+      padding: 8px;
+      margin: 5px 0;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🧪 Test API Connection</h1>
+    <p>Test kết nối với dashboard API tại <strong>https://chat.mobilecity.vn/</strong></p>
+    
+    <div class="test-section">
+      <h3>1. Cấu hình</h3>
+      <input type="text" id="apiBase" placeholder="API Base URL" value="https://chat.mobilecity.vn/api">
+      <input type="text" id="apiToken" placeholder="API Token" value="REQUIRED_API_TOKEN_AT_RUNTIME">
+      <button onclick="testBasicConnection()">Test Basic Connection</button>
+      <button onclick="testAlternativeUrls()">Test Alternative URLs</button>
+      <div id="basicResult" class="result"></div>
+    </div>
+    
+    <div class="test-section">
+      <h3>2. Test API Endpoints</h3>
+      <button onclick="testApiInfo()">Test /api</button>
+      <button onclick="testInbound()">Test /api/inbound</button>
+      <button onclick="testMessages()">Test /api/messages</button>
+      <div id="endpointResult" class="result"></div>
+    </div>
+    
+    <div class="test-section">
+      <h3>3. Test Gửi Tin Nhắn</h3>
+      <input type="text" id="testMessage" placeholder="Tin nhắn test" value="Xin chào, đây là test!">
+      <button onclick="sendTestMessage()">Gửi Tin Nhắn</button>
+      <div id="messageResult" class="result"></div>
+    </div>
+    
+    <div class="test-section">
+      <h3>4. Test Polling Messages</h3>
+      <button onclick="startPolling()">Bắt đầu Polling</button>
+      <button onclick="stopPolling()">Dừng Polling</button>
+      <div id="pollingResult" class="result"></div>
+    </div>
+  </div>
+
+  <script>
+    let pollingInterval = null;
+    let sessionId = 'web:test_' + Math.random().toString(36).substr(2, 9);
+    
+    function getApiBase() {
+      return document.getElementById('apiBase').value;
+    }
+    
+    function getApiToken() {
+      return document.getElementById('apiToken').value;
+    }
+    
+    function showResult(elementId, message, type = 'info') {
+      const element = document.getElementById(elementId);
+      element.textContent = message;
+      element.className = `result ${type}`;
+    }
+    
+    async function testBasicConnection() {
+      const apiBase = getApiBase();
+      showResult('basicResult', 'Đang test kết nối...', 'info');
+      
+      try {
+        // Test 1: Basic connectivity without auth first
+        let result = `Testing: ${apiBase}\n\n`;
+        
+        // Test without auth
+        try {
+          const responseNoAuth = await fetch(apiBase, { method: 'GET' });
+          result += `Without Auth - Status: ${responseNoAuth.status}\n`;
+          result += `Content-Type: ${responseNoAuth.headers.get('content-type')}\n`;
+          
+          if (responseNoAuth.headers.get('content-type')?.includes('text/html')) {
+            const htmlText = await responseNoAuth.text();
+            result += `HTML Response (first 200 chars): ${htmlText.substring(0, 200)}\n\n`;
+          }
+        } catch (e) {
+          result += `No Auth Error: ${e.message}\n\n`;
+        }
+        
+        // Test with auth
+        try {
+          const response = await fetch(apiBase, {
+            method: 'GET',
+            headers: {
+              'Authorization': `Bearer ${getApiToken()}`
+            }
+          });
+          
+          result += `With Auth - Status: ${response.status}\n`;
+          result += `Content-Type: ${response.headers.get('content-type')}\n`;
+          
+          if (response.ok) {
+            const data = await response.json();
+            result += `Response: ${JSON.stringify(data, null, 2)}`;
+            showResult('basicResult', result, 'success');
+          } else {
+            const errorText = await response.text();
+            result += `Error: ${errorText}`;
+            showResult('basicResult', result, 'error');
+          }
+        } catch (authError) {
+          result += `Auth Error: ${authError.message}`;
+          showResult('basicResult', result, 'error');
+        }
+        
+      } catch (error) {
+        showResult('basicResult', `Connection Error: ${error.message}`, 'error');
+      }
+    }
+    
+    async function testApiInfo() {
+      const apiBase = getApiBase();
+      showResult('endpointResult', 'Testing /api...', 'info');
+      
+      try {
+        const response = await fetch(`${apiBase}/`, {
+          method: 'GET',
+          headers: {
+            'Authorization': `Bearer ${getApiToken()}`
+          }
+        });
+        
+        if (response.ok) {
+          const data = await response.json();
+          showResult('endpointResult', `✅ /api OK\n${JSON.stringify(data, null, 2)}`, 'success');
+        } else {
+          const errorText = await response.text();
+          showResult('endpointResult', `❌ /api Error: ${response.status}\n${errorText}`, 'error');
+        }
+      } catch (error) {
+        showResult('endpointResult', `❌ /api Connection Error: ${error.message}`, 'error');
+      }
+    }
+    
+    async function testInbound() {
+      const apiBase = getApiBase();
+      showResult('endpointResult', 'Testing /api/inbound...', 'info');
+      
+      try {
+        const testData = {
+          channel: 'web',
+          user_id: 'test_user',
+          session_id: sessionId,
+          message: {
+            type: 'text',
+            text: 'Test message',
+            attachments: []
+          },
+          timestamp: Date.now(),
+          raw: {
+            source: 'test-page'
+          }
+        };
+        
+        const response = await fetch(`${apiBase}/inbound/`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${getApiToken()}`
+          },
+          body: JSON.stringify(testData)
+        });
+        
+        if (response.ok) {
+          const data = await response.json();
+          showResult('endpointResult', `✅ /api/inbound OK\n${JSON.stringify(data, null, 2)}`, 'success');
+        } else {
+          const errorText = await response.text();
+          showResult('endpointResult', `❌ /api/inbound Error: ${response.status}\n${errorText}`, 'error');
+        }
+      } catch (error) {
+        showResult('endpointResult', `❌ /api/inbound Connection Error: ${error.message}`, 'error');
+      }
+    }
+    
+    async function testMessages() {
+      const apiBase = getApiBase();
+      showResult('endpointResult', 'Testing /api/messages...', 'info');
+      
+      try {
+        const response = await fetch(`${apiBase}/messages/?session_id=${encodeURIComponent(sessionId)}`, {
+          method: 'GET',
+          headers: {
+            'Authorization': `Bearer ${getApiToken()}`
+          }
+        });
+        
+        if (response.ok) {
+          const data = await response.json();
+          showResult('endpointResult', `✅ /api/messages OK\n${JSON.stringify(data, null, 2)}`, 'success');
+        } else {
+          const errorText = await response.text();
+          showResult('endpointResult', `❌ /api/messages Error: ${response.status}\n${errorText}`, 'error');
+        }
+      } catch (error) {
+        showResult('endpointResult', `❌ /api/messages Connection Error: ${error.message}`, 'error');
+      }
+    }
+    
+    async function sendTestMessage() {
+      const apiBase = getApiBase();
+      const message = document.getElementById('testMessage').value;
+      showResult('messageResult', 'Đang gửi tin nhắn...', 'info');
+      
+      try {
+        const testData = {
+          channel: 'web',
+          user_id: 'test_user',
+          session_id: sessionId,
+          message: {
+            type: 'text',
+            text: message,
+            attachments: []
+          },
+          timestamp: Date.now(),
+          raw: {
+            source: 'test-page'
+          }
+        };
+        
+        const response = await fetch(`${apiBase}/inbound/`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${getApiToken()}`
+          },
+          body: JSON.stringify(testData)
+        });
+        
+        if (response.ok) {
+          const data = await response.json();
+          showResult('messageResult', `✅ Tin nhắn đã gửi thành công!\n${JSON.stringify(data, null, 2)}`, 'success');
+        } else {
+          const errorText = await response.text();
+          showResult('messageResult', `❌ Lỗi gửi tin nhắn: ${response.status}\n${errorText}`, 'error');
+        }
+      } catch (error) {
+        showResult('messageResult', `❌ Lỗi kết nối: ${error.message}`, 'error');
+      }
+    }
+    
+    function startPolling() {
+      if (pollingInterval) {
+        showResult('pollingResult', 'Polling đã chạy rồi!', 'info');
+        return;
+      }
+      
+      showResult('pollingResult', 'Bắt đầu polling...', 'info');
+      
+      pollingInterval = setInterval(async () => {
+        try {
+          const apiBase = getApiBase();
+          const response = await fetch(`${apiBase}/messages/?session_id=${encodeURIComponent(sessionId)}`, {
+            method: 'GET',
+            headers: {
+              'Authorization': `Bearer ${getApiToken()}`
+            }
+          });
+          
+          if (response.ok) {
+            const data = await response.json();
+            if (data.messages && data.messages.length > 0) {
+              showResult('pollingResult', `📨 Nhận được ${data.messages.length} tin nhắn mới:\n${JSON.stringify(data.messages, null, 2)}`, 'success');
+            } else {
+              showResult('pollingResult', `⏰ Polling... (${new Date().toLocaleTimeString()}) - Chưa có tin nhắn mới`, 'info');
+            }
+          } else {
+            showResult('pollingResult', `❌ Polling error: ${response.status}`, 'error');
+          }
+        } catch (error) {
+          showResult('pollingResult', `❌ Polling error: ${error.message}`, 'error');
+        }
+      }, 5000);
+    }
+    
+    function stopPolling() {
+      if (pollingInterval) {
+        clearInterval(pollingInterval);
+        pollingInterval = null;
+        showResult('pollingResult', '✅ Đã dừng polling', 'success');
+      } else {
+        showResult('pollingResult', 'Polling chưa chạy', 'info');
+      }
+    }
+    
+    async function testAlternativeUrls() {
+      showResult('basicResult', 'Testing alternative URLs...', 'info');
+      
+      const alternatives = [
+        'https://chat.mobilecity.vn/api',
+        'https://chat.mobilecity.vn/',
+        'https://chat.mobilecity.vn/api/',
+        'https://chat.mobilecity.vn/api/inbound',
+        'https://chat.mobilecity.vn/api/messages'
+      ];
+      
+      let result = 'Testing alternative URLs:\n\n';
+      
+      for (const url of alternatives) {
+        try {
+          result += `Testing: ${url}\n`;
+          const response = await fetch(url, { method: 'GET' });
+          result += `  Status: ${response.status}\n`;
+          result += `  Content-Type: ${response.headers.get('content-type')}\n`;
+          
+          if (response.headers.get('content-type')?.includes('text/html')) {
+            const htmlText = await response.text();
+            if (htmlText.includes('<!DOCTYPE')) {
+              result += `  → HTML page (likely 404 or error page)\n`;
+            } else {
+              result += `  → HTML content: ${htmlText.substring(0, 100)}...\n`;
+            }
+          } else {
+            result += `  → Non-HTML response\n`;
+          }
+          result += '\n';
+        } catch (error) {
+          result += `  Error: ${error.message}\n\n`;
+        }
+      }
+      
+      showResult('basicResult', result, 'info');
+    }
+    
+    // Auto-test on page load
+    window.addEventListener('load', () => {
+      showResult('basicResult', 'Sẵn sàng test! Click "Test Basic Connection" để bắt đầu.', 'info');
+    });
+  </script>
+</body>
+</html>

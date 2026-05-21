@@ -1,0 +1,33 @@
+{% with resolved_variant=variant|default:"card" %}
+<div class="component-skeleton component-skeleton--{{ resolved_variant }}{% if class_name %} {{ class_name }}{% endif %}">
+    {% if resolved_variant == "list" %}
+    <div class="component-skeleton__row">
+        <div class="component-skeleton__avatar"></div>
+        <div class="component-skeleton__body">
+            <div class="component-skeleton__line component-skeleton__line--short"></div>
+            <div class="component-skeleton__line component-skeleton__line--medium"></div>
+        </div>
+    </div>
+    <div class="component-skeleton__row">
+        <div class="component-skeleton__avatar"></div>
+        <div class="component-skeleton__body">
+            <div class="component-skeleton__line component-skeleton__line--short"></div>
+            <div class="component-skeleton__line"></div>
+        </div>
+    </div>
+    {% elif resolved_variant == "message" %}
+    <div class="component-skeleton__row">
+        <div class="component-skeleton__avatar"></div>
+        <div class="component-skeleton__block"></div>
+    </div>
+    <div class="component-skeleton__row">
+        <div class="component-skeleton__avatar"></div>
+        <div class="component-skeleton__block"></div>
+    </div>
+    {% else %}
+    <div class="component-skeleton__block"></div>
+    <div class="component-skeleton__line component-skeleton__line--medium"></div>
+    <div class="component-skeleton__line"></div>
+    {% endif %}
+</div>
+{% endwith %}

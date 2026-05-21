@@ -1,0 +1,152 @@
+{
+  "name": "Facebook Inbound → (bot/human) → Flowise → FB Send",
+  "nodes": [
+    {
+      "id": "FB_VERIFY",
+      "name": "Webhook Verify (GET /fb)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [120, 120],
+      "parameters": {
+        "path": "fb",
+        "methods": ["GET"],
+        "responseMode": "lastNode"
+      }
+    },
+    {
+      "id": "RESP_VERIFY",
+      "name": "Respond hub.challenge",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [340, 120],
+      "parameters": {
+        "responseBody": "={{$json.query[\"hub.challenge\"] || \"ok\"}}"
+      }
+    },
+    {
+      "id": "FB_WEBHOOK",
+      "name": "Facebook Webhook (POST /fb)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [120, 320],
+      "parameters": {
+        "path": "fb",
+        "methods": ["POST"],
+        "responseMode": "lastNode",
+        "options": { "rawBody": true }
+      }
+    },
+    {
+      "id": "FB_VERIFY_NORMALIZE",
+      "name": "Verify + Normalize",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 2,
+      "position": [340, 320],
+      "parameters": {
+        "functionCode": "const crypto = require('crypto');\nconst sig = $json.headers['x-hub-signature-256'] || '';\nconst expected = 'sha256=' + crypto.createHmac('sha256', $env.FB_APP_SECRET).update($json.rawBody).digest('hex');\nif (sig !== expected) throw new Error('Invalid FB signature');\nconst entry = $json.body.entry?.[0]?.messaging?.[0] || {};\nconst userId = entry.sender?.id;\nconst text = entry.message?.text || '';\nreturn [{ json: { channel: 'facebook', userId, sessionId: `facebook:${userId}`, message: { type: 'text', text }, timestamp: Date.now(), raw: $json.body } }];"
+      }
+    },
+    {
+      "id": "FB_GET_MODE",
+      "name": "Get mode (Data Store)",
+      "type": "n8n-nodes-base.dataStore",
+      "typeVersion": 1,
+      "position": [560, 320],
+      "parameters": {
+        "operation": "get",
+        "dataStoreId": "REPLACE_WITH_DATA_STORE_ID",
+        "key": "={{$json.sessionId}}"
+      }
+    },
+    {
+      "id": "FB_RESOLVE_MODE",
+      "name": "Resolve mode",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 2,
+      "position": [780, 320],
+      "parameters": {
+        "functionCode": "const base = $item(0).$node[\"Verify + Normalize\"].json;\nconst mode = $json.value && $json.value.mode ? $json.value.mode : 'bot';\nreturn [{ json: { ...base, mode } }];"
+      }
+    },
+    {
+      "id": "FB_IF_HUMAN",
+      "name": "mode == human ?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1000, 320],
+      "parameters": {
+        "conditions": { "boolean": [ { "value1": "={{$json.mode === 'human'}}"} ] }
+      }
+    },
+    {
+      "id": "FB_HUMAN_REPLY",
+      "name": "FB Send (human msg)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [1220, 220],
+      "parameters": {
+        "url": "https://graph.facebook.com/v19.0/me/messages?access_token={{$env.FB_PAGE_TOKEN}}",
+        "method": "POST",
+        "jsonParameters": true,
+        "bodyParametersJson": "{\"recipient\":{\"id\":\"={{$json.userId}}\"},\"message\":{\"text\":\"👩‍💻 Nhân viên đang hỗ trợ bạn, vui lòng chờ…\"}}"
+      }
+    },
+    {
+      "id": "FB_FLOWISE",
+      "name": "HTTP → Flowise",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [1220, 420],
+      "parameters": {
+        "url": "={{$env.FLOWISE_URL}}",
+        "method": "POST",
+        "jsonParameters": true,
+        "options": { "timeout": 120000 },
+        "bodyParametersJson": "{\"question\":\"={{$json.message.text}}\",\"overrideConfig\":{\"sessionId\":\"={{$json.sessionId}}\"},\"streaming\":false}"
+      }
+    },
+    {
+      "id": "FB_MAP",
+      "name": "Map answer",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 2,
+      "position": [1440, 420],
+      "parameters": {
+        "functionCode": "return [{ json: { userId: $item(0).$node[\"Resolve mode\"].json.userId, text: $json.answer || $json.text || 'Dạ vâng ạ.' } }];"
+      }
+    },
+    {
+      "id": "FB_SEND",
+      "name": "FB Send (bot reply)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 3,
+      "position": [1660, 420],
+      "parameters": {
+        "url": "https://graph.facebook.com/v19.0/me/messages?access_token={{$env.FB_PAGE_TOKEN}}",
+        "method": "POST",
+        "jsonParameters": true,
+        "bodyParametersJson": "{\"recipient\":{\"id\":\"={{$json.userId}}\"},\"message\":{\"text\":\"={{$json.text}}\"}}"
+      }
+    },
+    {
+      "id": "FB_RESP",
+      "name": "Respond 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1860, 320],
+      "parameters": { "responseBody": "{\"ok\":true}" }
+    }
+  ],
+  "connections": {
+    "Webhook Verify (GET /fb)": { "main": [ [ { "node": "Respond hub.challenge", "type": "main", "index": 0 } ] ] },
+    "Facebook Webhook (POST /fb)": { "main": [ [ { "node": "Verify + Normalize", "type": "main", "index": 0 } ] ] },
+    "Verify + Normalize": { "main": [ [ { "node": "Get mode (Data Store)", "type": "main", "index": 0 } ] ] },
+    "Get mode (Data Store)": { "main": [ [ { "node": "Resolve mode", "type": "main", "index": 0 } ] ] },
+    "Resolve mode": { "main": [ [ { "node": "mode == human ?", "type": "main", "index": 0 } ] ] },
+    "mode == human ?": { "main": [ [ { "node": "FB Send (human msg)", "type": "main", "index": 0 } ], [ { "node": "HTTP → Flowise", "type": "main", "index": 0 } ] ] },
+    "FB Send (human msg)": { "main": [ [ { "node": "Respond 200", "type": "main", "index": 0 } ] ] },
+    "HTTP → Flowise": { "main": [ [ { "node": "Map answer", "type": "main", "index": 0 } ] ] },
+    "Map answer": { "main": [ [ { "node": "FB Send (bot reply)", "type": "main", "index": 0 } ] ] },
+    "FB Send (bot reply)": { "main": [ [ { "node": "Respond 200", "type": "main", "index": 0 } ] ] }
+  }
+}

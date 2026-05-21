@@ -1,0 +1,732 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>💙 Tin Nhắn Zalo - ChatDash</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #2d5e87 0%, #16625d 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        
+        .header {
+            background: white;
+            border-radius: 16px;
+            padding: 24px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        
+        .header h1 {
+            color: #2d5e87;
+            font-size: 28px;
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-top: 16px;
+        }
+        
+        .stat-card {
+            background: linear-gradient(135deg, #2d5e87 0%, #16625d 100%);
+            color: white;
+            padding: 16px;
+            border-radius: 12px;
+            text-align: center;
+        }
+        
+        .stat-card .number {
+            font-size: 32px;
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+        
+        .stat-card .label {
+            font-size: 14px;
+            opacity: 0.9;
+        }
+        
+        .filters {
+            background: white;
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        
+        .filters form {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            align-items: end;
+        }
+        
+        .filter-group {
+            flex: 1;
+            min-width: 200px;
+        }
+        
+        .filter-group label {
+            display: block;
+            margin-bottom: 8px;
+            color: #374151;
+            font-weight: 500;
+            font-size: 14px;
+        }
+        
+        .filter-group input,
+        .filter-group select {
+            width: 100%;
+            padding: 10px 14px;
+            border: 2px solid #e5e7eb;
+            border-radius: 8px;
+            font-size: 14px;
+            transition: border-color 0.3s;
+        }
+        
+        .filter-group input:focus,
+        .filter-group select:focus {
+            outline: none;
+            border-color: #2d5e87;
+        }
+        
+        .btn {
+            padding: 10px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, #2d5e87 0%, #16625d 100%);
+            color: white;
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+        }
+        
+        .btn-secondary {
+            background: #f3f4f6;
+            color: #374151;
+        }
+        
+        .btn-secondary:hover {
+            background: #e5e7eb;
+        }
+        
+        .conversations-list {
+            background: white;
+            border-radius: 16px;
+            overflow: hidden;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+        
+        .conversation-item {
+            border-bottom: 1px solid #e5e7eb;
+            padding: 16px 20px;
+            cursor: pointer;
+            transition: background 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+        }
+        
+        .conversation-item:hover {
+            background: #f5f7fa;
+        }
+        
+        .conversation-item:last-child {
+            border-bottom: none;
+        }
+        
+        /* ✅ Avatar giống Zalo - lớn và tròn */
+        .user-avatar {
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            flex-shrink: 0;
+            object-fit: cover;
+            border: 2px solid #e5e7eb;
+            background: linear-gradient(135deg, #0068ff 0%, #0051d5 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 700;
+            font-size: 20px;
+            position: relative;
+        }
+        
+        .user-avatar img {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            object-fit: cover;
+        }
+        
+        /* Online status indicator - ẩn mặc định, có thể bật sau */
+        /* .user-avatar::after {
+            content: '';
+            position: absolute;
+            bottom: 2px;
+            right: 2px;
+            width: 14px;
+            height: 14px;
+            background: #10b981;
+            border: 2px solid white;
+            border-radius: 50%;
+        } */
+        
+        .conversation-header {
+            flex: 1;
+            min-width: 0;
+        }
+        
+        .conversation-info {
+            display: flex;
+            justify-content: space-between;
+            align-items: start;
+            margin-bottom: 8px;
+        }
+        
+        .conversation-user {
+            font-size: 16px;
+            font-weight: 600;
+            color: #111827;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex: 1;
+            min-width: 0;
+        }
+        
+        .user-name {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        
+        .conversation-meta {
+            display: flex;
+            gap: 12px;
+            font-size: 13px;
+            color: #6b7280;
+        }
+        
+        .badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+        
+        .badge-oa {
+            background: #dbeafe;
+            color: #1e40af;
+        }
+        
+        .badge-mode {
+            background: #fef3c7;
+            color: #92400e;
+        }
+        
+        .badge-mode.human {
+            background: #d1fae5;
+            color: #065f46;
+        }
+        
+        .conversation-time {
+            font-size: 12px;
+            color: #9ca3af;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        
+        .conversation-meta {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            align-items: center;
+        }
+        
+        .conversation-preview {
+            margin-top: 4px;
+        }
+        
+        .conversation-preview .preview-text {
+            color: #6b7280;
+            font-size: 14px;
+            line-height: 1.4;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            line-clamp: 2;
+            -webkit-box-orient: vertical;
+        }
+        
+        .conversation-preview .preview-meta {
+            margin-top: 4px;
+            font-size: 12px;
+            color: #9ca3af;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        
+        .message-count {
+            background: #2d5e87;
+            color: white;
+            padding: 2px 8px;
+            border-radius: 10px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+        
+        .pagination {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 12px;
+            margin-top: 20px;
+            padding: 20px;
+        }
+        
+        .pagination a {
+            padding: 8px 16px;
+            background: white;
+            border: 2px solid #e5e7eb;
+            border-radius: 8px;
+            color: #374151;
+            text-decoration: none;
+            font-weight: 500;
+            transition: all 0.3s;
+        }
+        
+        .pagination a:hover {
+            border-color: #2d5e87;
+            color: #2d5e87;
+        }
+        
+        .pagination .current {
+            padding: 8px 16px;
+            background: linear-gradient(135deg, #2d5e87 0%, #16625d 100%);
+            color: white;
+            border-radius: 8px;
+            font-weight: 600;
+        }
+        
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #6b7280;
+        }
+        
+        .empty-state-icon {
+            font-size: 64px;
+            margin-bottom: 16px;
+        }
+        
+        .back-link {
+            display: inline-block;
+            margin-bottom: 20px;
+            color: white;
+            text-decoration: none;
+            font-weight: 500;
+            padding: 8px 16px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 8px;
+            transition: background 0.3s;
+        }
+        
+        .back-link:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+        
+        /* Loading state */
+        .btn.loading {
+            opacity: 0.6;
+            cursor: not-allowed;
+            position: relative;
+        }
+        
+        .btn.loading::after {
+            content: '...';
+            animation: dots 1.5s steps(4, end) infinite;
+        }
+        
+        @keyframes dots {
+            0%, 20% { content: '.'; }
+            40% { content: '..'; }
+            60%, 100% { content: '...'; }
+        }
+        
+        /* Status message */
+        .status-message {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            padding: 12px 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+            z-index: 1000;
+            animation: slideIn 0.3s ease-out;
+            max-width: 400px;
+        }
+        
+        .status-message.success {
+            background: #10b981;
+            color: white;
+        }
+        
+        .status-message.error {
+            background: #ef4444;
+            color: white;
+        }
+        
+        .status-message.info {
+            background: #3b82f6;
+            color: white;
+        }
+        
+        @keyframes slideIn {
+            from {
+                transform: translateX(400px);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <a href="/" class="back-link">← Về Dashboard</a>
+        
+        <div class="header">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px;">
+                <h1 style="margin: 0;">
+                    <span>💙</span>
+                    <span>Tin Nhắn Zalo</span>
+                </h1>
+                <div style="display: flex; gap: 8px;">
+                    <button onclick="syncProfiles()" class="btn btn-secondary" id="btnSyncProfiles" style="padding: 8px 16px; font-size: 13px;">
+                        🔄 Đồng bộ Profile
+                    </button>
+                    <button onclick="syncUserList()" class="btn btn-primary" id="btnSyncUsers" style="padding: 8px 16px; font-size: 13px;">
+                        📥 Đồng bộ User List
+                    </button>
+                    <button onclick="location.reload()" class="btn btn-secondary" style="padding: 8px 16px; font-size: 13px;">
+                        🔃 Refresh
+                    </button>
+                </div>
+            </div>
+            
+            <div class="stats">
+                <div class="stat-card">
+                    <div class="number">{{ total_conversations }}</div>
+                    <div class="label">Hội Thoại</div>
+                </div>
+                <div class="stat-card">
+                    <div class="number">{{ total_messages }}</div>
+                    <div class="label">Tin Nhắn</div>
+                </div>
+                <div class="stat-card">
+                    <div class="number">{{ zalo_oas|length }}</div>
+                    <div class="label">Official Account</div>
+                </div>
+            </div>
+        </div>
+        
+        <div class="filters">
+            <form method="GET" action="{% url 'zalo:zalo_messages' %}">
+                <div class="filter-group">
+                    <label>Tìm kiếm</label>
+                    <input type="text" name="q" value="{{ query }}" placeholder="Tìm theo user ID, session ID...">
+                </div>
+                <div class="filter-group">
+                    <label>Official Account</label>
+                    <select name="oa_id">
+                        <option value="">Tất cả</option>
+                        {% for oa in zalo_oas %}
+                        <option value="{{ oa.oa_id }}" {% if oa_id_filter == oa.oa_id %}selected{% endif %}>
+                            {{ oa.oa_name|default:oa.oa_id }}
+                        </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="filter-group">
+                    <label>&nbsp;</label>
+                    <div style="display: flex; gap: 8px;">
+                        <button type="submit" class="btn btn-primary">🔍 Tìm Kiếm</button>
+                        <a href="{% url 'zalo:zalo_messages' %}" class="btn btn-secondary">🔄 Reset</a>
+                    </div>
+                </div>
+            </form>
+        </div>
+        
+        <div class="conversations-list">
+            {% for conv in page_obj %}
+            <div class="conversation-item" onclick="window.location.href='/c/{{ conv.session_id }}'">
+                <!-- ✅ Avatar lớn giống Zalo -->
+                <div class="user-avatar">
+                    {% if conv.metadata.user_avatar %}
+                        <img src="{{ conv.metadata.user_avatar }}" alt="User">
+                    {% elif conv.metadata.user_name %}
+                        {{ conv.metadata.user_name|first|upper }}
+                    {% else %}
+                        {{ conv.user_id|slice:":1"|upper }}
+                    {% endif %}
+                </div>
+                
+                <!-- ✅ Thông tin conversation -->
+                <div class="conversation-header">
+                    <div class="conversation-info">
+                        <div class="conversation-user">
+                            <span class="user-name">
+                                {% if conv.metadata.user_name %}
+                                    {{ conv.metadata.user_name }}
+                                {% else %}
+                                    User {{ conv.user_id|slice:":8" }}
+                                {% endif %}
+                            </span>
+                            <span class="badge badge-oa" style="font-size: 11px; padding: 2px 6px;">
+                                {% if conv.metadata.oa_name %}{{ conv.metadata.oa_name|truncatewords:2 }}{% else %}Zalo{% endif %}
+                            </span>
+                        </div>
+                        <div class="conversation-time">
+                            {{ conv.last_message_at|date:"H:i" }}
+                        </div>
+                    </div>
+                    
+                    {% if conv.latest_message %}
+                    <div class="conversation-preview">
+                        <div class="preview-text">
+                            {% if conv.latest_message.direction == 'in' %}
+                                {{ conv.latest_message.text|truncatewords:25 }}
+                            {% else %}
+                                {{ conv.latest_message.text|truncatewords:25 }}
+                            {% endif %}
+                        </div>
+                        <div class="preview-meta">
+                            <span class="badge badge-mode {% if conv.mode == 'human' %}human{% endif %}" style="font-size: 10px; padding: 2px 6px;">
+                                {% if conv.mode == 'bot' %}🤖 Bot{% else %}👨‍💼 Human{% endif %}
+                            </span>
+                            {% if conv.message_count %}
+                            <span style="color: #6b7280; font-size: 11px;">{{ conv.message_count }} tin nhắn</span>
+                            {% endif %}
+                            <span>{{ conv.last_message_at|date:"d/m/Y" }}</span>
+                        </div>
+                    </div>
+                    {% else %}
+                    <div class="conversation-preview">
+                        <div class="preview-text" style="color: #9ca3af; font-style: italic;">
+                            Chưa có tin nhắn
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            {% empty %}
+            <div class="empty-state">
+                <div class="empty-state-icon">💬</div>
+                <div style="font-size: 18px; margin-bottom: 8px;">Không có hội thoại nào</div>
+                <div style="font-size: 14px;">Hãy gửi tin nhắn từ Zalo để bắt đầu</div>
+            </div>
+            {% endfor %}
+        </div>
+        
+        {% if page_obj.has_other_pages %}
+        <div class="pagination">
+            {% if page_obj.has_previous %}
+                <a href="?page={{ page_obj.previous_page_number }}{% if query %}&q={{ query }}{% endif %}{% if oa_id_filter %}&oa_id={{ oa_id_filter }}{% endif %}">« Trước</a>
+            {% endif %}
+            
+            <span class="current">Trang {{ page_obj.number }} / {{ page_obj.num_pages }}</span>
+            
+            {% if page_obj.has_next %}
+                <a href="?page={{ page_obj.next_page_number }}{% if query %}&q={{ query }}{% endif %}{% if oa_id_filter %}&oa_id={{ oa_id_filter }}{% endif %}">Sau »</a>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+    
+    {% csrf_token %}
+    <script>
+        // ✅ Lấy CSRF token từ cookie hoặc meta tag
+        function getCSRFToken() {
+            // Try to get from cookie first
+            let cookieValue = getCookie('csrftoken');
+            if (cookieValue) {
+                return cookieValue;
+            }
+            
+            // Try to get from meta tag
+            const metaTag = document.querySelector('meta[name=csrf-token]');
+            if (metaTag) {
+                return metaTag.getAttribute('content');
+            }
+            
+            // Try to get from hidden input
+            const csrfInput = document.querySelector('[name=csrfmiddlewaretoken]');
+            if (csrfInput) {
+                return csrfInput.value;
+            }
+            
+            return null;
+        }
+        
+        // ✅ Hiển thị thông báo
+        function showMessage(message, type = 'success') {
+            const msgDiv = document.createElement('div');
+            msgDiv.className = `status-message ${type}`;
+            msgDiv.textContent = message;
+            document.body.appendChild(msgDiv);
+            
+            setTimeout(() => {
+                msgDiv.style.opacity = '0';
+                msgDiv.style.transform = 'translateX(400px)';
+                setTimeout(() => msgDiv.remove(), 300);
+            }, 3000);
+        }
+        
+        // ✅ Đồng bộ profiles
+        async function syncProfiles() {
+            const btn = document.getElementById('btnSyncProfiles');
+            const originalText = btn.textContent;
+            
+            btn.disabled = true;
+            btn.classList.add('loading');
+            btn.textContent = '🔄 Đang đồng bộ...';
+            
+            try {
+                const csrfToken = getCSRFToken();
+                if (!csrfToken) {
+                    showMessage('❌ Không tìm thấy CSRF token', 'error');
+                    return;
+                }
+                
+                const response = await fetch('/zalo/sync-profiles/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': csrfToken
+                    }
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    showMessage('✅ ' + data.message, 'success');
+                    // Reload sau 1 giây
+                    setTimeout(() => location.reload(), 1000);
+                } else {
+                    showMessage('❌ ' + (data.error || 'Lỗi khi đồng bộ'), 'error');
+                }
+            } catch (error) {
+                showMessage('❌ Lỗi: ' + error.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.classList.remove('loading');
+                btn.textContent = originalText;
+            }
+        }
+        
+        // ✅ Đồng bộ user list
+        async function syncUserList() {
+            const btn = document.getElementById('btnSyncUsers');
+            const originalText = btn.textContent;
+            
+            btn.disabled = true;
+            btn.classList.add('loading');
+            btn.textContent = '📥 Đang đồng bộ...';
+            
+            try {
+                const oaId = new URLSearchParams(window.location.search).get('oa_id') || '';
+                
+                const csrfToken = getCSRFToken();
+                if (!csrfToken) {
+                    showMessage('❌ Không tìm thấy CSRF token', 'error');
+                    return;
+                }
+                
+                const response = await fetch('/zalo/sync-user-list/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': csrfToken
+                    },
+                    body: JSON.stringify({
+                        oa_id: oaId || null,
+                        offset: 0,
+                        count: 50
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    const msg = `${data.message} (Tổng: ${data.data.total}, Mới: ${data.data.created}, Cập nhật: ${data.data.updated})`;
+                    showMessage('✅ ' + msg, 'success');
+                    // Reload sau 1.5 giây
+                    setTimeout(() => location.reload(), 1500);
+                } else {
+                    showMessage('❌ ' + (data.error || 'Lỗi khi đồng bộ'), 'error');
+                }
+            } catch (error) {
+                showMessage('❌ Lỗi: ' + error.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.classList.remove('loading');
+                btn.textContent = originalText;
+            }
+        }
+        
+        // ✅ Lấy CSRF token
+        function getCookie(name) {
+            let cookieValue = null;
+            if (document.cookie && document.cookie !== '') {
+                const cookies = document.cookie.split(';');
+                for (let i = 0; i < cookies.length; i++) {
+                    const cookie = cookies[i].trim();
+                    if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                        cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                        break;
+                    }
+                }
+            }
+            return cookieValue;
+        }
+    </script>
+</body>
+</html>
+

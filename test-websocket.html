@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WebSocket Test - ChatDash</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        
+        .container {
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+            width: 100%;
+            max-width: 600px;
+            padding: 30px;
+        }
+        
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            text-align: center;
+        }
+        
+        .subtitle {
+            color: #666;
+            text-align: center;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+        
+        .form-group {
+            margin-bottom: 20px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #333;
+            font-weight: 500;
+        }
+        
+        input {
+            width: 100%;
+            padding: 10px;
+            border: 2px solid #ddd;
+            border-radius: 5px;
+            font-size: 14px;
+            transition: border-color 0.3s;
+        }
+        
+        input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        
+        .button-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        
+        button {
+            flex: 1;
+            padding: 12px;
+            border: none;
+            border-radius: 5px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+        
+        .btn-connect {
+            background: #667eea;
+            color: white;
+        }
+        
+        .btn-connect:hover {
+            background: #5568d3;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+        
+        .btn-disconnect {
+            background: #f56565;
+            color: white;
+        }
+        
+        .btn-disconnect:hover {
+            background: #e53e3e;
+        }
+        
+        .btn-send {
+            background: #48bb78;
+            color: white;
+        }
+        
+        .btn-send:hover {
+            background: #38a169;
+        }
+        
+        .btn-ping {
+            background: #ed8936;
+            color: white;
+        }
+        
+        .btn-ping:hover {
+            background: #dd6b20;
+        }
+        
+        .status {
+            padding: 15px;
+            border-radius: 5px;
+            margin-bottom: 20px;
+            font-weight: 600;
+            text-align: center;
+        }
+        
+        .status.connected {
+            background: #c6f6d5;
+            color: #22543d;
+            border: 2px solid #9ae6b4;
+        }
+        
+        .status.disconnected {
+            background: #fed7d7;
+            color: #742a2a;
+            border: 2px solid #fc8181;
+        }
+        
+        .status.connecting {
+            background: #feebc8;
+            color: #7c2d12;
+            border: 2px solid #fbd38d;
+        }
+        
+        .messages {
+            background: #f7fafc;
+            border: 2px solid #e2e8f0;
+            border-radius: 5px;
+            height: 300px;
+            overflow-y: auto;
+            padding: 15px;
+            margin-bottom: 20px;
+        }
+        
+        .message {
+            margin-bottom: 10px;
+            padding: 10px;
+            border-radius: 5px;
+            font-size: 13px;
+            word-break: break-word;
+        }
+        
+        .message.sent {
+            background: #bee3f8;
+            color: #2c5282;
+            border-left: 4px solid #667eea;
+        }
+        
+        .message.received {
+            background: #c6f6d5;
+            color: #22543d;
+            border-left: 4px solid #48bb78;
+        }
+        
+        .message.error {
+            background: #fed7d7;
+            color: #742a2a;
+            border-left: 4px solid #f56565;
+        }
+        
+        .message.info {
+            background: #feebc8;
+            color: #7c2d12;
+            border-left: 4px solid #ed8936;
+        }
+        
+        .timestamp {
+            font-size: 11px;
+            opacity: 0.7;
+            margin-top: 5px;
+        }
+        
+        .clear-btn {
+            width: 100%;
+            padding: 10px;
+            background: #cbd5e0;
+            color: #2d3748;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+        
+        .clear-btn:hover {
+            background: #a0aec0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🚀 WebSocket Test</h1>
+        <p class="subtitle">ChatDash Real-time Communication</p>
+        
+        <div class="status disconnected" id="status">
+            ⚫ Disconnected
+        </div>
+        
+        <div class="form-group">
+            <label for="sessionId">Session ID:</label>
+            <input type="text" id="sessionId" value="test:123" placeholder="e.g., facebook:123">
+        </div>
+        
+        <div class="button-group">
+            <button class="btn-connect" onclick="connectWebSocket()">Connect</button>
+            <button class="btn-disconnect" onclick="disconnectWebSocket()">Disconnect</button>
+            <button class="btn-ping" onclick="sendPing()">Ping</button>
+        </div>
+        
+        <div class="form-group">
+            <label for="messageInput">Message:</label>
+            <input type="text" id="messageInput" placeholder="Enter message..." onkeypress="handleKeyPress(event)">
+        </div>
+        
+        <div class="button-group">
+            <button class="btn-send" onclick="sendMessage()">Send Message</button>
+        </div>
+        
+        <div class="messages" id="messages"></div>
+        
+        <button class="clear-btn" onclick="clearMessages()">Clear Messages</button>
+    </div>
+
+    <script>
+        let ws = null;
+        
+        function log(message, type = 'info') {
+            const messagesDiv = document.getElementById('messages');
+            const messageEl = document.createElement('div');
+            messageEl.className = `message ${type}`;
+            
+            const now = new Date().toLocaleTimeString();
+            messageEl.innerHTML = `
+                <div>${message}</div>
+                <div class="timestamp">${now}</div>
+            `;
+            
+            messagesDiv.appendChild(messageEl);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+        
+        function updateStatus(connected) {
+            const statusEl = document.getElementById('status');
+            if (connected) {
+                statusEl.className = 'status connected';
+                statusEl.textContent = '🟢 Connected';
+            } else {
+                statusEl.className = 'status disconnected';
+                statusEl.textContent = '⚫ Disconnected';
+            }
+        }
+        
+        function connectWebSocket() {
+            const sessionId = document.getElementById('sessionId').value;
+            if (!sessionId) {
+                log('❌ Please enter Session ID', 'error');
+                return;
+            }
+            
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const url = `${protocol}//${window.location.host}/ws/conversation/${sessionId}/`;
+            
+            log(`🔄 Connecting to ${url}...`, 'info');
+            updateStatus(false);
+            
+            ws = new WebSocket(url);
+            
+            ws.onopen = () => {
+                log('✅ WebSocket Connected!', 'received');
+                updateStatus(true);
+            };
+            
+            ws.onmessage = (event) => {
+                try {
+                    const data = JSON.parse(event.data);
+                    log(`📨 Received: ${JSON.stringify(data, null, 2)}`, 'received');
+                } catch (e) {
+                    log(`📨 Received: ${event.data}`, 'received');
+                }
+            };
+            
+            ws.onerror = (error) => {
+                log(`❌ WebSocket Error: ${error}`, 'error');
+                updateStatus(false);
+            };
+            
+            ws.onclose = () => {
+                log('❌ WebSocket Closed', 'error');
+                updateStatus(false);
+            };
+        }
+        
+        function disconnectWebSocket() {
+            if (ws) {
+                ws.close();
+                log('🔌 Disconnected', 'info');
+                updateStatus(false);
+            } else {
+                log('⚠️ Not connected', 'error');
+            }
+        }
+        
+        function sendPing() {
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                log('❌ Not connected', 'error');
+                return;
+            }
+            
+            const message = JSON.stringify({ type: 'ping' });
+            ws.send(message);
+            log(`📤 Sent: ${message}`, 'sent');
+        }
+        
+        function sendMessage() {
+            if (!ws || ws.readyState !== WebSocket.OPEN) {
+                log('❌ Not connected', 'error');
+                return;
+            }
+            
+            const text = document.getElementById('messageInput').value;
+            if (!text) {
+                log('⚠️ Message is empty', 'error');
+                return;
+            }
+            
+            const message = JSON.stringify({
+                type: 'new_message',
+                message: {
+                    text: text,
+                    type: 'text',
+                    timestamp: new Date().toISOString()
+                }
+            });
+            
+            ws.send(message);
+            log(`📤 Sent: ${text}`, 'sent');
+            document.getElementById('messageInput').value = '';
+        }
+        
+        function handleKeyPress(event) {
+            if (event.key === 'Enter') {
+                sendMessage();
+            }
+        }
+        
+        function clearMessages() {
+            document.getElementById('messages').innerHTML = '';
+        }
+        
+        // Auto-connect on load
+        window.addEventListener('load', () => {
+            log('🎯 WebSocket Test Ready', 'info');
+        });
+    </script>
+</body>
+</html>
+

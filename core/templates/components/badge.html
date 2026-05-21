@@ -1,0 +1,6 @@
+{% with resolved_variant=variant|default:"facebook" %}
+<span class="badge badge-{{ resolved_variant }}{% if class_name %} {{ class_name }}{% endif %}"{% if title %} title="{{ title }}"{% endif %}>
+    {% if icon %}<span class="component-badge__icon">{{ icon }}</span>{% endif %}
+    <span>{{ text|default:"Badge" }}</span>
+</span>
+{% endwith %}

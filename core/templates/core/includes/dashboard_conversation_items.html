@@ -1,0 +1,60 @@
+{% for conv in conversations %}
+<div class="conversation-item" data-session-id="{{ conv.session_id }}" data-channel="{{ conv.channel }}"
+    onclick="loadConversation('{{ conv.session_id }}')">
+    <div class="conversation-avatar {{ conv.channel }}">
+        {% if conv.avatar_url %}
+        <img src="{{ conv.avatar_url }}" alt="{{ conv.display_name|default:conv.session_id }}">
+        {% else %}
+        {% if conv.initials %}
+        {{ conv.initials }}
+        {% elif conv.channel == 'zalo' %}
+        Z
+        {% elif conv.channel == 'facebook' %}
+        F
+        {% else %}
+        W
+        {% endif %}
+        {% endif %}
+    </div>
+    <div class="conversation-body">
+        <div class="conversation-top">
+            <div class="conversation-name">
+                {% if conv.display_name %}
+                {{ conv.display_name }}
+                {% else %}
+                {{ conv.session_id|truncatechars:15 }}
+                {% endif %}
+            </div>
+            <div class="conversation-top-right">
+                <div class="conversation-time">
+                    {{ conv.last_message_at|date:"d/m H:i" }}
+                </div>
+                {% if conv.unread_count and conv.unread_count > 0 %}
+                <span class="conversation-unread" title="New message"></span>
+                {% endif %}
+            </div>
+        </div>
+        <div class="conversation-preview">
+            {% if conv.metadata.customer_phone %}
+            SDT: {{ conv.metadata.customer_phone }}
+            {% elif conv.channel == 'zalo' and conv.metadata.user_id_by_app %}
+            Zalo: {{ conv.metadata.user_id_by_app|truncatechars:20 }}
+            {% else %}
+            {{ conv.channel|upper }} - {{ conv.session_id|truncatechars:20 }}
+            {% endif %}
+        </div>
+        <div class="conversation-meta">
+            <span class="conversation-badge mode-{{ conv.mode }}">
+                {{ conv.get_mode_display }}
+            </span>
+            {% if conv.tags %}
+            {% for label in conv.tags|slice:":2" %}
+            <span class="conversation-badge label">
+                {{ label }}
+            </span>
+            {% endfor %}
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endfor %}

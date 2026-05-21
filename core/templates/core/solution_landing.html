@@ -1,0 +1,295 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ChatDash — Giải pháp Quản lý Hội thoại Đa kênh & AI Sales CRM</title>
+    <meta name="description" content="Hệ thống quản lý hội thoại đa kênh tích hợp AI chatbot và Sales CRM cho doanh nghiệp bán lẻ.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'core/css/solution_landing.css' %}">
+</head>
+<body>
+    <!-- Navbar -->
+    <nav class="nav" id="navbar">
+        <div class="nav-container">
+            <a href="#" class="nav-brand">
+                <div class="nav-logo">
+                    <svg viewBox="0 0 24 24" fill="white" width="22" height="22"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z"/><circle cx="9" cy="10" r="1.5"/><circle cx="15" cy="10" r="1.5"/></svg>
+                </div>
+                <span>ChatDash</span>
+            </a>
+            <div class="nav-links">
+                <a href="#features">Tính năng</a>
+                <a href="#modules">Modules</a>
+                <a href="#ai">AI Chatbot</a>
+                <a href="#sales">Sales CRM</a>
+                <a href="#channels">Kênh kết nối</a>
+                <a href="#contact" class="nav-cta">Liên hệ demo</a>
+            </div>
+            <button class="nav-toggle" onclick="document.querySelector('.nav-links').classList.toggle('open')" aria-label="Menu">☰</button>
+        </div>
+    </nav>
+
+    <!-- Hero Section -->
+    <section class="hero">
+        <div class="hero-bg-shapes">
+            <div class="shape shape-1"></div>
+            <div class="shape shape-2"></div>
+            <div class="shape shape-3"></div>
+        </div>
+        <div class="hero-container">
+            <div class="hero-content">
+                <div class="hero-badge">🚀 Giải pháp AI-Powered cho Doanh nghiệp</div>
+                <h1 class="hero-title">Biến mọi cuộc hội thoại<br>thành <span class="gradient-text">cơ hội bán hàng</span></h1>
+                <p class="hero-desc">Quản lý tập trung Facebook, Zalo, Website — tích hợp AI chatbot tự động phân loại nhu cầu và Sales CRM pipeline chuyên nghiệp.</p>
+                <div class="hero-actions">
+                    <a href="#contact" class="btn-primary-lg">
+                        <span>🎯</span> Đăng ký Demo miễn phí
+                    </a>
+                    <a href="#modules" class="btn-outline-lg">
+                        <span>▶</span> Xem chi tiết giải pháp
+                    </a>
+                </div>
+                <div class="hero-stats">
+                    <div class="hero-stat"><span class="hero-stat-num">3</span><span class="hero-stat-label">Kênh tích hợp</span></div>
+                    <div class="hero-stat-divider"></div>
+                    <div class="hero-stat"><span class="hero-stat-num">24/7</span><span class="hero-stat-label">AI tự động</span></div>
+                    <div class="hero-stat-divider"></div>
+                    <div class="hero-stat"><span class="hero-stat-num">Real-time</span><span class="hero-stat-label">WebSocket</span></div>
+                </div>
+            </div>
+            <div class="hero-visual">
+                <div class="hero-mockup">
+                    <img src="{% static 'core/images/dashboard_mockup.png' %}" alt="ChatDash Dashboard" loading="eager">
+                    <div class="mockup-glow"></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Trusted By -->
+    <section class="trusted">
+        <div class="container">
+            <p class="trusted-label">Đang triển khai tại</p>
+            <div class="trusted-logos">
+                <div class="trusted-item">🏪 Mobile City — 120 Thái Hà, Hà Nội</div>
+                <div class="trusted-item">🏪 Mobile City — 398 Cầu Giấy, Hà Nội</div>
+                <div class="trusted-item">🏪 Mobile City — 42 Phố Vọng, Hà Nội</div>
+                <div class="trusted-item">🏪 Mobile City — 602 Lê Hồng Phong, HCM</div>
+                <div class="trusted-item">🏪 Mobile City — 97 Hàm Nghi, Đà Nẵng</div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Features -->
+    <section class="features" id="features">
+        <div class="container">
+            <div class="section-header">
+                <span class="section-badge">✨ Tại sao chọn ChatDash?</span>
+                <h2 class="section-title">Tất cả trong một nền tảng duy nhất</h2>
+                <p class="section-desc">Không cần nhiều công cụ riêng lẻ. ChatDash tích hợp mọi thứ bạn cần.</p>
+            </div>
+            <div class="features-grid">
+                <div class="feature-card">
+                    <div class="feature-icon" style="background: linear-gradient(135deg, #114473, #16625d);">💬</div>
+                    <h3>Đa kênh tập trung</h3>
+                    <p>Facebook Messenger, Zalo OA và Website — tất cả hội thoại trên 1 dashboard duy nhất.</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon" style="background: linear-gradient(135deg, #06b6d4, #3b82f6);">🤖</div>
+                    <h3>AI Chatbot thông minh</h3>
+                    <p>Tự động trả lời 24/7, phân loại nhu cầu, thu thập thông tin khách hàng bằng AI.</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon" style="background: linear-gradient(135deg, #10b981, #059669);">💰</div>
+                    <h3>Sales CRM Pipeline</h3>
+                    <p>Pipeline 9 giai đoạn, Lead Scoring tự động, báo giá chuyên nghiệp — chốt đơn nhanh hơn.</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon" style="background: linear-gradient(135deg, #f59e0b, #ef4444);">⚡</div>
+                    <h3>Real-time WebSocket</h3>
+                    <p>Tin nhắn xuất hiện ngay tức thì qua WebSocket — không bỏ lỡ bất kỳ khách hàng nào.</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon" style="background: linear-gradient(135deg, #1c5a5e, #ec4899);">🔐</div>
+                    <h3>Phân quyền 4 cấp</h3>
+                    <p>Admin, Manager, Agent, Viewer — kiểm soát quyền truy cập chi tiết theo từng kênh.</p>
+                </div>
+                <div class="feature-card">
+                    <div class="feature-icon" style="background: linear-gradient(135deg, #14b8a6, #06b6d4);">📊</div>
+                    <h3>Thống kê & KPI</h3>
+                    <p>Dashboard thống kê chi tiết, KPI bán hàng, tỷ lệ chốt đơn, doanh thu theo thời gian.</p>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Module: Conversation -->
+    <section class="module module-dark" id="modules">
+        <div class="container">
+            <div class="module-grid">
+                <div class="module-content">
+                    <span class="module-badge">Module 01</span>
+                    <h2 class="module-title">Quản lý Hội thoại</h2>
+                    <p class="module-desc">Giao diện 3 cột chuyên nghiệp: danh sách hội thoại, khung chat real-time, và thông tin khách hàng — giống Zalo/Messenger nhưng mạnh mẽ hơn.</p>
+                    <ul class="module-list">
+                        <li><span class="check">✅</span> Tìm kiếm & lọc theo kênh, nhãn, từ khóa</li>
+                        <li><span class="check">✅</span> Chuyển đổi Bot ↔ Human chỉ 1 click</li>
+                        <li><span class="check">✅</span> Gắn label tự động bằng keyword matching</li>
+                        <li><span class="check">✅</span> Export Excel với formatting chuyên nghiệp</li>
+                        <li><span class="check">✅</span> Hiển thị avatar, unread badge, media</li>
+                    </ul>
+                </div>
+                <div class="module-visual">
+                    <img src="{% static 'core/images/dashboard_mockup.png' %}" alt="Conversation Dashboard">
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Module: AI -->
+    <section class="module" id="ai">
+        <div class="container">
+            <div class="module-grid reverse">
+                <div class="module-content">
+                    <span class="module-badge ai">Module 02</span>
+                    <h2 class="module-title">AI Chatbot & Intent Detection</h2>
+                    <p class="module-desc">Hệ thống phân loại nhu cầu 3 tầng, tự động trả lời và thu thập thông tin khách hàng 24/7.</p>
+                    <div class="intent-cards">
+                        <div class="intent-card tu-van"><span>💡</span><strong>TƯ VẤN</strong><p>Mua hàng, hỏi giá, so sánh sản phẩm</p></div>
+                        <div class="intent-card dich-vu"><span>🔧</span><strong>DỊCH VỤ</strong><p>Sửa chữa, bảo hành, đổi trả</p></div>
+                        <div class="intent-card ngoai-luong"><span>💭</span><strong>NGOÀI LUỒNG</strong><p>Chào hỏi, spam, không liên quan</p></div>
+                    </div>
+                    <ul class="module-list">
+                        <li><span class="check">✅</span> Trả lời chính xác dựa trên dữ liệu sản phẩm & giá</li>
+                        <li><span class="check">✅</span> Kiểm soát chất lượng phản hồi (QA Dashboard)</li>
+                        <li><span class="check">✅</span> Theo dõi lịch sử xử lý & phân tích hiệu suất</li>
+                    </ul>
+                </div>
+                <div class="module-visual">
+                    <img src="{% static 'core/images/ai_chatbot_flow.png' %}" alt="AI Chatbot Flow">
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Module: Sales CRM -->
+    <section class="module module-dark" id="sales">
+        <div class="container">
+            <div class="module-grid">
+                <div class="module-content">
+                    <span class="module-badge sales">Module 03</span>
+                    <h2 class="module-title">Sales CRM & Pipeline</h2>
+                    <p class="module-desc">Pipeline chuyên nghiệp từ tiếp nhận đến chốt đơn, Lead Scoring tự động, báo giá chi tiết.</p>
+                    <div class="pipeline-demo">
+                        <div class="pipe-step" style="--clr:#3b82f6">Mới</div>
+                        <div class="pipe-arrow">→</div>
+                        <div class="pipe-step" style="--clr:#06b6d4">Đã LH</div>
+                        <div class="pipe-arrow">→</div>
+                        <div class="pipe-step" style="--clr:#10b981">Xác nhận</div>
+                        <div class="pipe-arrow">→</div>
+                        <div class="pipe-step" style="--clr:#f59e0b">Tư vấn</div>
+                        <div class="pipe-arrow">→</div>
+                        <div class="pipe-step" style="--clr:#1c5a5e">Đặt cọc</div>
+                        <div class="pipe-arrow">→</div>
+                        <div class="pipe-step won" style="--clr:#059669">✅ Chốt</div>
+                    </div>
+                    <ul class="module-list">
+                        <li><span class="check">✅</span> Lead Scoring 0-100 tự động</li>
+                        <li><span class="check">✅</span> Báo giá: giá niêm yết, KM, thu cũ, trả góp</li>
+                        <li><span class="check">✅</span> Import CSV, Export Excel, Sync Google Sheet</li>
+                        <li><span class="check">✅</span> Urgent Tasks: quá hạn, leads mới, hot leads</li>
+                    </ul>
+                </div>
+                <div class="module-visual">
+                    <img src="{% static 'core/images/sales_pipeline_mockup.png' %}" alt="Sales Pipeline">
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Channels -->
+    <section class="channels" id="channels">
+        <div class="container">
+            <div class="section-header">
+                <span class="section-badge">🔗 Kênh kết nối</span>
+                <h2 class="section-title">Tích hợp mọi kênh giao tiếp</h2>
+            </div>
+            <div class="channels-grid">
+                <div class="channel-card facebook">
+                    <div class="channel-icon">📘</div>
+                    <h3>Facebook Messenger</h3>
+                    <ul><li>Kết nối Page chỉ 1 click</li><li>Nhận tin nhắn tức thì</li><li>Gửi & nhận media, sticker</li><li>Hỗ trợ nhiều Page/công ty</li></ul>
+                </div>
+                <div class="channel-card zalo">
+                    <div class="channel-icon">💙</div>
+                    <h3>Zalo OA</h3>
+                    <ul><li>Kết nối OA nhanh chóng</li><li>Tự động duy trì kết nối</li><li>Nhận & gửi tin real-time</li><li>Hỗ trợ nhiều OA/công ty</li></ul>
+                </div>
+                <div class="channel-card web">
+                    <div class="channel-icon">🌐</div>
+                    <h3>Website Widget</h3>
+                    <ul><li>Nhúng chat box vào website</li><li>Phản hồi tức thì</li><li>Tích hợp FAQ sản phẩm</li><li>Demo tư vấn trực tuyến</li></ul>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Architecture — hidden for customer-facing presentation -->
+
+    <!-- CTA -->
+    <section class="cta" id="contact">
+        <div class="container">
+            <div class="cta-content">
+                <h2>Sẵn sàng nâng cấp<br>trải nghiệm khách hàng?</h2>
+                <p>Đăng ký demo miễn phí và trải nghiệm sức mạnh của ChatDash ngay hôm nay.</p>
+                <div class="cta-actions">
+                    <a href="https://chat.mobilecity.vn" class="btn-primary-lg" target="_blank"><span>🚀</span> Trải nghiệm Live Demo</a>
+                    <a href="mailto:ngocnghia0904@gmail.com" class="btn-outline-lg light"><span>✉️</span> Liên hệ tư vấn</a>
+                </div>
+                <div class="cta-contact">
+                    <span>📧 ngocnghia0904@gmail.com</span>
+                    <span>🌐 chat.mobilecity.vn</span>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div class="container">
+            <div class="footer-content">
+                <div class="footer-brand">
+                    <div class="nav-logo"><svg viewBox="0 0 24 24" fill="white" width="20" height="20"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z"/><circle cx="9" cy="10" r="1.5"/><circle cx="15" cy="10" r="1.5"/></svg></div>
+                    <span>ChatDash</span>
+                </div>
+                <p>© 2026 ChatDash — Biến mọi cuộc hội thoại thành cơ hội bán hàng.</p>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        // Navbar scroll effect
+        window.addEventListener('scroll', () => {
+            document.getElementById('navbar').classList.toggle('scrolled', window.scrollY > 50);
+        });
+        // Smooth scroll
+        document.querySelectorAll('a[href^="#"]').forEach(a => {
+            a.addEventListener('click', e => {
+                e.preventDefault();
+                const t = document.querySelector(a.getAttribute('href'));
+                if (t) { t.scrollIntoView({ behavior: 'smooth', block: 'start' }); document.querySelector('.nav-links')?.classList.remove('open'); }
+            });
+        });
+        // Scroll reveal
+        const obs = new IntersectionObserver((entries) => {
+            entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('revealed'); obs.unobserve(e.target); } });
+        }, { threshold: 0.1 });
+        document.querySelectorAll('.feature-card, .module-content, .module-visual, .channel-card, .tech-item').forEach(el => {
+            el.classList.add('reveal'); obs.observe(el);
+        });
+    </script>
+</body>
+</html>

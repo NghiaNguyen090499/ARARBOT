@@ -1,0 +1,24 @@
+{% with resolved_id=id|default:name resolved_type=type|default:"text" %}
+<div class="component-input{% if error %} component-input--error{% endif %}{% if class_name %} {{ class_name }}{% endif %}">
+    {% if label %}
+    <label class="component-input__label" for="{{ resolved_id }}">{{ label }}</label>
+    {% endif %}
+
+    {% if multiline %}
+    <textarea id="{{ resolved_id }}" name="{{ name }}" class="component-input__control"
+        placeholder="{{ placeholder|default:'' }}"{% if rows %} rows="{{ rows }}"{% endif %}{% if required %} required{% endif %}
+        {% if attrs %}{{ attrs|safe }}{% endif %}>{{ value|default:'' }}</textarea>
+    {% else %}
+    <input id="{{ resolved_id }}" name="{{ name }}" type="{{ resolved_type }}" class="component-input__control"
+        value="{{ value|default:'' }}" placeholder="{{ placeholder|default:'' }}"{% if required %} required{% endif %}
+        {% if attrs %}{{ attrs|safe }}{% endif %}>
+    {% endif %}
+
+    {% if help_text and not error %}
+    <div class="text-muted">{{ help_text }}</div>
+    {% endif %}
+    {% if error %}
+    <div class="component-input__error">{{ error }}</div>
+    {% endif %}
+</div>
+{% endwith %}

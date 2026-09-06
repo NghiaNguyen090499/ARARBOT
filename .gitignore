@@ -44,8 +44,16 @@ backups/
 logs/
 staticfiles_1/
 core_1/
+/deploy/asa/media/*
+!/deploy/asa/media/.gitkeep
+/deploy/asa/staticfiles/*
+!/deploy/asa/staticfiles/.gitkeep
 *.dump
 *.backup
+*.bak.*
+*.sql
+*.tar
+*.gz
 *.xlsx
 *.xls
 workgpt_bulk_export*
@@ -68,3 +76,17 @@ udo systemctl status*
 .DS_Store
 Thumbs.db
 
+
+# Google OAuth client credentials tải từ Cloud Console - KHÔNG commit
+client_secret_*.json
+
+# Local production access credentials
+ssh/
+
+# Quarantined static backups moved out of core/static (PF-02)
+.local-backups/
+
+# Dữ liệu vận hành của deployment ASA: media, staticfiles đã collect, và các
+# bản dump database. Dump chứa dữ liệu khách hàng thật nên tuyệt đối không
+# được vào git.
+deploy/asa/

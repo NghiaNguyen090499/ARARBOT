@@ -2,31 +2,40 @@
 Admin Console Views
 Quản lý công ty, kết nối kênh, phân quyền nhân viên
 """
+import json
 from datetime import timedelta
 import secrets
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import User
+from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
 from django.http import JsonResponse
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
+
+from .accounts import EmailAlreadyUsed, InvalidEmail, create_user_by_email, get_user_by_email
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_http_methods
 
 from core.admin_models import (
     Company,
     UserRole,
     ChannelPermission,
+    ExternalIntegration,
     AuditLog,
     log_action,
     get_user_company,
 )
+from core.company_scope import ACTIVE_COMPANY_SESSION_KEY, set_active_company
+from core.external_integrations import test_external_integration_connection
 from core.facebook_models import FacebookPage
 from core.zalo_models import ZaloOfficialAccount
-from core.models import Conversation, Message, Label, ApiToken
+from core.models import Conversation, Message, Label
 
 
 COMPANY_DASHBOARD_PAGE_SIZE = 100
@@ -59,17 +68,166 @@ def check_permission(user, company, action, channel=None):
         return False
 
 
+def _json_dict_from_post(request, field_name, label):
+    raw_value = request.POST.get(field_name, '').strip()
+    if not raw_value:
+        return {}, ''
+    try:
+        parsed = json.loads(raw_value)
+    except json.JSONDecodeError as exc:
+        return {}, f'{label} không phải JSON hợp lệ: {exc.msg}'
+    if not isinstance(parsed, dict):
+        return {}, f'{label} phải là JSON object'
+    return parsed, ''
+
+
+def _csv_to_list(value):
+    return [item.strip() for item in str(value or '').split(',') if item.strip()]
+
+
+def _build_external_integration_config(request):
+    config, error = _json_dict_from_post(request, 'config_json', 'Cấu hình nâng cao')
+    if error:
+        return {}, error
+
+    # Keep common operational fields first-class in the portal while storing
+    # them in config so providers beyond Flowise can reuse the same schema.
+    for key in ('flow_id', 'request_timeout', 'allowed_hosts', 'allow_private_hosts'):
+        config.pop(key, None)
+
+    flow_id = request.POST.get('flow_id', '').strip()
+    if flow_id:
+        config['flow_id'] = flow_id
+
+    request_timeout = request.POST.get('request_timeout', '').strip()
+    if request_timeout:
+        try:
+            parsed_timeout = int(request_timeout)
+        except ValueError:
+            return {}, 'Timeout phải là số nguyên dương'
+        if parsed_timeout <= 0:
+            return {}, 'Timeout phải là số nguyên dương'
+        config['request_timeout'] = parsed_timeout
+
+    allowed_hosts = _csv_to_list(request.POST.get('allowed_hosts', ''))
+    if allowed_hosts:
+        config['allowed_hosts'] = allowed_hosts
+
+    if request.POST.get('allow_private_hosts') == 'on':
+        config['allow_private_hosts'] = True
+
+    return config, ''
+
+
+def _populate_external_integration_from_post(integration, request, *, preserve_existing_secret=False):
+    errors = []
+    provider_choices = dict(ExternalIntegration.PROVIDER_CHOICES)
+    purpose_choices = dict(ExternalIntegration.PURPOSE_CHOICES)
+    auth_choices = dict(ExternalIntegration.AUTH_CHOICES)
+    method_choices = dict(ExternalIntegration.HEALTH_METHOD_CHOICES)
+
+    name = request.POST.get('integration_name', '').strip()
+    base_url = request.POST.get('base_url', '').strip()
+    provider = request.POST.get('provider', 'custom').strip()
+    purpose = request.POST.get('purpose', 'custom').strip()
+    auth_type = request.POST.get('auth_type', 'none').strip()
+    method = request.POST.get('health_check_method', 'GET').strip().upper()
+
+    if not name:
+        errors.append('Tên tích hợp là bắt buộc')
+    if not base_url:
+        errors.append('Base URL là bắt buộc')
+    if provider not in provider_choices:
+        errors.append('Provider không hợp lệ')
+    if purpose not in purpose_choices:
+        errors.append('Mục đích sử dụng không hợp lệ')
+    if auth_type not in auth_choices:
+        errors.append('Kiểu xác thực không hợp lệ')
+    if method not in method_choices:
+        errors.append('HTTP method kiểm tra không hợp lệ')
+
+    extra_headers, headers_error = _json_dict_from_post(request, 'extra_headers_json', 'Headers bổ sung')
+    if headers_error:
+        errors.append(headers_error)
+
+    config, config_error = _build_external_integration_config(request)
+    if config_error:
+        errors.append(config_error)
+
+    if errors:
+        return errors
+
+    integration.name = name
+    integration.provider = provider
+    integration.purpose = purpose
+    integration.description = request.POST.get('description', '').strip()
+    integration.base_url = base_url
+    integration.health_check_path = request.POST.get('health_check_path', '').strip()
+    integration.health_check_method = method
+    integration.auth_type = auth_type
+    integration.auth_key_name = request.POST.get('auth_key_name', '').strip()
+    auth_secret = request.POST.get('auth_secret', '')
+    if auth_secret or not preserve_existing_secret:
+        integration.auth_secret = auth_secret.strip()
+    integration.extra_headers = extra_headers
+    integration.config = config
+    integration.is_active = request.POST.get('is_active') == 'on'
+    if not integration.is_active:
+        integration.status = 'disabled'
+    elif integration.status == 'disabled':
+        integration.status = 'unchecked'
+
+    try:
+        integration.full_clean()
+    except Exception as exc:
+        return [str(exc)]
+    return []
+
+
+def _decorate_external_integrations_for_template(external_integrations):
+    hidden_config_keys = {'flow_id', 'request_timeout', 'allowed_hosts', 'allow_private_hosts'}
+    for integration in external_integrations:
+        config = integration.config if isinstance(integration.config, dict) else {}
+        extra_headers = integration.extra_headers if isinstance(integration.extra_headers, dict) else {}
+        advanced_config = {
+            key: value for key, value in config.items()
+            if key not in hidden_config_keys
+        }
+        allowed_hosts = config.get('allowed_hosts')
+        if isinstance(allowed_hosts, (list, tuple)):
+            allowed_hosts_text = ', '.join(str(item) for item in allowed_hosts)
+        else:
+            allowed_hosts_text = str(allowed_hosts or '')
+
+        integration.ui_extra_headers_json = json.dumps(extra_headers, indent=2, ensure_ascii=False)
+        integration.ui_config_json = json.dumps(advanced_config, indent=2, ensure_ascii=False)
+        integration.ui_flow_id = config.get('flow_id', '')
+        integration.ui_request_timeout = config.get('request_timeout', '')
+        integration.ui_allowed_hosts = allowed_hosts_text
+        integration.ui_allow_private_hosts = bool(config.get('allow_private_hosts'))
+        integration.ui_masked_secret = integration.masked_secret()
+    return external_integrations
+
+
+def _get_company_external_integration(company, integration_id):
+    try:
+        return ExternalIntegration.objects.get(id=integration_id, company=company)
+    except (ExternalIntegration.DoesNotExist, ValidationError, ValueError, TypeError):
+        return None
+
+
 def _get_company_dashboard_conversations_queryset(zalo_oas, facebook_pages):
-    conversations = Conversation.objects.none()
+    conversation_filter = Q(channel='web')
 
-    if zalo_oas.exists():
-        conversations = Conversation.objects.filter(channel='zalo')
+    zalo_oa_ids = list(zalo_oas.values_list('oa_id', flat=True))
+    if zalo_oa_ids:
+        conversation_filter |= Q(channel='zalo', metadata__oa_id__in=zalo_oa_ids)
 
-    if facebook_pages.exists():
-        conversations = conversations | Conversation.objects.filter(channel='facebook')
+    facebook_page_ids = list(facebook_pages.values_list('page_id', flat=True))
+    if facebook_page_ids:
+        conversation_filter |= Q(channel='facebook', metadata__page_id__in=facebook_page_ids)
 
-    conversations = conversations | Conversation.objects.filter(channel='web')
-    return conversations.order_by('-last_message_at')
+    return Conversation.objects.filter(conversation_filter).order_by('-last_message_at')
 
 
 def _filter_company_dashboard_conversations(conversations, query='', channel_filter=''):
@@ -216,6 +374,130 @@ def admin_dashboard(request):
     return render(request, 'core/admin/dashboard.html', context)
 
 
+def _is_system_root(user):
+    root_email = getattr(settings, 'SYSTEM_ROOT_EMAIL', '').strip().lower()
+    return bool(root_email and (user.email or '').strip().lower() == root_email)
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def admin_accounts(request):
+    """Quản lý tập trung tài khoản hệ thống; chỉ superuser được truy cập."""
+    if not request.user.is_superuser:
+        messages.error(request, 'Chỉ root mới có quyền quản lý tài khoản hệ thống')
+        return redirect('/')
+
+    if request.method == 'POST':
+        action = (request.POST.get('action') or '').strip()
+        try:
+            target_id = int(request.POST.get('user_id') or '')
+        except (TypeError, ValueError):
+            messages.error(request, 'Tài khoản cần cập nhật không hợp lệ')
+            return redirect('admin_accounts')
+        target = get_object_or_404(User, pk=target_id)
+        protected_root = _is_system_root(target)
+        self_target = target.pk == request.user.pk
+        changed_fields = []
+
+        if action == 'activate':
+            target.is_active = True
+            changed_fields.append('is_active')
+        elif action == 'deactivate':
+            if self_target or protected_root:
+                messages.error(request, 'Không thể khóa tài khoản root đang được bảo vệ')
+                return redirect('admin_accounts')
+            target.is_active = False
+            changed_fields.append('is_active')
+        elif action == 'grant_staff':
+            target.is_active = True
+            target.is_staff = True
+            changed_fields.extend(['is_active', 'is_staff'])
+        elif action == 'revoke_staff':
+            if target.is_superuser or self_target or protected_root:
+                messages.error(request, 'Hãy hạ quyền root trước khi bỏ quyền Django Admin')
+                return redirect('admin_accounts')
+            target.is_staff = False
+            changed_fields.append('is_staff')
+        elif action == 'grant_root':
+            target.is_active = True
+            target.is_staff = True
+            target.is_superuser = True
+            changed_fields.extend(['is_active', 'is_staff', 'is_superuser'])
+        elif action == 'revoke_root':
+            active_roots = User.objects.filter(is_active=True, is_superuser=True).count()
+            if self_target or protected_root or (target.is_active and active_roots <= 1):
+                messages.error(request, 'Không thể hạ quyền tài khoản root này')
+                return redirect('admin_accounts')
+            target.is_superuser = False
+            changed_fields.append('is_superuser')
+        else:
+            messages.error(request, 'Hành động quản lý tài khoản không hợp lệ')
+            return redirect('admin_accounts')
+
+        changed_fields = list(dict.fromkeys(changed_fields))
+        target.save(update_fields=changed_fields)
+        log_action(
+            user=request.user,
+            action='role_update',
+            description=f'Cập nhật tài khoản {target.email or target.username}: {action}',
+            target_type='User',
+            target_id=target.pk,
+            account_action=action,
+            changed_fields=changed_fields,
+        )
+        messages.success(request, f'Đã cập nhật tài khoản {target.email or target.username}')
+        return redirect('admin_accounts')
+
+    query = (request.GET.get('q') or '').strip()
+    status_filter = (request.GET.get('status') or '').strip()
+    accounts = User.objects.prefetch_related('user_roles__company').all()
+
+    if query:
+        accounts = accounts.filter(
+            Q(email__icontains=query)
+            | Q(username__icontains=query)
+            | Q(first_name__icontains=query)
+            | Q(last_name__icontains=query)
+        )
+
+    if status_filter == 'active':
+        accounts = accounts.filter(is_active=True)
+    elif status_filter == 'inactive':
+        accounts = accounts.filter(is_active=False)
+    elif status_filter == 'root':
+        accounts = accounts.filter(is_superuser=True)
+    elif status_filter == 'staff':
+        accounts = accounts.filter(is_staff=True, is_superuser=False)
+
+    accounts = accounts.order_by('-is_superuser', '-is_staff', 'email', 'username')
+    paginator = Paginator(accounts, 25)
+    page_obj = paginator.get_page(request.GET.get('page', 1))
+
+    for account in page_obj:
+        account.ui_roles = sorted(
+            account.user_roles.all(),
+            key=lambda role: (not role.is_active, role.company.name.lower()),
+        )
+        account.ui_is_system_root = _is_system_root(account)
+        account.ui_login_method = (
+            'Google + mật khẩu hệ thống'
+            if account.has_usable_password()
+            else 'Chỉ Google'
+        )
+
+    context = {
+        'page_obj': page_obj,
+        'query': query,
+        'status_filter': status_filter,
+        'total_accounts': User.objects.count(),
+        'active_accounts': User.objects.filter(is_active=True).count(),
+        'root_accounts': User.objects.filter(is_active=True, is_superuser=True).count(),
+        'staff_accounts': User.objects.filter(is_active=True, is_staff=True).count(),
+        'system_root_email': getattr(settings, 'SYSTEM_ROOT_EMAIL', ''),
+    }
+    return render(request, 'core/admin/accounts.html', context)
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def admin_companies(request):
@@ -273,9 +555,35 @@ def admin_companies(request):
     
     context = {
         'page_obj': page_obj,
+        'active_company_id': request.session.get(ACTIVE_COMPANY_SESSION_KEY, ''),
+        'next_url': request.GET.get('next', ''),
     }
     
     return render(request, 'core/admin/companies.html', context)
+
+
+@login_required
+@require_http_methods(["POST"])
+def admin_select_workspace(request, company_id):
+    """Chọn tenant hiện hành cho các màn Bot & AI của superuser."""
+    if not request.user.is_superuser:
+        return JsonResponse(
+            {'ok': False, 'error': 'Bạn không có quyền chọn workspace này.'},
+            status=403,
+        )
+
+    company = get_object_or_404(Company, id=company_id, is_active=True)
+    set_active_company(request, company)
+    messages.success(request, f'Đang thao tác trong workspace {company.name}.')
+
+    next_url = (request.POST.get('next') or '').strip()
+    if not url_has_allowed_host_and_scheme(
+        next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        next_url = ''
+    return redirect(next_url or 'bot_ai_hub')
 
 
 @login_required
@@ -323,30 +631,32 @@ def admin_company_detail(request, company_id):
                 messages.error(request, f'Lỗi khi cập nhật: {str(e)}')
 
         elif action == 'add_role':
-            username = request.POST.get('username', '').strip()
+            username = (request.POST.get('email') or request.POST.get('username') or '').strip()
             role_code = request.POST.get('role')
             valid_roles = dict(UserRole.ROLE_CHOICES)
 
             if not username or role_code not in valid_roles:
                 messages.error(request, 'Thông tin phân quyền không hợp lệ')
             else:
-                try:
-                    target_user = User.objects.get(username=username)
-                    user_created = False
-                except User.DoesNotExist:
-                    # Tự động tạo user mới nếu chưa tồn tại
-                    generated_password = secrets.token_urlsafe(12)
-                    target_user = User.objects.create_user(
-                        username=username,
-                        password=generated_password,
-                        is_staff=False,
-                        is_superuser=False,
-                    )
+                # Danh tính là email — xem core/accounts.py.
+                target_user = get_user_by_email(username, active_only=False)
+                user_created = False
+                if target_user is None:
+                    try:
+                        target_user = create_user_by_email(
+                            username,
+                            password=None,  # chỉ đăng nhập bằng Google
+                            is_staff=False,
+                            is_superuser=False,
+                        )
+                    except (InvalidEmail, EmailAlreadyUsed) as exc:
+                        messages.error(request, str(exc))
+                        return redirect(request.path)
                     user_created = True
                     messages.info(
                         request,
-                        f'Đã tạo tài khoản "{username}" với mật khẩu tạm thời ngẫu nhiên. '
-                        'Vui lòng yêu cầu người dùng đặt lại mật khẩu ngay.'
+                        f'Đã tạo tài khoản cho "{target_user.email}". '
+                        'Người dùng đăng nhập bằng Google với chính email này.'
                     )
                 
                 # Gán role cho user
@@ -468,6 +778,91 @@ def admin_company_detail(request, company_id):
                         target_id=user_role.id,
                     )
 
+        elif action == 'add_external_integration':
+            integration = ExternalIntegration(company=company, created_by=user)
+            errors = _populate_external_integration_from_post(integration, request)
+            if errors:
+                messages.error(request, '; '.join(errors))
+            else:
+                integration.save()
+                messages.success(request, f'Đã thêm tích hợp API: {integration.name}')
+                log_action(
+                    user=user,
+                    action='connection_create',
+                    description=f'Tạo tích hợp API ngoài: {integration.name}',
+                    company=company,
+                    target_type='ExternalIntegration',
+                    target_id=integration.id,
+                )
+
+        elif action == 'update_external_integration':
+            integration_id = request.POST.get('integration_id')
+            integration = _get_company_external_integration(company, integration_id)
+            if not integration:
+                messages.error(request, 'Không tìm thấy tích hợp API tương ứng')
+            else:
+                errors = _populate_external_integration_from_post(
+                    integration,
+                    request,
+                    preserve_existing_secret=True,
+                )
+                if errors:
+                    messages.error(request, '; '.join(errors))
+                else:
+                    integration.save()
+                    messages.success(request, f'Đã cập nhật tích hợp API: {integration.name}')
+                    log_action(
+                        user=user,
+                        action='connection_update',
+                        description=f'Cập nhật tích hợp API ngoài: {integration.name}',
+                        company=company,
+                        target_type='ExternalIntegration',
+                        target_id=integration.id,
+                    )
+
+        elif action == 'deactivate_external_integration':
+            integration_id = request.POST.get('integration_id')
+            integration = _get_company_external_integration(company, integration_id)
+            if not integration:
+                messages.error(request, 'Không tìm thấy tích hợp API tương ứng')
+            else:
+                integration.is_active = False
+                integration.status = 'disabled'
+                integration.save(update_fields=['is_active', 'status', 'updated_at'])
+                messages.success(request, f'Đã tắt tích hợp API: {integration.name}')
+                log_action(
+                    user=user,
+                    action='connection_update',
+                    description=f'Tắt tích hợp API ngoài: {integration.name}',
+                    company=company,
+                    target_type='ExternalIntegration',
+                    target_id=integration.id,
+                )
+
+        elif action == 'test_external_integration':
+            integration_id = request.POST.get('integration_id')
+            integration = _get_company_external_integration(company, integration_id)
+            if not integration:
+                messages.error(request, 'Không tìm thấy tích hợp API tương ứng')
+            else:
+                result = test_external_integration_connection(integration)
+                if result['ok']:
+                    status_code = result.get('status_code') or 'OK'
+                    messages.success(request, f'Test API thành công cho {integration.name} ({status_code})')
+                else:
+                    messages.error(request, f'Test API lỗi cho {integration.name}: {result.get("error") or "Không rõ lỗi"}')
+                log_action(
+                    user=user,
+                    action='connection_refresh',
+                    description=f'Test tích hợp API ngoài: {integration.name}',
+                    company=company,
+                    target_type='ExternalIntegration',
+                    target_id=integration.id,
+                    ok=result['ok'],
+                    status_code=result.get('status_code'),
+                    error=result.get('error', ''),
+                )
+
         else:
             messages.error(request, 'Hành động không hợp lệ')
 
@@ -478,6 +873,9 @@ def admin_company_detail(request, company_id):
 
     zalo_connections = ZaloOfficialAccount.objects.filter(company=company).order_by('-created_at')
     facebook_connections = FacebookPage.objects.filter(company=company).order_by('-created_at')
+    external_integrations = _decorate_external_integrations_for_template(
+        ExternalIntegration.objects.filter(company=company).order_by('provider', 'purpose', 'name')
+    )
 
     user_roles = (
         UserRole.objects.filter(company=company)
@@ -497,9 +895,15 @@ def admin_company_detail(request, company_id):
 
     context = {
         'company': company,
+        'active_company_id': request.session.get(ACTIVE_COMPANY_SESSION_KEY, ''),
         'connection_stats': connection_stats,
         'zalo_connections': zalo_connections,
         'facebook_connections': facebook_connections,
+        'external_integrations': external_integrations,
+        'external_integration_provider_choices': ExternalIntegration.PROVIDER_CHOICES,
+        'external_integration_purpose_choices': ExternalIntegration.PURPOSE_CHOICES,
+        'external_integration_auth_choices': ExternalIntegration.AUTH_CHOICES,
+        'external_integration_method_choices': ExternalIntegration.HEALTH_METHOD_CHOICES,
         'user_roles': user_roles,
     }
 
@@ -573,6 +977,10 @@ def company_dashboard(request, slug):
         if not check_permission(user, company, 'view'):
             messages.error(request, 'Bạn không có quyền truy cập công ty này')
             return redirect('/')
+    else:
+        # URL /<slug>/ là một lựa chọn workspace rõ ràng của root. Ghi lại để
+        # các trang Bot & AI sau đó luôn được scope vào đúng công ty.
+        set_active_company(request, company)
     
     # Lấy thông tin kết nối
     connection_stats = company.get_connection_stats()
@@ -607,9 +1015,9 @@ def company_dashboard(request, slug):
     
     # Channel stats
     channel_stats = {
-        'facebook': Conversation.objects.filter(channel='facebook').count(),
-        'zalo': Conversation.objects.filter(channel='zalo').count(),
-        'web': Conversation.objects.filter(channel='web').count(),
+        'facebook': all_conversations.filter(channel='facebook').count(),
+        'zalo': all_conversations.filter(channel='zalo').count(),
+        'web': all_conversations.filter(channel='web').count(),
     }
     
     # Connection status
@@ -636,7 +1044,6 @@ def company_dashboard(request, slug):
         'channel_latest': channel_latest,
         'facebook_pages': facebook_pages,  # Thêm Facebook Pages vào context
         'zalo_oas': zalo_oas,  # Thêm Zalo OAs vào context
-        'api_bearer_token': ApiToken.get_active_token_value(),
     }
     
     return render(request, 'core/dashboard.html', context)
@@ -703,9 +1110,16 @@ def company_permissions(request, slug):
         messages.error(request, 'Không tìm thấy công ty')
         return redirect('/')
     
-    # Kiểm tra quyền - chỉ superuser hoặc admin/manager của công ty
+    # Chỉ chủ workspace được thay đổi thành viên. Manager có quyền xây bot
+    # nhưng không được tự nâng mình hoặc người khác thành chủ workspace.
     if not user.is_superuser:
-        if not check_permission(user, company, 'manage'):
+        is_company_admin = UserRole.objects.filter(
+            user=user,
+            company=company,
+            role='admin',
+            is_active=True,
+        ).exists()
+        if not is_company_admin:
             messages.error(request, 'Bạn không có quyền quản lý phân quyền')
             return redirect(f'/{company.slug}/')
     
@@ -713,30 +1127,32 @@ def company_permissions(request, slug):
         action = request.POST.get('action')
         
         if action == 'add_role':
-            username = request.POST.get('username', '').strip()
+            username = (request.POST.get('email') or request.POST.get('username') or '').strip()
             role_code = request.POST.get('role')
             valid_roles = dict(UserRole.ROLE_CHOICES)
             
             if not username or role_code not in valid_roles:
                 messages.error(request, 'Thông tin phân quyền không hợp lệ')
             else:
-                try:
-                    target_user = User.objects.get(username=username)
-                    user_created = False
-                except User.DoesNotExist:
-                    # Tự động tạo user mới nếu chưa tồn tại
-                    generated_password = secrets.token_urlsafe(12)
-                    target_user = User.objects.create_user(
-                        username=username,
-                        password=generated_password,
-                        is_staff=False,
-                        is_superuser=False,
-                    )
+                # Danh tính là email — xem core/accounts.py.
+                target_user = get_user_by_email(username, active_only=False)
+                user_created = False
+                if target_user is None:
+                    try:
+                        target_user = create_user_by_email(
+                            username,
+                            password=None,  # chỉ đăng nhập bằng Google
+                            is_staff=False,
+                            is_superuser=False,
+                        )
+                    except (InvalidEmail, EmailAlreadyUsed) as exc:
+                        messages.error(request, str(exc))
+                        return redirect(request.path)
                     user_created = True
                     messages.info(
                         request,
-                        f'Đã tạo tài khoản "{username}" với mật khẩu tạm thời ngẫu nhiên. '
-                        'Vui lòng yêu cầu người dùng đặt lại mật khẩu ngay.'
+                        f'Đã tạo tài khoản cho "{target_user.email}". '
+                        'Người dùng đăng nhập bằng Google với chính email này.'
                     )
                 
                 # Gán role cho user
@@ -772,9 +1188,25 @@ def company_permissions(request, slug):
         elif action == 'update_role':
             role_id = request.POST.get('role_id')
             role_code = request.POST.get('role')
+            valid_roles = dict(UserRole.ROLE_CHOICES)
+
+            if role_code not in valid_roles:
+                messages.error(request, 'Vai trò không hợp lệ')
+                return redirect(request.path)
             
             try:
                 user_role = UserRole.objects.get(id=role_id, company=company)
+                if (
+                    user_role.role == 'admin'
+                    and role_code != 'admin'
+                    and UserRole.objects.filter(
+                        company=company,
+                        role='admin',
+                        is_active=True,
+                    ).count() <= 1
+                ):
+                    messages.error(request, 'Workspace phải còn ít nhất một chủ sở hữu đang hoạt động')
+                    return redirect(request.path)
                 user_role.role = role_code
                 user_role.save()
                 messages.success(request, 'Đã cập nhật vai trò')
@@ -793,6 +1225,17 @@ def company_permissions(request, slug):
             role_id = request.POST.get('role_id')
             try:
                 user_role = UserRole.objects.get(id=role_id, company=company)
+                if (
+                    user_role.role == 'admin'
+                    and user_role.is_active
+                    and UserRole.objects.filter(
+                        company=company,
+                        role='admin',
+                        is_active=True,
+                    ).count() <= 1
+                ):
+                    messages.error(request, 'Không thể vô hiệu chủ sở hữu cuối cùng của workspace')
+                    return redirect(request.path)
                 user_role.is_active = False
                 user_role.save()
                 messages.success(request, 'Đã vô hiệu hóa vai trò')
@@ -875,7 +1318,11 @@ def company_permissions(request, slug):
             else:
                 try:
                     keywords = [kw.strip() for kw in keywords_str.split(',') if kw.strip()] if keywords_str else []
+                    # Không gán company thì nhãn trở thành dùng chung và lọt
+                    # sang mọi tenant khác — đúng cái đã khiến trung tâm phục hồi
+                    # chức năng nhận nhãn "sửa chữa" của cửa hàng điện thoại.
                     label = Label.objects.create(
+                        company=company,
                         name=name,
                         description=description,
                         keywords=keywords,
@@ -903,7 +1350,7 @@ def company_permissions(request, slug):
             is_active = request.POST.get('label_is_active') == 'on'
             
             try:
-                label = Label.objects.get(id=label_id)
+                label = Label.objects.get(id=label_id, company=company)
                 old_name = label.name
                 label.name = name
                 label.description = description
@@ -929,7 +1376,7 @@ def company_permissions(request, slug):
         elif action == 'delete_label':
             label_id = request.POST.get('label_id')
             try:
-                label = Label.objects.get(id=label_id)
+                label = Label.objects.get(id=label_id, company=company)
                 label_name = label.name
                 label.delete()
                 messages.success(request, f'Đã xóa nhãn "{label_name}"')
@@ -980,12 +1427,17 @@ def company_permissions(request, slug):
         })
     
     # Get all labels
-    labels = Label.objects.all().order_by('-priority', 'name')
+    labels = Label.objects.filter(company=company).order_by('-priority', 'name')
     
     context = {
         'company': company,
         'user_roles_with_perms': user_roles_with_perms,
-        'role_choices': UserRole.ROLE_CHOICES,
+        'role_choices': [
+            ('admin', 'Chủ workspace — toàn quyền'),
+            ('manager', 'Quản lý bot — cấu hình và vận hành'),
+            ('agent', 'Nhân viên CSKH — xử lý hội thoại được cấp'),
+            ('viewer', 'Chỉ xem — không thay đổi dữ liệu'),
+        ],
         'channel_choices': ChannelPermission.CHANNEL_CHOICES,
         'labels': labels,
     }

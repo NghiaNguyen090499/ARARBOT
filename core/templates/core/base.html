@@ -1,118 +1,207 @@
-﻿{% load static %}
+{% load static chat_filters %}
 <!DOCTYPE html>
 <html lang="vi">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Chat Dashboard{% endblock %}</title>
+    <meta name="color-scheme" content="light">
+    <meta name="theme-color" content="#114473">
+    <title>{% block title %}{{ seo_default_title }}{% endblock %} · {{ seo_site_name }}</title>
+
+    {% comment %} ---- Metadata (S-02/S-03) ----------------------------------
+       Defaults come from core.context_processors.seo; a page overrides only the
+       blocks it needs. Console pages are additionally sealed with
+       X-Robots-Tag by core.middleware.NoIndexMiddleware.
+    {% endcomment %}
+    {% block meta %}
+    <meta name="description" content="{% block meta_description %}{{ seo_default_description }}{% endblock %}">
+    <link rel="canonical" href="{% block canonical_url %}{{ seo_canonical_url }}{% endblock %}">
+
+    <meta property="og:type" content="{% block og_type %}website{% endblock %}">
+    <meta property="og:site_name" content="{{ seo_site_name }}">
+    <meta property="og:locale" content="{{ seo_locale }}">
+    <meta property="og:title" content="{% block og_title %}{{ seo_default_title }} · {{ seo_site_name }}{% endblock %}">
+    <meta property="og:description" content="{% block og_description %}{{ seo_default_description }}{% endblock %}">
+    <meta property="og:url" content="{% block og_url %}{{ seo_canonical_url }}{% endblock %}">
+    {% block og_image %}{% if seo_default_image %}
+    <meta property="og:image" content="{{ seo_default_image }}">
+    <meta property="og:image:width" content="{{ seo_default_image_width }}">
+    <meta property="og:image:height" content="{{ seo_default_image_height }}">
+    {% endif %}{% endblock %}
+
+    <meta name="twitter:card" content="{{ seo_twitter_card }}">
+    {% if seo_twitter_site %}<meta name="twitter:site" content="{{ seo_twitter_site }}">{% endif %}
+    {% endblock %}
+    <link rel="icon" type="image/svg+xml" href="{% static 'svg/logochatbot-Kittl.svg' %}?v=20260709-asa2">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap">
-    <link rel="icon" type="image/svg+xml" href="{% static 'svg/logochatbot-Kittl.svg' %}">
-    <link rel="stylesheet" href="{% static 'css/base.css' %}">
-    <link rel="stylesheet" href="{% static 'css/components.css' %}">
-    <link rel="stylesheet" href="{% static 'css/toast.css' %}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/breakpoints.css' %}?v=20260831-r01">
+    <link rel="stylesheet" href="{% static 'css/base.css' %}?v=20260831-c04">
+    <link rel="stylesheet" href="{% static 'css/components.css' %}?v=20260709-asa2">
+    <link rel="stylesheet" href="{% static 'css/toast.css' %}?v=20260709-asa2">
     {% block extra_css %}{% endblock %}
+    <link rel="stylesheet" href="{% static 'css/platform.css' %}?v=20260716-system1">
+    <link rel="stylesheet" href="{% static 'css/app-shell.css' %}?v=20260716-system1">
+    <link rel="stylesheet" href="{% static 'css/page-system.css' %}?v=20260716-system1">
+    <link rel="stylesheet" href="{% static 'css/workflow-pages.css' %}?v=20260715-chatfix2">
+    <link rel="stylesheet" href="{% static 'css/production-system.css' %}?v=20260717-3">
+    <script defer src="{% static 'js/app-ui.js' %}?v=20260715-prod1"></script>
+    <script defer src="{% static 'js/api-client.js' %}?v=20260717-1"></script>
 </head>
 
-<body>
+<body class="{% block body_class %}{% endblock %}">
     <a href="#main-content" class="skip-link">Bỏ qua đến nội dung</a>
-    <!-- Navbar -->
-    <nav class="navbar">
-        <div class="navbar-container">
-            <a href="/" class="navbar-brand">
-                <div class="navbar-logo">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
-                        <path
-                            d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z" />
-                        <circle cx="9" cy="10" r="1.5" />
-                        <circle cx="15" cy="10" r="1.5" />
-                    </svg>
-                </div>
-                <div class="navbar-brand-text">
-                    <span class="navbar-brand-title">ChatDash</span>
-                    <span class="navbar-brand-subtitle">Bảng điều khiển</span>
-                </div>
+
+    <div class="app-shell{% if not user.is_authenticated %} app-shell--noside{% endif %}" id="appShell">
+        <script>try{if(localStorage.getItem('araSideCollapsed')==='1'){document.getElementById('appShell').classList.add('side-collapsed');}}catch(e){}</script>
+        {% if user.is_authenticated %}
+        <div class="app-scrim" id="appScrim"></div>
+        <!-- ===================== SIDEBAR ===================== -->
+        <aside class="app-side" id="appSide" aria-label="Thanh điều hướng">
+            <a href="/" class="app-brand">
+                <span class="app-brand-mark">A</span>
+                <span>
+                    <span class="app-brand-name">ARARBOT</span><br>
+                    <span class="app-brand-sub">Omnichannel Console</span>
+                </span>
             </a>
-            <div class="navbar-nav">
-                <a href="/" class="navbar-link {% if request.path == '/' %}active{% endif %}"{% if request.path == '/' %} aria-current="page"{% endif %}>
-                    <span class="nav-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" focusable="false">
-                            <path d="M4 5.75A2.75 2.75 0 0 1 6.75 3h10.5A2.75 2.75 0 0 1 20 5.75v7.5A2.75 2.75 0 0 1 17.25 16H9.81l-4.28 3.28A.75.75 0 0 1 4 18.69V5.75Z"></path>
-                        </svg>
-                    </span>
-                    <span>Hội thoại</span>
-                </a>
-                <a href="{% url 'statistics' %}"
-                    class="navbar-link {% if request.path == '/statistics/' %}active{% endif %}"{% if request.path == '/statistics/' %} aria-current="page"{% endif %}>
-                    <span class="nav-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" focusable="false">
-                            <path d="M5.75 4A1.75 1.75 0 0 0 4 5.75v12.5C4 19.216 4.784 20 5.75 20h12.5A1.75 1.75 0 0 0 20 18.25V5.75A1.75 1.75 0 0 0 18.25 4H5.75Zm1.5 11.25a.75.75 0 0 1 .75-.75h.5V9.75a.75.75 0 0 1 1.5 0v4.75h1V7.75a.75.75 0 0 1 1.5 0v6.75h1v-3a.75.75 0 0 1 1.5 0v3h.5a.75.75 0 0 1 0 1.5H8a.75.75 0 0 1-.75-.75Z"></path>
-                        </svg>
-                    </span>
-                    <span>Thống kê</span>
-                </a>
-                <a href="{% url 'kpi_dashboard' %}"
-                    class="navbar-link {% if request.path == '/kpi-dashboard/' %}active{% endif %}"{% if request.path == '/kpi-dashboard/' %} aria-current="page"{% endif %}>
-                    <span class="nav-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" focusable="false">
-                            <path d="M4.75 4A1.75 1.75 0 0 0 3 5.75v12.5C3 19.216 3.784 20 4.75 20h14.5A1.75 1.75 0 0 0 21 18.25V5.75A1.75 1.75 0 0 0 19.25 4H4.75Zm.75 3.25a.75.75 0 0 1 .75-.75h3.5a.75.75 0 0 1 0 1.5h-3.5a.75.75 0 0 1-.75-.75Zm0 3.5A.75.75 0 0 1 6.25 10h6.5a.75.75 0 0 1 0 1.5h-6.5a.75.75 0 0 1-.75-.75Zm0 3.5a.75.75 0 0 1 .75-.75h4.5a.75.75 0 0 1 0 1.5h-4.5a.75.75 0 0 1-.75-.75ZM15 8a1 1 0 1 1 2 0v6.5a1 1 0 1 1-2 0V8Zm3 3a1 1 0 1 1 2 0v3.5a1 1 0 1 1-2 0V11Z"></path>
-                        </svg>
-                    </span>
-                    <span>KPI</span>
-                </a>
-                <a href="{% url 'flowise_intents' %}"
-                    class="navbar-link {% if '/flowise-intents/' in request.path %}active{% endif %}"{% if '/flowise-intents/' in request.path %} aria-current="page"{% endif %}>
-                    <span class="nav-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" focusable="false">
-                            <path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2ZM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8Zm3.5-9c.83 0 1.5-.67 1.5-1.5S16.33 8 15.5 8 14 8.67 14 9.5s.67 1.5 1.5 1.5Zm-7 0c.83 0 1.5-.67 1.5-1.5S9.33 8 8.5 8 7 8.67 7 9.5 7.67 11 8.5 11Zm3.5 6.5c2.33 0 4.31-1.46 5.11-3.5H6.89c.8 2.04 2.78 3.5 5.11 3.5Z"></path>
-                        </svg>
-                    </span>
-                    <span>Intent Review</span>
-                </a>
-                <a href="{% url 'sales_dashboard' %}"
-                    class="navbar-link {% if '/sales/' in request.path %}active{% endif %}"{% if '/sales/' in request.path %} aria-current="page"{% endif %}>
-                    <span class="nav-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" focusable="false">
-                            <path d="M12 3.75a.75.75 0 0 1 .75.75v.69c1.893.266 3.25 1.41 3.25 3.06a.75.75 0 0 1-1.5 0c0-.8-.81-1.56-2.25-1.77v4.03c2.277.36 3.75 1.586 3.75 3.49 0 1.932-1.58 3.211-3.75 3.486v.764a.75.75 0 0 1-1.5 0v-.768c-2.2-.305-3.75-1.646-3.75-3.732a.75.75 0 0 1 1.5 0c0 1.24.948 2.157 2.25 2.355v-4.11C8.482 11.99 7 10.836 7 8.94c0-1.87 1.45-3.093 3.75-3.393V4.5A.75.75 0 0 1 12 3.75Zm-.75 1.82C9.98 5.79 8.5 6.39 8.5 8.03c0 .93.68 1.56 2.75 1.97V5.57Zm1.5 10.86c1.34-.22 2.25-.89 2.25-1.94 0-1.02-.86-1.71-2.25-2.08v4.02Z"></path>
-                        </svg>
-                    </span>
-                    <span>Sales</span>
-                </a>
-                <a href="{% url 'bot_settings' %}"
-                    class="navbar-link {% if request.path == '/settings/' %}active{% endif %}"{% if request.path == '/settings/' %} aria-current="page"{% endif %}>
-                    <span class="nav-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" focusable="false">
-                            <path d="M10.603 3.176a1.75 1.75 0 0 1 2.794 0l.557.747a1.75 1.75 0 0 0 1.81.651l.904-.214a1.75 1.75 0 0 1 1.974 1.976l-.215.903a1.75 1.75 0 0 0 .651 1.811l.748.556a1.75 1.75 0 0 1 0 2.794l-.748.557a1.75 1.75 0 0 0-.651 1.81l.215.904a1.75 1.75 0 0 1-1.974 1.975l-.904-.214a1.75 1.75 0 0 0-1.81.651l-.557.748a1.75 1.75 0 0 1-2.794 0l-.556-.748a1.75 1.75 0 0 0-1.811-.651l-.903.214a1.75 1.75 0 0 1-1.976-1.975l.214-.904a1.75 1.75 0 0 0-.651-1.81l-.747-.557a1.75 1.75 0 0 1 0-2.794l.747-.556a1.75 1.75 0 0 0 .651-1.81l-.214-.904A1.75 1.75 0 0 1 7.336 4.36l.903.214a1.75 1.75 0 0 0 1.811-.651l.556-.747ZM12 15.25a3.25 3.25 0 1 0 0-6.5 3.25 3.25 0 0 0 0 6.5Z"></path>
-                        </svg>
-                    </span>
-                    <span>Cài đặt</span>
-                </a>
-                <div class="navbar-divider"></div>
-                {% if user.is_authenticated %}
-                <div class="navbar-user">
-                    <div class="navbar-avatar">{{ user.username|first|upper }}</div>
-                    <div class="navbar-user-info">
-                        <div class="navbar-user-name">{{ user.username }}</div>
-                        <div class="navbar-user-role">Trực tuyến</div>
+
+            <nav class="app-nav" aria-label="Điều hướng chính">
+
+                <div class="app-nav-group">
+                    <div class="app-nav-eyebrow">Vận hành</div>
+
+                    <a href="{% url 'operations_overview' %}" class="app-nav-item {% if request.path == '/overview/' %}active{% endif %}"{% if request.path == '/overview/' %} aria-current="page"{% endif %}>
+                        <svg class="app-nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+                        <span class="app-nav-label">Tổng quan</span>
+                    </a>
+
+                    <a href="/" class="app-nav-item {% if request.path == '/' %}active{% endif %}"{% if request.path == '/' %} aria-current="page"{% endif %}>
+                        <svg class="app-nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.5 8.6 8.6 0 0 1-3.8-.9L3 21l1.9-5.6A8.5 8.5 0 1 1 21 11.5z"/></svg>
+                        <span class="app-nav-label">Hội thoại</span>
+                    </a>
+                    <div class="app-subnav">
+                        <a href="/" class="{% if request.path == '/' %}active{% endif %}">Inbox đa kênh</a>
+                        <a href="{% url 'operations_queue' %}" class="{% if request.path == '/queue/' %}active{% endif %}">Hàng đợi xử lý</a>
+                        <a href="{% url 'draft_review' %}" class="{% if request.path == '/duyet-tin/' %}active{% endif %}">Duyệt tin AI</a>
+                    </div>
+
+                    <a href="{% url 'onboarding_hub' %}" class="app-nav-item {% if '/bat-dau/' in request.path %}active{% endif %}">
+                        <svg class="app-nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                        <span class="app-nav-label">Bắt đầu</span>
+                    </a>
+
+                    <a href="{% url 'sales_dashboard' %}" class="app-nav-item {% if '/sales/' in request.path or '/customer' in request.path %}active{% endif %}">
+                        <svg class="app-nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>
+                        <span class="app-nav-label">Khách hàng &amp; Sales</span>
+                    </a>
+                    <div class="app-subnav">
+                        <a href="{% url 'customer_list' %}" class="{% if '/customer' in request.path %}active{% endif %}">Khách hàng</a>
+                        <a href="{% url 'sales_dashboard' %}" class="{% if '/sales/' in request.path %}active{% endif %}">Bảng Sales</a>
                     </div>
                 </div>
-                <a href="{% url 'logout' %}" class="btn btn-secondary" style="margin-left: 0.5rem;">Đăng xuất</a>
+
+                <div class="app-nav-group">
+                    <div class="app-nav-eyebrow">Hiểu dữ liệu</div>
+
+                    <a href="{% url 'statistics' %}" class="app-nav-item {% if '/statistics/' in request.path or '/kpi-dashboard/' in request.path %}active{% endif %}">
+                        <svg class="app-nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 14l3-4 3 3 5-7"/></svg>
+                        <span class="app-nav-label">Phân tích</span>
+                    </a>
+                    <div class="app-subnav">
+                        <a href="{% url 'statistics' %}" class="{% if '/statistics/' in request.path %}active{% endif %}">Thống kê</a>
+                        <a href="{% url 'kpi_dashboard' %}" class="{% if '/kpi-dashboard/' in request.path %}active{% endif %}">KPI hội thoại</a>
+                    </div>
+
+                    <a href="{% url 'bot_ai_hub' %}" class="app-nav-item {% if request.path == '/bot-ai/' or request.path == '/settings/' or request.path == '/knowledge/' or request.path == '/automations/' or '/intent-studio/' in request.path or '/flowise-intents/' in request.path or '/flowise-logs/' in request.path %}active{% endif %}">
+                        <svg class="app-nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V4M9 4h6"/><circle cx="9" cy="14" r="1"/><circle cx="15" cy="14" r="1"/></svg>
+                        <span class="app-nav-label">Bot &amp; AI</span>
+                    </a>
+                    <div class="app-subnav">
+                        <a href="{% url 'bot_ai_hub' %}" class="{% if request.path == '/bot-ai/' %}active{% endif %}">Tổng quan AI</a>
+                        <span class="app-subnav-label">Xây dựng</span>
+                        <a href="{% url 'bot_settings' %}" class="{% if request.path == '/settings/' %}active{% endif %}">Cấu hình bot</a>
+                        <a href="{% url 'knowledge_hub' %}" class="{% if request.path == '/knowledge/' %}active{% endif %}">Kho tri thức</a>
+                        <a href="{% url 'intent_studio' %}" class="{% if '/intent-studio/' in request.path %}active{% endif %}">Huấn luyện ý định</a>
+                        <a href="{% url 'automation_hub' %}" class="{% if request.path == '/automations/' %}active{% endif %}">Tự động hoá</a>
+                        <span class="app-subnav-label">Đánh giá</span>
+                        <a href="{% url 'flowise_intents' %}" class="{% if '/flowise-intents/' in request.path %}active{% endif %}">Duyệt nhận diện</a>
+                        <a href="{% url 'flowise_logs' %}" class="{% if '/flowise-logs/' in request.path %}active{% endif %}">Nhật ký AI</a>
+                    </div>
+                </div>
+
+                <div class="app-nav-group">
+                    <div class="app-nav-eyebrow">Thiết lập</div>
+
+                    <a href="{% url 'facebook:facebook_pages_manage' %}" class="app-nav-item {% if '/facebook/' in request.path or '/zalo/' in request.path or '/admin-console/' in request.path or request.path == '/team/' or request.path == '/audit-log/' %}active{% endif %}">
+                        <svg class="app-nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-2.7 1.1v.2a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-2.7-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.6 1.6 0 0 0 4.6 15H4.4a2 2 0 1 1 0-4h.1A1.6 1.6 0 0 0 5.7 8.3l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.6 1.6 0 0 0 11 5.6V5.4a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 2.7 1.2l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0 1.1 2.7h.2a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.3.7z"/></svg>
+                        <span class="app-nav-label">Cấu hình</span>
+                    </a>
+                    <div class="app-subnav">
+                        <a href="{% url 'facebook:facebook_pages_manage' %}" class="{% if '/facebook/' in request.path %}active{% endif %}">Kênh Facebook</a>
+                        <a href="{% url 'zalo:zalo_messages' %}" class="{% if '/zalo/' in request.path %}active{% endif %}">Kênh Zalo</a>
+                        {% if user.is_superuser %}
+                        <a href="{% url 'admin_accounts' %}" class="{% if request.path == '/admin-console/accounts/' %}active{% endif %}">Quản lý tài khoản</a>
+                        <a href="{% url 'admin_companies' %}" class="{% if '/admin-console/' in request.path and request.path != '/admin-console/accounts/' %}active{% endif %}">Công ty &amp; API</a>
+                        {% endif %}
+                        {% if user|can_manage_workspace %}
+                        <a href="{% url 'team_hub' %}" class="{% if request.path == '/team/' %}active{% endif %}">Đội ngũ &amp; quyền</a>
+                        <a href="{% url 'audit_log_hub' %}" class="{% if request.path == '/audit-log/' %}active{% endif %}">Nhật ký hệ thống</a>
+                        {% endif %}
+                    </div>
+                </div>
+            </nav>
+
+            <div class="app-side-foot">
+                <div class="app-avatar">{{ user.get_full_name|default:user.username|first|upper }}</div>
+                <div class="app-who" title="{{ user.email|default:user.username }}">
+                    <div class="app-who-name">{{ user.get_full_name|default:user.username }}</div>
+                    <div class="app-who-role">{% if user.is_superuser %}Quản trị hệ thống{% else %}Đang trực tuyến{% endif %}</div>
+                </div>
+                <form method="post" action="{% url 'logout' %}">
+                    {% csrf_token %}
+                    <button type="submit" class="app-logout" title="Đăng xuất" aria-label="Đăng xuất">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="M16 17l5-5-5-5M21 12H9"/></svg>
+                    </button>
+                </form>
+            </div>
+        </aside>
+        {% endif %}
+
+        <!-- ===================== MAIN ===================== -->
+        <div class="app-main">
+            <header class="app-top">
+                {% if user.is_authenticated %}
+                <button class="app-burger" id="appBurger" aria-label="Mở menu" aria-controls="appSide" aria-expanded="false">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
+                </button>
+                <button class="app-collapse-btn" id="appCollapse" aria-label="Thu gọn thanh bên" aria-controls="appSide" aria-expanded="true" title="Thu gọn / mở rộng thanh bên (Ctrl+B)">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+                </button>
+                <span class="app-top-title">{% block topbar_title %}{% endblock %}</span>
                 {% else %}
+                <a href="/" class="app-brand" style="padding:0">
+                    <span class="app-brand-mark">A</span>
+                    <span><span class="app-brand-name">ARARBOT</span></span>
+                </a>
+                {% endif %}
+                <span class="app-top-spacer"></span>
+                {% block topbar_actions %}{% endblock %}
+                {% if not user.is_authenticated %}
                 <button onclick="openLoginModal()" class="btn btn-primary">Đăng nhập</button>
                 {% endif %}
-            </div>
+            </header>
+
+            <main id="main-content" class="app-content">
+                {% block content %}{% endblock %}
+            </main>
         </div>
-    </nav>
+    </div>
 
-    <!-- Main content -->
-    <main id="main-content">
-        {% block content %}{% endblock %}
-    </main>
-
-    <!-- Login Modal -->
+    {% if not user.is_authenticated and request.path != '/login/' %}
+    <!-- Login Modal: chỉ dùng trên các trang public khác trang đăng nhập. -->
     <div id="loginModal" class="modal" style="display: none;" role="dialog" aria-modal="true"
         aria-labelledby="loginModalTitle">
         <div class="modal-overlay" onclick="closeLoginModal()"></div>
@@ -154,23 +243,86 @@
             </div>
         </div>
     </div>
+    {% endif %}
 <script>
+        var lastModalTrigger = null;
+
         function openLoginModal() {
-            document.getElementById('loginModal').style.display = 'flex';
+            var modal = document.getElementById('loginModal');
+            if (!modal) return;
+            lastModalTrigger = document.activeElement;
+            modal.style.display = 'flex';
             document.body.style.overflow = 'hidden';
+            var firstInput = modal.querySelector('input, button, select, textarea, a[href]');
+            if (firstInput) window.requestAnimationFrame(function () { firstInput.focus(); });
         }
 
         function closeLoginModal() {
-            document.getElementById('loginModal').style.display = 'none';
-            document.body.style.overflow = 'auto';
+            var modal = document.getElementById('loginModal');
+            if (!modal || modal.style.display === 'none') return;
+            modal.style.display = 'none';
+            document.body.style.overflow = '';
+            if (lastModalTrigger && typeof lastModalTrigger.focus === 'function') lastModalTrigger.focus();
         }
 
         // Close modal on Escape key
         document.addEventListener('keydown', function (e) {
             if (e.key === 'Escape') {
                 closeLoginModal();
+                closeSideNav();
             }
         });
+
+        // Mobile sidebar toggle
+        function closeSideNav() {
+            var shell = document.getElementById('appShell');
+            var wasOpen = shell && shell.classList.contains('nav-open');
+            if (shell) shell.classList.remove('nav-open');
+            var b = document.getElementById('appBurger');
+            if (b) b.setAttribute('aria-expanded', 'false');
+            if (wasOpen && b) b.focus();
+        }
+        (function () {
+            var burger = document.getElementById('appBurger');
+            var shell = document.getElementById('appShell');
+            var scrim = document.getElementById('appScrim');
+            if (burger && shell) {
+                burger.addEventListener('click', function () {
+                    var open = shell.classList.toggle('nav-open');
+                    burger.setAttribute('aria-expanded', open ? 'true' : 'false');
+                    if (open) {
+                        var firstLink = shell.querySelector('.app-side a, .app-side button');
+                        if (firstLink) window.requestAnimationFrame(function () { firstLink.focus(); });
+                    }
+                });
+            }
+            if (scrim) scrim.addEventListener('click', closeSideNav);
+            window.addEventListener('resize', function () {
+                if (window.innerWidth > 920 && shell.classList.contains('nav-open')) closeSideNav();
+            });
+
+            // Desktop: thu gọn / mở rộng thanh bên (persist + tooltip)
+            var collapseBtn = document.getElementById('appCollapse');
+            function syncNavTitles() {
+                var collapsed = shell.classList.contains('side-collapsed');
+                document.querySelectorAll('.app-nav-item').forEach(function (a) {
+                    var lbl = a.querySelector('.app-nav-label');
+                    if (collapsed && lbl) { a.setAttribute('title', lbl.textContent.trim()); }
+                    else { a.removeAttribute('title'); }
+                });
+                if (collapseBtn) collapseBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+            }
+            function toggleCollapse() {
+                var collapsed = shell.classList.toggle('side-collapsed');
+                try { localStorage.setItem('araSideCollapsed', collapsed ? '1' : '0'); } catch (e) {}
+                syncNavTitles();
+            }
+            if (collapseBtn && shell) collapseBtn.addEventListener('click', toggleCollapse);
+            document.addEventListener('keydown', function (e) {
+                if ((e.ctrlKey || e.metaKey) && (e.key === 'b' || e.key === 'B')) { e.preventDefault(); toggleCollapse(); }
+            });
+            syncNavTitles();
+        })();
 
         // Auto-open modal if there's a login error or show_login flag
         {% if not user.is_authenticated %}
@@ -182,7 +334,7 @@
         {% endif %}
     </script>
 
-    <script src="{% static 'js/toast.js' %}"></script>
+    <script src="{% static 'js/toast.js' %}?v=20260709-asa2"></script>
     {% block extra_js %}{% endblock %}
 </body>
 

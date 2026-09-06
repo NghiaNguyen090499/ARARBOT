@@ -1,0 +1,127 @@
+{% extends 'core/base.html' %}
+{% load static %}
+
+{% block title %}Duyệt tin{% endblock %}
+{% block topbar_title %}Duyệt tin{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/config-pages.css' %}?v=20260727-3">
+<link rel="stylesheet" href="{% static 'css/draft-review.css' %}?v=20260906-1">
+{% endblock %}
+
+{% block content %}
+<div class="pg-wrap" id="draftReviewPage" data-expiry-minutes="{{ expiry_minutes }}">
+    {% csrf_token %}
+
+    <header class="pg-header">
+        <div class="pg-header__main">
+            <span class="pg-eyebrow">Vận hành</span>
+            <h1 class="pg-title">Duyệt tin</h1>
+            <p class="pg-sub">
+                AI đã soạn sẵn câu trả lời nhưng chưa gửi. Đọc, sửa nếu cần, rồi bấm duyệt —
+                khách chỉ nhận được thứ bạn đồng ý. Duyệt xong trang tự nhảy sang tin kế tiếp.
+            </p>
+        </div>
+        <div class="pg-actions">
+            <a class="cfg-btn" href="{% url 'facebook:facebook_pages_manage' %}">Bật/tắt duyệt tin theo Page</a>
+        </div>
+    </header>
+
+    <section class="stat-grid" aria-label="Tình trạng duyệt tin">
+        <article class="stat-tile">
+            <div class="stat-tile__k">Đang chờ bạn</div>
+            <div class="stat-tile__v" id="statOpen">{{ open_count }}</div>
+            <div class="stat-tile__d">{{ draft_counts.stale }} tin khách đã nhắn thêm</div>
+        </article>
+        <article class="stat-tile">
+            <div class="stat-tile__k">Đã gửi cho khách</div>
+            <div class="stat-tile__v">{{ sent_total }}</div>
+            <div class="stat-tile__d">{{ draft_counts.approved }} gửi nguyên văn · {{ draft_counts.edited }} phải sửa</div>
+        </article>
+        <article class="stat-tile">
+            <div class="stat-tile__k">Duyệt thẳng không sửa</div>
+            <div class="stat-tile__v">{% if straight_through_rate is not None %}{{ straight_through_rate }}%{% else %}—{% endif %}</div>
+            <div class="stat-tile__d">Chỉ số quyết định khi nào cho bot tự chạy</div>
+        </article>
+        <article class="stat-tile">
+            <div class="stat-tile__k">Đã bỏ qua</div>
+            <div class="stat-tile__v">{{ draft_counts.rejected }}</div>
+            <div class="stat-tile__d">Câu AI không dùng được, tự trả lời tay</div>
+        </article>
+    </section>
+
+    <div class="dr-layout">
+        <!-- ===== Hàng đợi ===== -->
+        <section class="surface-card dr-queue" aria-label="Hàng đợi duyệt tin">
+            <div class="surface-card__head">
+                <h2>Hàng đợi</h2>
+                <div class="dr-queue__tools">
+                    <select id="draftStatusFilter" class="dr-select" aria-label="Lọc theo trạng thái">
+                        <option value="open">Đang chờ</option>
+                        <option value="approved">Đã gửi nguyên văn</option>
+                        <option value="edited">Đã sửa rồi gửi</option>
+                        <option value="rejected">Đã bỏ qua</option>
+                        <option value="failed">Gửi lỗi</option>
+                        <option value="all">Tất cả</option>
+                    </select>
+                    <button type="button" class="cfg-btn cfg-btn--sm" id="draftRefresh">Tải lại</button>
+                </div>
+            </div>
+            <ul class="dr-list" id="draftList" role="listbox" aria-label="Danh sách bản nháp">
+                <li class="dr-list__loading">Đang tải…</li>
+            </ul>
+        </section>
+
+        <!-- ===== Khung duyệt ===== -->
+        <section class="surface-card dr-detail" aria-label="Nội dung chờ duyệt">
+            <div class="dr-empty" id="draftEmpty">
+                <strong>Không có tin nào chờ duyệt</strong>
+                <p>
+                    Khi khách nhắn tới một Page đã bật chế độ duyệt tin, câu trả lời AI soạn sẵn
+                    sẽ xuất hiện ở đây. Chưa bật thì vào phần cấu hình Page để bật.
+                </p>
+            </div>
+
+            <div class="dr-panel" id="draftPanel" hidden>
+                <header class="dr-panel__head">
+                    <div>
+                        <h2 class="dr-panel__name" id="draftCustomer">—</h2>
+                        <p class="dr-panel__meta">
+                            <span id="draftChannel"></span>
+                            <span id="draftWaited"></span>
+                            <a id="draftConvLink" href="#" target="_blank" rel="noopener">Mở hội thoại đầy đủ ↗</a>
+                        </p>
+                    </div>
+                    <div class="dr-panel__tags" id="draftTags"></div>
+                </header>
+
+                <div class="dr-alert dr-alert--warn" id="draftWarning" hidden></div>
+
+                <div class="dr-thread" id="draftThread" aria-label="Vài tin gần nhất"></div>
+
+                <div class="dr-compose">
+                    <label class="dr-compose__label" for="draftText">
+                        Câu trả lời AI soạn
+                        <span class="dr-compose__hint" id="draftEditedFlag" hidden>đã sửa</span>
+                    </label>
+                    <textarea id="draftText" class="dr-textarea" rows="7" maxlength="4000"
+                              aria-describedby="draftCounter"></textarea>
+                    <div class="dr-compose__foot">
+                        <span id="draftCounter" class="dr-counter">0 / 4000</span>
+                        <div class="dr-actions">
+                            <button type="button" class="cfg-btn cfg-btn--sm" id="draftReset">Khôi phục bản AI</button>
+                            <button type="button" class="cfg-btn cfg-btn--sm" id="draftReject">Bỏ qua</button>
+                            <button type="button" class="cfg-btn cfg-btn--primary" id="draftApprove">
+                                Duyệt &amp; gửi <kbd>Ctrl</kbd>+<kbd>Enter</kbd>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/draft-review.js' %}?v=20260906-1"></script>
+{% endblock %}

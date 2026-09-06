@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import re
 from datetime import datetime, timezone
 
 from django.conf import settings
@@ -22,12 +23,43 @@ WS_MAX_CONNECTIONS_PER_PROCESS = int(getattr(settings, "WS_MAX_CONNECTIONS_PER_P
 active_dashboard_connections = 0
 active_conversation_connections = 0
 
+# Giới hạn 80 ký tự: tên channel group của Channels tối đa 100 ký tự và
+# đã mất 13 ký tự cho tiền tố "conversation_".
+SESSION_ID_RE = re.compile(r"^[A-Za-z0-9:_.\-]{1,80}$")
+
+
+def conversation_group_name(session_id):
+    """Tên channel group của một hội thoại (ký tự group bị Channels giới hạn)."""
+    safe_session_id = session_id.replace(":", "_").replace("/", "_").replace(" ", "_")
+    return f"conversation_{safe_session_id}"
+
+
+def build_typing_payload(data, user, session_id):
+    """Chuẩn hoá sự kiện "nhân viên đang gõ" trước khi phát cho client khác."""
+    display_name = ""
+    if user is not None and getattr(user, "is_authenticated", False):
+        display_name = getattr(user, "first_name", "") or getattr(user, "username", "") or ""
+
+    return {
+        "typing": bool(data.get("typing", True)),
+        # client_id để mỗi tab tự bỏ qua sự kiện do chính nó phát ra
+        "client_id": str(data.get("client_id", ""))[:64],
+        "name": str(display_name)[:40],
+        "session_id": session_id,
+    }
+
 
 class DashboardConsumer(AsyncWebsocketConsumer):
     """WebSocket consumer for dashboard real-time updates."""
 
     async def connect(self):
         global active_dashboard_connections, active_conversation_connections
+
+        # ``disconnect`` is also called when a handshake is rejected before the
+        # consumer joins a group. Keep explicit state so those early exits do
+        # not access an unset attribute or decrement another live connection.
+        self.room_group_name = None
+        self._connected = False
 
         user = self.scope.get("user")
         if not user or not user.is_authenticated:
@@ -45,6 +77,7 @@ class DashboardConsumer(AsyncWebsocketConsumer):
         await self.channel_layer.group_add(self.room_group_name, self.channel_name)
         await self.accept()
 
+        self._connected = True
         active_dashboard_connections += 1
         logger.info("Dashboard WebSocket connected active=%s", active_dashboard_connections)
 
@@ -61,8 +94,11 @@ class DashboardConsumer(AsyncWebsocketConsumer):
     async def disconnect(self, close_code):
         global active_dashboard_connections
 
-        await self.channel_layer.group_discard(self.room_group_name, self.channel_name)
-        active_dashboard_connections = max(0, active_dashboard_connections - 1)
+        if self.room_group_name:
+            await self.channel_layer.group_discard(self.room_group_name, self.channel_name)
+        if self._connected:
+            active_dashboard_connections = max(0, active_dashboard_connections - 1)
+            self._connected = False
         logger.info(
             "Dashboard WebSocket disconnected code=%s active=%s",
             close_code,
@@ -87,6 +123,17 @@ class DashboardConsumer(AsyncWebsocketConsumer):
                         }
                     )
                 )
+            elif message_type == "agent_typing":
+                # Panel chat trong dashboard chỉ mở socket dashboard, nên sự kiện
+                # đang gõ được nhận ở đây rồi phát sang group của hội thoại.
+                session_id = str(data.get("session_id") or "")
+                if not SESSION_ID_RE.match(session_id):
+                    logger.warning("Bỏ qua agent_typing với session_id không hợp lệ")
+                    return
+                payload = build_typing_payload(data, self.scope.get("user"), session_id)
+                event = {"type": "agent_typing", "payload": payload}
+                await self.channel_layer.group_send(conversation_group_name(session_id), event)
+                await self.channel_layer.group_send(self.room_group_name, event)
             else:
                 logger.warning("Unknown dashboard message type=%s", message_type)
 
@@ -105,6 +152,19 @@ class DashboardConsumer(AsyncWebsocketConsumer):
 
     async def conversation_update(self, event):
         await self.send(text_data=json.dumps({"type": "conversation_update", "conversation": event["conversation"]}))
+
+    async def draft_event(self, event):
+        """Nháp AI vừa được tạo hoặc vừa được xử lý — cho trang /duyet-tin/."""
+        await self.send(text_data=json.dumps({
+            "type": "draft_event",
+            "event": event.get("event"),
+            "draft": event.get("draft"),
+        }))
+
+    async def agent_typing(self, event):
+        payload = dict(event.get("payload") or {})
+        payload["type"] = "agent_typing"
+        await self.send(text_data=json.dumps(payload))
 
 
 class ConversationConsumer(AsyncWebsocketConsumer):
@@ -129,8 +189,7 @@ class ConversationConsumer(AsyncWebsocketConsumer):
             await self.close(code=4404)
             return
 
-        safe_session_id = self.session_id.replace(":", "_").replace("/", "_").replace(" ", "_")
-        self.room_group_name = f"conversation_{safe_session_id}"
+        self.room_group_name = conversation_group_name(self.session_id)
         self.connected_at = datetime.now(timezone.utc)
         self.last_activity = self.connected_at
         self._connected = True
@@ -219,6 +278,13 @@ class ConversationConsumer(AsyncWebsocketConsumer):
                         "message": message_data,
                     },
                 )
+            elif message_type == "agent_typing":
+                # Nhân viên đang gõ: phát cho người khác đang mở cùng hội thoại
+                # (và cho dashboard) để tránh hai người trả lời trùng một khách.
+                payload = build_typing_payload(data, self.scope.get("user"), self.session_id)
+                event = {"type": "agent_typing", "payload": payload}
+                await self.channel_layer.group_send(self.room_group_name, event)
+                await self.channel_layer.group_send("dashboard_updates", event)
             elif message_type == "subscribe":
                 await self.send(
                     text_data=json.dumps(
@@ -256,6 +322,13 @@ class ConversationConsumer(AsyncWebsocketConsumer):
         if not self._connected:
             return
         await self.send(text_data=json.dumps({"type": "message_update", "message": event["message"]}))
+
+    async def agent_typing(self, event):
+        if not self._connected:
+            return
+        payload = dict(event.get("payload") or {})
+        payload["type"] = "agent_typing"
+        await self.send(text_data=json.dumps(payload))
 
     async def broadcast_message(self, event):
         if not self._connected:

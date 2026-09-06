@@ -11,6 +11,8 @@ urlpatterns = [
     path('messages/', facebook_views.facebook_messages, name='facebook_messages'),
     # Pages Management - Trang quản lý Facebook Pages
     path('pages/', facebook_views.facebook_pages_manage, name='facebook_pages_manage'),
+    path('pages/<str:page_id>/bot-toggle/', facebook_views.facebook_page_bot_toggle, name='page_bot_toggle'),
+    path('pages/<str:page_id>/review-toggle/', facebook_views.facebook_page_review_toggle, name='page_review_toggle'),
     # Page conversations - Đặt trước API URLs để tránh conflict
     path('pages/<str:page_id>/conversations/', facebook_views.facebook_page_conversations, name='facebook_page_conversations'),
     
@@ -19,6 +21,8 @@ urlpatterns = [
     path('oauth/connect/', facebook_views.facebook_oauth_connect, name='oauth_connect'),
     path('oauth/start/', facebook_views.facebook_oauth_start, name='oauth_start'),
     path('oauth/callback/', facebook_views.facebook_oauth_callback, name='oauth_callback'),
+    path('data-deletion/', facebook_views.facebook_data_deletion_callback, name='data_deletion_callback'),
+    path('data-deletion/status/<str:confirmation_code>/', facebook_views.facebook_data_deletion_status, name='data_deletion_status'),
     
     # Webhook URLs
     path('webhook/', facebook_views.facebook_webhook, name='webhook'),
@@ -35,8 +39,6 @@ urlpatterns = [
     path('api/pages/<str:page_id>/refresh/', facebook_api.facebook_refresh_token, name='api_refresh_token'),
     path('api/pages/<str:page_id>/sync/', facebook_api.facebook_sync_page_info, name='api_sync_page'),
 ]
-
-
 
 
 

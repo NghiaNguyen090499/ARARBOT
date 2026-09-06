@@ -1,23 +1,63 @@
 """
 URL routing for core app
 """
+from django.conf import settings
 from django.urls import path
+from django.views.generic import RedirectView
 from . import views
 from . import customer_views
+from . import google_auth_views
+from . import onboarding_views
 from . import flowise_log_views
 from . import flowise_intent_views
 from . import sales_views
 from . import sales_api_views
+from . import intent_studio_views
+from . import automation_views
+from . import bot_config_views
+from . import knowledge_views
+from . import chat_extras_views
+from . import draft_views
+from . import lead_capture
 
 urlpatterns = [
     # Authentication
     path('login/', views.login_view, name='login'),
     path('logout/', views.logout_view, name='logout'),
+    path('auth/google/start/', google_auth_views.google_login_start, name='google_login_start'),
+    path('auth/google/callback/', google_auth_views.google_login_callback, name='google_login_callback'),
+    path('terms/', views.terms_of_service, name='terms_of_service'),
+    path('privacy-policy/', views.privacy_policy, name='privacy_policy'),
+    path('privacy/', views.privacy_policy, name='privacy_policy_short'),
+    path('data-deletion/', views.data_deletion_instructions, name='data_deletion_instructions'),
     path('healthz/', views.healthz, name='healthz'),
     path('readyz/', views.readyz, name='readyz'),
     # Page views
-    path('solution/', views.solution_landing, name='solution_landing'),
-    path('', views.dashboard, name='dashboard'),
+    path('bat-dau/', onboarding_views.onboarding_hub, name='onboarding_hub'),
+    path('bat-dau/bo-qua/', onboarding_views.onboarding_dismiss, name='onboarding_dismiss'),
+    path('api_dashboard/onboarding/tested/', onboarding_views.onboarding_mark_tested, name='onboarding_mark_tested'),
+    # `/` là trang giới thiệu chính thức; /solution/ giữ lại dạng 301 để link
+    # cũ, QR và quảng cáo đã in vẫn dùng được và dồn authority về domain gốc.
+    path('solution/', RedirectView.as_view(pattern_name='home', permanent=True), name='solution_landing'),
+    # Trang đích theo lĩnh vực: slug tiếng Việt không dấu, sinh từ nhãn pack
+    # trong core/industry_packs/ (xem core.industry_pages.vi_slug).
+    path('giai-phap/', views.industry_index, name='industry_index'),
+    path('giai-phap/<slug:slug>/', views.industry_landing, name='industry_landing'),
+    path('', views.dashboard, name='home'),
+    path('overview/', views.operations_overview, name='operations_overview'),
+    path('queue/', views.operations_queue, name='operations_queue'),
+    # Duyệt tin: AI soạn sẵn, người bấm mới gửi cho khách
+    path('duyet-tin/', draft_views.draft_review, name='draft_review'),
+    path('api_dashboard/drafts/', draft_views.api_draft_list, name='api_draft_list'),
+    path('api_dashboard/drafts/stats/', draft_views.api_draft_stats, name='api_draft_stats'),
+    path('api_dashboard/drafts/<uuid:draft_id>/', draft_views.api_draft_detail, name='api_draft_detail'),
+    path('api_dashboard/drafts/<uuid:draft_id>/approve/', draft_views.api_draft_approve, name='api_draft_approve'),
+    path('api_dashboard/drafts/<uuid:draft_id>/reject/', draft_views.api_draft_reject, name='api_draft_reject'),
+    path('bot-ai/', bot_config_views.bot_ai_hub, name='bot_ai_hub'),
+    path('knowledge/', knowledge_views.knowledge_hub, name='knowledge_hub'),
+    path('automations/', automation_views.automation_hub, name='automation_hub'),
+    path('team/', views.team_hub, name='team_hub'),
+    path('audit-log/', views.audit_log_hub, name='audit_log_hub'),
     path('statistics/', views.statistics, name='statistics'),
     path('kpi-dashboard/', views.kpi_dashboard, name='kpi_dashboard'),
     path('export/', views.export_conversations, name='export_conversations'),
@@ -28,16 +68,47 @@ urlpatterns = [
     path('customers/', customer_views.customer_list, name='customer_list'),
     # Flowise Logs
     path('flowise-logs/', flowise_log_views.flowise_logs_list, name='flowise_logs'),
+    path('flowise-logs/export/', flowise_log_views.flowise_logs_export, name='flowise_logs_export'),
     path('flowise-logs/<uuid:log_id>/', flowise_log_views.flowise_log_detail, name='flowise_log_detail'),
     path('flowise-logs/<uuid:log_id>/replay/', flowise_log_views.flowise_log_replay, name='flowise_log_replay'),
     # Flowise Intent Records
     path('flowise-intents/', flowise_intent_views.flowise_intents_list, name='flowise_intents'),
+    path('flowise-intents/export/', flowise_intent_views.flowise_intents_export, name='flowise_intents_export'),
     path('flowise-intents/<uuid:record_id>/', flowise_intent_views.flowise_intent_detail, name='flowise_intent_detail'),
+    path('api_dashboard/intent-records/bulk-review/', flowise_intent_views.api_bulk_review, name='api_intent_bulk_review'),
+    path('api_dashboard/intent-records/promote/', flowise_intent_views.api_promote_to_example, name='api_intent_promote_example'),
+    # Intent Studio
+    path('intent-studio/', intent_studio_views.intent_studio, name='intent_studio'),
+    path('api_dashboard/intents/apply-pack/', intent_studio_views.api_apply_pack, name='api_intent_apply_pack'),
+    path('api_dashboard/intents/generate/', intent_studio_views.api_generate, name='api_intent_generate'),
+    path('api_dashboard/intents/save/', intent_studio_views.api_save, name='api_intent_save'),
+    path('api_dashboard/intents/test/', intent_studio_views.api_test, name='api_intent_test'),
+    path('api_dashboard/intents/publish/', intent_studio_views.api_publish, name='api_intent_publish'),
+    path('api_dashboard/intents/runtime/', intent_studio_views.api_runtime, name='api_intent_runtime'),
+    path('api_dashboard/intents/create/', intent_studio_views.api_intent_upsert, name='api_intent_create'),
+    path('api_dashboard/intents/<uuid:intent_id>/update/', intent_studio_views.api_intent_upsert, name='api_intent_update'),
+    path('api_dashboard/intents/<uuid:intent_id>/toggle/', intent_studio_views.api_intent_toggle, name='api_intent_toggle'),
+    path('api_dashboard/intents/<uuid:intent_id>/delete/', intent_studio_views.api_intent_delete, name='api_intent_delete'),
+    path('api_dashboard/intents/<uuid:intent_id>/examples/', intent_studio_views.api_intent_examples, name='api_intent_examples'),
+    path('api_dashboard/intents/versions/', intent_studio_views.api_versions, name='api_intent_versions'),
+    path('api_dashboard/intents/rollback/', intent_studio_views.api_rollback, name='api_intent_rollback'),
     # REST API endpoints
+    # Nhận yêu cầu tư vấn từ trang public
+    path('lien-he/', lead_capture.submit_lead, name='submit_lead'),
+    # Bài hướng dẫn — trục nội dung bắt truy vấn dài
+    path('huong-dan/', views.article_index, name='article_index'),
+    path('huong-dan/<slug:slug>/', views.article_detail, name='article_detail'),
     path('api_dashboard/', views.api_info, name='api_info'),
     path('api_dashboard/inbound/', views.api_inbound, name='api_inbound'),
     path('api_dashboard/send/', views.api_send, name='api_send'),
+    path('api_dashboard/send-attachment/', chat_extras_views.api_send_attachment, name='api_send_attachment'),
+    # Ảnh nhân viên gửi — Facebook/Zalo tải file này ẩn danh nên route công khai
+    path('uploads/agent/<str:filename>', chat_extras_views.serve_agent_upload, name='agent_upload_file'),
     path('api_dashboard/mode/', views.api_mode, name='api_mode'),
+    # Câu trả lời nhanh cho khung chat nhân viên
+    path('api_dashboard/canned/', chat_extras_views.api_canned_list, name='api_canned_list'),
+    path('api_dashboard/canned/save/', chat_extras_views.api_canned_save, name='api_canned_save'),
+    path('api_dashboard/canned/delete/', chat_extras_views.api_canned_delete, name='api_canned_delete'),
     path('api_dashboard/conversations/', views.api_conversations, name='api_conversations'),
     path('api_dashboard/customers/', views.api_customers, name='api_customers'),
     path('api_dashboard/messages/', views.api_messages, name='api_messages'),
@@ -53,16 +124,33 @@ urlpatterns = [
     path('api_dashboard/conversation/labels/', views.api_conversation_labels, name='api_conversation_labels'),
     path('api_dashboard/conversation/label/add/', views.api_conversation_label_add, name='api_conversation_label_add'),
     path('api_dashboard/conversation/label/remove/', views.api_conversation_label_remove, name='api_conversation_label_remove'),
-    path('chat-test-demo/', views.chat_test_demo, name='chat_test_demo'),
-    path('test-api-simple/', views.test_api_simple, name='test_api_simple'),
-    path('chat-test-demo-product/', views.chat_test_demo_product, name='chat_test_demo_product'),
-    path('chat-test-demo-sse/', views.chat_test_demo_sse, name='chat_test_demo_sse'),
-    path('dashboard-test-standalone/', views.dashboard_test_standalone, name='dashboard_test_standalone'),
     # Bot Settings
-    path('settings/', views.bot_settings, name='bot_settings'),
-    path('api_dashboard/bot/save-prompt/', views.api_bot_save_prompt, name='api_bot_save_prompt'),
-    path('api_dashboard/bot/upload-document/', views.api_bot_upload_document, name='api_bot_upload_document'),
-    path('api_dashboard/bot/delete-document/<uuid:document_id>/', views.api_bot_delete_document, name='api_bot_delete_document'),
+    path('settings/', bot_config_views.bot_settings, name='bot_settings'),
+    path('api_dashboard/bot/list/', bot_config_views.api_bot_list, name='api_bot_list'),
+    path('api_dashboard/bot/create/', bot_config_views.api_bot_create, name='api_bot_create'),
+    path('api_dashboard/bot/<uuid:bot_id>/update/', bot_config_views.api_bot_update, name='api_bot_update'),
+    path('api_dashboard/bot/<uuid:bot_id>/delete/', bot_config_views.api_bot_delete, name='api_bot_delete'),
+    path('api_dashboard/bot/<uuid:bot_id>/preview/', bot_config_views.api_bot_preview, name='api_bot_preview'),
+    # Kho tri thức
+    path('knowledge/export/', knowledge_views.knowledge_export_csv, name='knowledge_export'),
+    path('api_dashboard/knowledge/create/', knowledge_views.api_knowledge_create, name='api_knowledge_create'),
+    path('api_dashboard/knowledge/search/', knowledge_views.api_knowledge_search, name='api_knowledge_search'),
+    path('api_dashboard/knowledge/<uuid:document_id>/', knowledge_views.api_knowledge_detail, name='api_knowledge_detail'),
+    path('api_dashboard/knowledge/<uuid:document_id>/update/', knowledge_views.api_knowledge_update, name='api_knowledge_update'),
+    path('api_dashboard/knowledge/<uuid:document_id>/reprocess/', knowledge_views.api_knowledge_reprocess, name='api_knowledge_reprocess'),
+    path('api_dashboard/knowledge/<uuid:document_id>/delete/', knowledge_views.api_knowledge_delete, name='api_knowledge_delete'),
+    # Automation
+    path('api_dashboard/automation/rules/create/', automation_views.api_rule_save, name='api_rule_create'),
+    path('api_dashboard/automation/rules/<uuid:rule_id>/update/', automation_views.api_rule_save, name='api_rule_update'),
+    path('api_dashboard/automation/rules/<uuid:rule_id>/toggle/', automation_views.api_rule_toggle, name='api_rule_toggle'),
+    path('api_dashboard/automation/rules/<uuid:rule_id>/delete/', automation_views.api_rule_delete, name='api_rule_delete'),
+    path('api_dashboard/automation/playbook/', automation_views.api_rule_apply_playbook, name='api_rule_playbook'),
+    path('api_dashboard/automation/simulate/', automation_views.api_rule_simulate, name='api_rule_simulate'),
+    path('api_dashboard/automation/runs/', automation_views.api_rule_runs, name='api_rule_runs'),
+    path('api_dashboard/automation/labels/', automation_views.api_label_options, name='api_label_options'),
+    path('api_dashboard/automation/labels/create/', automation_views.api_label_save, name='api_label_create'),
+    path('api_dashboard/automation/labels/<int:label_id>/update/', automation_views.api_label_save, name='api_label_update'),
+    path('api_dashboard/automation/labels/<int:label_id>/delete/', automation_views.api_label_delete, name='api_label_delete'),
     # Flowise Webhook
     path('flowise/webhook/', views.flowise_webhook, name='flowise_webhook'),
     path('flowise/receive-posts/', views.ReceiveFlowiseWebhook, name='receive_flowise_webhook'),
@@ -100,3 +188,8 @@ urlpatterns = [
     path('api_dashboard/sales/reference-prices/', sales_api_views.api_reference_price_search, name='api_reference_price_search'),
     path('api_dashboard/sales/customer/<uuid:customer_id>/price-suggest/', sales_api_views.api_reference_price_suggest, name='api_reference_price_suggest'),
 ]
+
+if settings.DEBUG:
+    urlpatterns += [
+        path('intent-studio-demo/', views.intent_studio_demo, name='intent_studio_demo'),
+    ]

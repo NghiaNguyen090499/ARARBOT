@@ -7,7 +7,7 @@ from django.db import models
 from django.utils import timezone
 
 # Import admin models để Django nhận diện
-from .admin_models import Company, UserRole, ChannelPermission, AuditLog
+from .admin_models import Company, UserRole, ChannelPermission, ExternalIntegration, AuditLog
 
 # Import product models để Django nhận diện
 from .product_models import (
@@ -45,6 +45,14 @@ class Conversation(models.Model):
     ]
     
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(
+        Company,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='conversations',
+        help_text='Công ty sở hữu hội thoại. Dùng để tách dữ liệu giữa các tenant.',
+    )
     session_id = models.CharField(max_length=255, unique=True, db_index=True,
                                     help_text='Format: channel:user_id')
     channel = models.CharField(max_length=50, choices=CHANNEL_CHOICES)
@@ -90,6 +98,7 @@ class Conversation(models.Model):
         indexes = [
             models.Index(fields=['-last_message_at']),
             models.Index(fields=['channel', 'user_id']),
+            models.Index(fields=['company', '-last_message_at']),
         ]
     
     def __str__(self):
@@ -123,6 +132,14 @@ class Message(models.Model):
     ]
     
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(
+        Company,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='messages',
+        help_text='Công ty sở hữu tin nhắn. Denormalize từ Conversation để lọc rẻ.',
+    )
     session_id = models.CharField(max_length=255, db_index=True,
                                    help_text='FK to Conversation via session_id')
     direction = models.CharField(max_length=10, choices=DIRECTION_CHOICES)
@@ -141,8 +158,26 @@ class Message(models.Model):
         indexes = [
             models.Index(fields=['session_id', 'ts']),
             models.Index(fields=['-ts']),
+            models.Index(fields=['company', '-ts']),
         ]
-    
+
+    def save(self, *args, **kwargs):
+        """
+        Lưới an toàn: tự lấy company từ Conversation cùng session_id nếu nơi tạo
+        tin nhắn chưa gán. Nhờ vậy mọi điểm tạo Message (webhook, widget, API,
+        management command) đều được scope đúng mà không phải sửa từng chỗ.
+        """
+        if self.company_id is None and self.session_id:
+            self.company_id = (
+                Conversation.objects.filter(session_id=self.session_id)
+                .values_list('company_id', flat=True)
+                .first()
+            )
+            update_fields = kwargs.get('update_fields')
+            if self.company_id is not None and update_fields is not None:
+                kwargs['update_fields'] = set(update_fields) | {'company'}
+        super().save(*args, **kwargs)
+
     def __str__(self):
         preview = self.text[:50] if self.text else f'[{self.type}]'
         return f"{self.get_direction_display()}: {preview}"
@@ -154,6 +189,14 @@ class Customer(models.Model):
     Liên kết với sản phẩm thông qua CustomerProductInterest để tracking nhu cầu
     """
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(
+        Company,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='customers',
+        help_text='Công ty sở hữu khách hàng. Denormalize từ Conversation để lọc rẻ.',
+    )
     conversation = models.OneToOneField(
         Conversation,
         on_delete=models.CASCADE,
@@ -193,6 +236,22 @@ class Customer(models.Model):
         ordering = ['-updated_at']
         verbose_name = 'Khách hàng'
         verbose_name_plural = 'Khách hàng'
+        indexes = [
+            models.Index(fields=['company', '-updated_at']),
+        ]
+
+    def save(self, *args, **kwargs):
+        """Lưới an toàn: lấy company từ Conversation liên kết nếu chưa được gán."""
+        if self.company_id is None and self.conversation_id:
+            self.company_id = (
+                Conversation.objects.filter(pk=self.conversation_id)
+                .values_list('company_id', flat=True)
+                .first()
+            )
+            update_fields = kwargs.get('update_fields')
+            if self.company_id is not None and update_fields is not None:
+                kwargs['update_fields'] = set(update_fields) | {'company'}
+        super().save(*args, **kwargs)
 
     def __str__(self):
         identifier = self.phone or self.name or self.chat_id or str(self.id)
@@ -280,6 +339,14 @@ class ApiToken(models.Model):
     """
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=255, help_text='Token name/description')
+    company = models.ForeignKey(
+        Company,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='api_tokens',
+        help_text='Công ty sở hữu token. Bắt buộc với API runtime theo tenant.',
+    )
     token = models.CharField(max_length=255, unique=True, db_index=True)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -304,8 +371,9 @@ class ApiToken(models.Model):
             if elapsed < update_interval:
                 return False
 
-        filters = models.Q(last_used_at__isnull=True)
+        filters = models.Q()
         if update_interval:
+            filters = models.Q(last_used_at__isnull=True)
             filters |= models.Q(last_used_at__lte=now - timezone.timedelta(seconds=update_interval))
 
         updated = type(self).objects.filter(pk=self.pk).filter(filters).update(last_used_at=now)
@@ -329,7 +397,15 @@ class Label(models.Model):
     """
     Model để lưu các label và từ khóa để phân loại nhu cầu khách hàng
     """
-    name = models.CharField(max_length=100, unique=True, help_text='Tên label (ví dụ: mua hàng, sửa chữa)')
+    company = models.ForeignKey(
+        Company,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='labels',
+        help_text='Công ty sở hữu nhãn. Mỗi công ty có bộ nhãn riêng.',
+    )
+    name = models.CharField(max_length=100, help_text='Tên label (ví dụ: mua hàng, sửa chữa)')
     keywords = models.JSONField(
         default=list,
         help_text='Danh sách từ khóa để nhận diện label này (ví dụ: ["mua", "muốn mua", "cần mua"])'
@@ -347,7 +423,12 @@ class Label(models.Model):
         ordering = ['-priority', 'name']
         verbose_name = 'Label'
         verbose_name_plural = 'Labels'
-    
+        # Tên nhãn chỉ cần duy nhất trong phạm vi một công ty — hai công ty đều
+        # được có nhãn "mua hàng" riêng.
+        constraints = [
+            models.UniqueConstraint(fields=['company', 'name'], name='unique_company_label_name'),
+        ]
+
     def __str__(self):
         return f"{self.name} ({len(self.keywords)} từ khóa)"
     
@@ -361,19 +442,46 @@ class BotConfig(models.Model):
     Model để lưu cấu hình bot prompt và settings
     """
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(
+        Company,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='bot_configs',
+        help_text='Công ty sở hữu cấu hình bot. Giữ lại trong giai đoạn chuyển đổi; owner mới là khoá.',
+    )
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='bot_configs',
+        help_text='Tài khoản sở hữu cấu hình. Danh tính đăng nhập là email.',
+    )
+    facebook_page = models.ForeignKey(
+        'core.FacebookPage',
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='bot_configs',
+        help_text='Page áp dụng riêng. Bỏ trống = cấu hình mặc định của tài khoản.',
+    )
     name = models.CharField(max_length=255, default='Default Bot', help_text='Tên bot')
     prompt = models.TextField(blank=True, help_text='Prompt/instructions cho bot')
-    channel = models.CharField(max_length=50, choices=Conversation.CHANNEL_CHOICES, 
+    channel = models.CharField(max_length=50, choices=Conversation.CHANNEL_CHOICES,
                                default='web', help_text='Kênh áp dụng (web = tất cả)')
     is_active = models.BooleanField(default=True, help_text='Cấu hình có đang được sử dụng không')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
-    
+
     class Meta:
         ordering = ['-updated_at']
         verbose_name = 'Bot Configuration'
         verbose_name_plural = 'Bot Configurations'
-        unique_together = [['name', 'channel']]
+        # Tên bot chỉ cần unique trong phạm vi một tài khoản và một Page — hai
+        # tài khoản đều được có "Default Bot" riêng, và cùng một tài khoản được
+        # có "Default Bot" khác nhau cho từng Page.
+        unique_together = [['owner', 'facebook_page', 'name', 'channel']]
     
     def __str__(self):
         return f"{self.name} ({self.get_channel_display()})"
@@ -384,13 +492,24 @@ class BotDocument(models.Model):
     Model để lưu documents/files được upload cho bot
     """
     TYPE_CHOICES = [
-        ('image', 'Image'),
-        ('file', 'File'),
+        ('image', 'Hình ảnh'),
+        ('file', 'Tệp tải lên'),
         ('google_sheet', 'Google Sheet'),
         ('google_doc', 'Google Doc'),
+        # Ghi chú gõ tay: nội dung nằm thẳng trong extracted_text, không qua
+        # bước trích xuất — dùng cho chính sách/bảng giá ngắn.
+        ('text', 'Ghi chú nhập tay'),
     ]
     
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(
+        Company,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='bot_documents',
+        help_text='Công ty sở hữu tài liệu. Denormalize từ BotConfig để lọc rẻ.',
+    )
     bot_config = models.ForeignKey(BotConfig, on_delete=models.CASCADE, related_name='documents',
                                    null=True, blank=True, help_text='Bot config liên quan (null = global)')
     name = models.CharField(max_length=255, help_text='Tên document')
@@ -400,6 +519,13 @@ class BotDocument(models.Model):
                                 help_text='Link đến Google Sheet/Doc hoặc external file')
     type = models.CharField(max_length=20, choices=TYPE_CHOICES, default='file')
     description = models.TextField(blank=True, help_text='Mô tả về document')
+    extracted_text = models.TextField(blank=True, help_text='Nội dung text đã trích xuất để bot sử dụng')
+    processing_status = models.CharField(
+        max_length=20,
+        choices=[('pending', 'Pending'), ('ready', 'Ready'), ('failed', 'Failed')],
+        default='pending',
+    )
+    processing_error = models.TextField(blank=True)
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -425,7 +551,15 @@ class FlowiseLog(models.Model):
     Cho phép debug và theo dõi luồng xử lý chatbot
     """
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    
+    company = models.ForeignKey(
+        Company,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='flowise_logs',
+        help_text='Công ty sở hữu log. Suy từ hội thoại cùng session_id lúc ghi.',
+    )
+
     # Liên kết với conversation
     session_id = models.CharField(max_length=255, db_index=True,
                                    help_text='Session ID (format: zalo:user_id)')
@@ -498,6 +632,7 @@ class FlowiseLog(models.Model):
             models.Index(fields=['session_id', '-created_at']),
             models.Index(fields=['zalo_user_id', '-created_at']),
             models.Index(fields=['-created_at']),
+            models.Index(fields=['company', '-created_at']),
         ]
     
     def __str__(self):
@@ -642,6 +777,14 @@ class FlowiseIntentRecord(models.Model):
     ]
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(
+        Company,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='flowise_intent_records',
+        help_text='Công ty sở hữu bản ghi. Denormalize từ hội thoại để lọc rẻ.',
+    )
 
     conversation = models.ForeignKey(
         Conversation,
@@ -701,6 +844,7 @@ class FlowiseIntentRecord(models.Model):
             models.Index(fields=['channel', '-created_at']),
             models.Index(fields=['review_status', '-created_at']),
             models.Index(fields=['intent', 'event_type']),
+            models.Index(fields=['company', '-created_at']),
         ]
 
     def __str__(self):
@@ -718,3 +862,519 @@ class FlowiseIntentRecord(models.Model):
         if len(response) <= max_length:
             return response
         return response[:max_length] + "..."
+
+
+class CompanyIntent(models.Model):
+    """Tenant-scoped intent configuration consumed by the external bot core."""
+
+    STATUS_DRAFT = 'draft'
+    STATUS_PUBLISHED = 'published'
+    STATUS_ARCHIVED = 'archived'
+    STATUS_CHOICES = [
+        (STATUS_DRAFT, 'Bản nháp'),
+        (STATUS_PUBLISHED, 'Đang áp dụng'),
+        (STATUS_ARCHIVED, 'Đã lưu trữ'),
+    ]
+    ACTION_CHOICES = [
+        ('bot_reply', 'Bot trả lời'),
+        ('ask_clarification', 'Hỏi thêm thông tin'),
+        ('human_handoff', 'Chuyển nhân viên'),
+        ('create_lead', 'Tạo cơ hội bán hàng'),
+        ('ignore', 'Không phản hồi'),
+    ]
+    # Nguồn gốc quyết định intent nào được phép dọn tự động khi đổi lĩnh vực:
+    # chỉ intent do pack sinh ra mới bị archive, bản người dùng tự viết thì không.
+    SOURCE_PACK = 'pack'
+    SOURCE_MANUAL = 'manual'
+    SOURCE_GENERATED = 'generated'
+    SOURCE_CHOICES = [
+        (SOURCE_PACK, 'Từ bộ lĩnh vực'),
+        (SOURCE_MANUAL, 'Người dùng tự tạo'),
+        (SOURCE_GENERATED, 'Máy đề xuất'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(
+        Company, on_delete=models.CASCADE, related_name='intent_catalog',
+        null=True, blank=True,
+        help_text='Giữ lại trong giai đoạn chuyển đổi; owner mới là khoá.',
+    )
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='intent_catalog',
+        null=True, blank=True,
+        help_text='Tài khoản sở hữu intent. Danh tính đăng nhập là email.',
+    )
+    facebook_page = models.ForeignKey(
+        'core.FacebookPage', on_delete=models.CASCADE, related_name='intent_catalog',
+        null=True, blank=True,
+        help_text='Page áp dụng riêng. Bỏ trống = bộ intent mặc định của tài khoản.',
+    )
+    key = models.SlugField(max_length=100)
+    name = models.CharField(max_length=160)
+    description = models.TextField(blank=True)
+    domain = models.CharField(max_length=100, blank=True, db_index=True)
+    action_type = models.CharField(max_length=32, choices=ACTION_CHOICES, default='ask_clarification')
+    action_config = models.JSONField(default=dict, blank=True)
+    required_entities = models.JSONField(default=list, blank=True)
+    confidence_threshold = models.FloatField(default=0.72)
+    priority = models.PositiveIntegerField(default=100)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_DRAFT, db_index=True)
+    source = models.CharField(max_length=20, choices=SOURCE_CHOICES, default=SOURCE_MANUAL, db_index=True)
+    enabled = models.BooleanField(default=True, db_index=True)
+    version = models.PositiveIntegerField(default=1)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='created_company_intents')
+    published_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='published_company_intents')
+    published_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['priority', 'name']
+        constraints = [
+            # Postgres coi mỗi NULL là một giá trị khác nhau, nên một ràng buộc
+            # gộp cả facebook_page sẽ không chặn được trùng ở bộ mặc định.
+            # Tách làm hai: một cho intent gắn Page, một cho bộ mặc định.
+            models.UniqueConstraint(
+                fields=['owner', 'facebook_page', 'key'],
+                name='unique_owner_page_intent_key',
+            ),
+            models.UniqueConstraint(
+                fields=['owner', 'key'],
+                condition=models.Q(facebook_page__isnull=True),
+                name='unique_owner_default_intent_key',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['owner', 'facebook_page', 'status', 'enabled']),
+            models.Index(fields=['company', 'status', 'enabled']),
+        ]
+
+    def __str__(self):
+        return f'{self.company.name}: {self.name}'
+
+
+class IntentExample(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    intent = models.ForeignKey(CompanyIntent, on_delete=models.CASCADE, related_name='examples')
+    text = models.TextField()
+    language = models.CharField(max_length=10, default='vi')
+    source = models.CharField(max_length=30, default='manual')
+    approved = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at']
+        constraints = [models.UniqueConstraint(fields=['intent', 'text'], name='unique_intent_example_text')]
+
+
+class IntentVersion(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(
+        Company, on_delete=models.CASCADE, related_name='intent_versions',
+        null=True, blank=True,
+        help_text='Giữ lại trong giai đoạn chuyển đổi; owner mới là khoá.',
+    )
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='intent_versions',
+        null=True, blank=True,
+    )
+    facebook_page = models.ForeignKey(
+        'core.FacebookPage', on_delete=models.CASCADE, related_name='intent_versions',
+        null=True, blank=True,
+        help_text='Mỗi Page có dòng phiên bản riêng.',
+    )
+    version = models.PositiveIntegerField()
+    snapshot = models.JSONField(default=dict)
+    note = models.CharField(max_length=255, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-version']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['owner', 'facebook_page', 'version'],
+                name='unique_owner_page_intent_version',
+            ),
+            models.UniqueConstraint(
+                fields=['owner', 'version'],
+                condition=models.Q(facebook_page__isnull=True),
+                name='unique_owner_default_intent_version',
+            ),
+        ]
+
+
+class AutomationRule(models.Model):
+    """
+    Luật tự động hoá: *khi* có sự kiện nào đó, *nếu* thoả điều kiện thì *làm* gì.
+
+    Điều kiện và hành động lưu dạng JSON thay vì bảng riêng vì bộ trường thay
+    đổi theo từng loại action; engine ở ``core/automation.py`` là nơi duy nhất
+    hiểu cấu trúc này, còn UI chỉ dựng form theo mô tả trong ``ACTION_SPECS``.
+    """
+
+    TRIGGER_MESSAGE_IN = 'message_in'
+    TRIGGER_INTENT_MATCHED = 'intent_matched'
+    TRIGGER_BOT_UNSURE = 'bot_unsure'
+    TRIGGER_CONVERSATION_CLOSED = 'conversation_closed'
+    TRIGGER_CHOICES = [
+        (TRIGGER_MESSAGE_IN, 'Khách gửi tin nhắn'),
+        (TRIGGER_INTENT_MATCHED, 'Nhận diện được ý định'),
+        (TRIGGER_BOT_UNSURE, 'Bot không đủ tự tin'),
+        (TRIGGER_CONVERSATION_CLOSED, 'Hội thoại kết thúc'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name='automation_rules')
+    name = models.CharField(max_length=160)
+    description = models.TextField(blank=True)
+    trigger = models.CharField(max_length=40, choices=TRIGGER_CHOICES, default=TRIGGER_MESSAGE_IN, db_index=True)
+    conditions = models.JSONField(
+        default=list,
+        blank=True,
+        help_text='Danh sách {field, op, value}. Rỗng = luôn khớp. Tất cả điều kiện phải đúng (AND).',
+    )
+    actions = models.JSONField(
+        default=list,
+        blank=True,
+        help_text='Danh sách {type, ...tham số}. Chạy tuần tự, lỗi một hành động không chặn hành động sau.',
+    )
+    priority = models.PositiveIntegerField(default=100, help_text='Số nhỏ chạy trước')
+    stop_after_match = models.BooleanField(
+        default=False,
+        help_text='Khớp luật này thì bỏ qua các luật cùng trigger còn lại',
+    )
+    is_active = models.BooleanField(default=True, db_index=True)
+    run_count = models.PositiveIntegerField(default=0)
+    last_run_at = models.DateTimeField(null=True, blank=True)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='created_automation_rules',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['priority', 'name']
+        verbose_name = 'Automation Rule'
+        verbose_name_plural = 'Automation Rules'
+        indexes = [models.Index(fields=['company', 'trigger', 'is_active'])]
+
+    def __str__(self):
+        return f'{self.name} ({self.get_trigger_display()})'
+
+
+class AutomationRun(models.Model):
+    """Một lần luật khớp và chạy — để người dùng thấy automation thực sự làm gì."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(Company, on_delete=models.CASCADE, related_name='automation_runs')
+    rule = models.ForeignKey(AutomationRule, on_delete=models.CASCADE, related_name='runs')
+    conversation = models.ForeignKey(
+        Conversation, on_delete=models.SET_NULL, null=True, blank=True, related_name='automation_runs',
+    )
+    session_id = models.CharField(max_length=255, blank=True, db_index=True)
+    trigger = models.CharField(max_length=40, blank=True)
+    matched = models.BooleanField(default=True)
+    results = models.JSONField(default=list, blank=True, help_text='[{type, ok, detail}]')
+    error = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = 'Automation Run'
+        verbose_name_plural = 'Automation Runs'
+        indexes = [models.Index(fields=['company', '-created_at'])]
+
+    def __str__(self):
+        return f'{self.rule_id} @ {self.created_at:%d/%m %H:%M}'
+
+
+class CannedResponse(models.Model):
+    """Câu trả lời nhanh cho nhân viên sale — gõ ``/<shortcut>`` trong ô chat.
+
+    Phạm vi theo công ty: mỗi công ty có bộ mẫu riêng. ``company=None`` là mẫu
+    dùng chung do quản trị hệ thống tạo, mọi công ty đều thấy.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(
+        Company,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='canned_responses',
+        help_text='Công ty sở hữu mẫu. Để trống nghĩa là mẫu dùng chung.',
+    )
+    shortcut = models.CharField(
+        max_length=40,
+        help_text='Từ khoá gõ sau dấu "/" (ví dụ: gia, baohanh). Không dấu, không khoảng trắng.',
+    )
+    title = models.CharField(max_length=120, help_text='Tên hiển thị trong danh sách gợi ý')
+    content = models.TextField(
+        help_text='Nội dung chèn vào ô chat. Hỗ trợ {ten_khach} để thay bằng tên khách.',
+    )
+    is_active = models.BooleanField(default=True)
+    sort_order = models.IntegerField(default=0, help_text='Số nhỏ hiện trước')
+    usage_count = models.PositiveIntegerField(default=0)
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='canned_responses',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['sort_order', 'shortcut']
+        verbose_name = 'Câu trả lời nhanh'
+        verbose_name_plural = 'Câu trả lời nhanh'
+        constraints = [
+            models.UniqueConstraint(
+                fields=['company', 'shortcut'],
+                name='unique_company_canned_shortcut',
+            ),
+        ]
+        indexes = [models.Index(fields=['company', 'is_active', 'sort_order'])]
+
+    def __str__(self):
+        return f'/{self.shortcut} — {self.title}'
+
+
+class MarketingLead(models.Model):
+    """Yêu cầu tư vấn gửi từ trang public (trang chủ, trang theo lĩnh vực).
+
+    Cố ý KHÔNG ghi thẳng vào ``SalesLead``: ``SalesLead.customer`` là bắt buộc và
+    trỏ tới ``SalesCustomer`` của một công ty cụ thể, còn form public là khách của
+    chính ARARBOT, chưa thuộc công ty nào và chưa được xác thực. Tách bảng riêng
+    giữ CRM của khách hàng sạch, đồng thời khoanh spam vào một chỗ. Khi một yêu
+    cầu đã được xác nhận, sale chuyển nó thành ``SalesLead`` thủ công.
+    """
+
+    STATUS_CHOICES = [
+        ('new', 'Mới'),
+        ('contacted', 'Đã liên hệ'),
+        ('qualified', 'Đủ điều kiện'),
+        ('won', 'Đã thành khách'),
+        ('lost', 'Không theo nữa'),
+        ('spam', 'Spam'),
+    ]
+
+    VOLUME_CHOICES = [
+        ('under_50', 'Dưới 50 tin/ngày'),
+        ('50_200', '50 - 200 tin/ngày'),
+        ('200_1000', '200 - 1.000 tin/ngày'),
+        ('over_1000', 'Trên 1.000 tin/ngày'),
+        ('unknown', 'Chưa rõ'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+
+    name = models.CharField(max_length=120, help_text='Tên người liên hệ')
+    phone = models.CharField(max_length=20, db_index=True, help_text='Số điện thoại đã chuẩn hoá')
+    email = models.EmailField(blank=True)
+    business_name = models.CharField(max_length=160, blank=True, help_text='Tên cửa hàng / doanh nghiệp')
+    industry = models.CharField(
+        max_length=80,
+        blank=True,
+        help_text='Slug lĩnh vực khớp core/industry_packs (ví dụ: spa-tham-my)',
+    )
+    volume = models.CharField(max_length=20, choices=VOLUME_CHOICES, default='unknown')
+    note = models.TextField(blank=True, max_length=2000)
+
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='new', db_index=True)
+    handled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='marketing_leads',
+    )
+    handled_note = models.TextField(blank=True)
+    contacted_at = models.DateTimeField(null=True, blank=True)
+
+    # === NGUỒN: để trả lời được câu "SEO có ra tiền không" ===
+    landing_path = models.CharField(max_length=255, blank=True, help_text='Trang khách gửi form')
+    referrer = models.CharField(max_length=500, blank=True)
+    utm_source = models.CharField(max_length=120, blank=True, db_index=True)
+    utm_medium = models.CharField(max_length=120, blank=True)
+    utm_campaign = models.CharField(max_length=160, blank=True)
+    utm_term = models.CharField(max_length=160, blank=True)
+    utm_content = models.CharField(max_length=160, blank=True)
+
+    user_agent = models.CharField(max_length=400, blank=True)
+    # Băm thay vì lưu IP thô: đủ để soi lạm dụng, không giữ dữ liệu định danh.
+    ip_hash = models.CharField(max_length=64, blank=True, db_index=True)
+
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = 'Yêu cầu tư vấn (website)'
+        verbose_name_plural = 'Yêu cầu tư vấn (website)'
+        indexes = [
+            models.Index(fields=['status', '-created_at']),
+            models.Index(fields=['utm_source', '-created_at']),
+        ]
+
+    def __str__(self):
+        return f'{self.name} · {self.phone} · {self.get_status_display()}'
+
+
+class MessageDraft(models.Model):
+    """
+    Câu trả lời AI đang chờ người duyệt trước khi gửi cho khách.
+
+    Tách khỏi ``Message`` có chủ đích: nháp chưa phải tin nhắn, nên nó không
+    được lọt vào export, KPI, hay lịch sử hội thoại gửi ngược lên Flowise. Giữ
+    song song ``original_text`` (AI sinh) và ``edited_text`` (người sửa) để đo
+    tỉ lệ duyệt thẳng không sửa — chỉ số quyết định khi nào đủ tin tưởng để bật
+    bot chạy tự động.
+    """
+
+    STATUS_PENDING = 'pending'
+    STATUS_APPROVED = 'approved'
+    STATUS_EDITED = 'edited'
+    STATUS_REJECTED = 'rejected'
+    STATUS_STALE = 'stale'
+    STATUS_EXPIRED = 'expired'
+    STATUS_FAILED = 'failed'
+
+    STATUS_CHOICES = [
+        (STATUS_PENDING, 'Chờ duyệt'),
+        (STATUS_APPROVED, 'Đã duyệt & gửi'),
+        (STATUS_EDITED, 'Sửa rồi gửi'),
+        (STATUS_REJECTED, 'Bỏ qua'),
+        (STATUS_STALE, 'Khách đã nhắn thêm'),
+        (STATUS_EXPIRED, 'Quá hạn'),
+        (STATUS_FAILED, 'Gửi lỗi'),
+    ]
+
+    # Nháp còn xử lý được. ``stale`` vẫn nằm trong nhóm này vì nhân viên có
+    # quyền đọc rồi tự quyết định gửi hay bỏ, chỉ là UI phải cảnh báo.
+    OPEN_STATUSES = (STATUS_PENDING, STATUS_STALE)
+    # Nháp đã thực sự đi tới khách.
+    SENT_STATUSES = (STATUS_APPROVED, STATUS_EDITED)
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(
+        Company,
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='message_drafts',
+        help_text='Công ty sở hữu nháp. Denormalize từ Conversation để lọc rẻ.',
+    )
+    session_id = models.CharField(
+        max_length=255,
+        db_index=True,
+        help_text='FK tới Conversation qua session_id, giống Message.',
+    )
+    channel = models.CharField(max_length=50, default='facebook')
+
+    source_message = models.ForeignKey(
+        'Message',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='drafts',
+        help_text='Tin của khách đã kích hoạt nháp này.',
+    )
+    source_text = models.TextField(
+        blank=True,
+        help_text='Câu khách hỏi, chép lại để danh sách nháp không phải join Message.',
+    )
+
+    original_text = models.TextField(help_text='Nguyên văn AI sinh ra, không bao giờ ghi đè.')
+    edited_text = models.TextField(blank=True, help_text='Bản nhân viên sửa trước khi gửi.')
+
+    status = models.CharField(
+        max_length=20,
+        choices=STATUS_CHOICES,
+        default=STATUS_PENDING,
+        db_index=True,
+    )
+    stale_reason = models.CharField(
+        max_length=255,
+        blank=True,
+        help_text='Vì sao nháp không còn hợp lệ (khách nhắn thêm, quá hạn...).',
+    )
+
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='reviewed_drafts',
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    sent_message = models.ForeignKey(
+        'Message',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='approved_drafts',
+        help_text='Tin đã gửi cho khách sau khi duyệt.',
+    )
+    error = models.TextField(blank=True, help_text='Lỗi kênh trả về nếu gửi thất bại.')
+
+    ai_meta = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text='Ngữ cảnh lúc sinh nháp: intent, stop_bot, page_id, mid gốc...',
+    )
+
+    created_at = models.DateTimeField(default=timezone.now, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = 'Nháp chờ duyệt'
+        verbose_name_plural = 'Nháp chờ duyệt'
+        indexes = [
+            models.Index(fields=['session_id', '-created_at']),
+            models.Index(fields=['company', 'status', '-created_at']),
+            models.Index(fields=['status', '-created_at']),
+        ]
+
+    def save(self, *args, **kwargs):
+        """Tự lấy company/channel từ Conversation, giống lưới an toàn của Message."""
+        if (self.company_id is None or not self.channel) and self.session_id:
+            conversation = (
+                Conversation.objects.filter(session_id=self.session_id)
+                .values('company_id', 'channel')
+                .first()
+            )
+            if conversation:
+                filled = []
+                if self.company_id is None and conversation['company_id'] is not None:
+                    self.company_id = conversation['company_id']
+                    filled.append('company')
+                if not self.channel and conversation['channel']:
+                    self.channel = conversation['channel']
+                    filled.append('channel')
+                update_fields = kwargs.get('update_fields')
+                if filled and update_fields is not None:
+                    kwargs['update_fields'] = set(update_fields) | set(filled)
+        super().save(*args, **kwargs)
+
+    @property
+    def final_text(self):
+        """Nội dung sẽ gửi đi: bản sửa nếu có, không thì bản AI."""
+        return self.edited_text.strip() or self.original_text
+
+    @property
+    def was_edited(self):
+        edited = self.edited_text.strip()
+        return bool(edited) and edited != (self.original_text or '').strip()
+
+    @property
+    def is_open(self):
+        return self.status in self.OPEN_STATUSES
+
+    def __str__(self):
+        preview = (self.original_text or '')[:50]
+        return f"{self.session_id} · {self.get_status_display()}: {preview}"

@@ -5,12 +5,15 @@ Handles OAuth callbacks and webhook endpoints
 import json
 import hmac
 import hashlib
+import base64
 import requests
 import logging
+from core.company_scope import bind_conversation_company
 import traceback
 import time
 from uuid import UUID
 from datetime import datetime, timedelta
+from urllib.parse import urlparse
 from django.http import JsonResponse, HttpResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
@@ -24,14 +27,17 @@ from django.conf import settings
 from django.db.models import Q
 
 from core.facebook_models import FacebookPage
-from core.facebook_oauth import FacebookOAuthClient, create_or_update_page_from_oauth
+from core.facebook_oauth import FacebookOAuthClient, create_or_update_page_from_oauth, facebook_graph_url
 from core.flowise_utils import format_flowise_message, strip_markdown
 from core.flowise_intent_utils import attach_flowise_bot_reply
 from core.flowise_log_utils import save_flowise_log
+from core.external_integrations import get_company_flowise_config
+from core.draft_utils import create_draft, mark_open_drafts_stale, review_mode_enabled
 from core.image_extraction import extract_image_context_from_attachments
 from core.kpi import bot_reply_asks_for_phone, mark_conversation_escalated
 from core.models import Conversation, Message
 from core.network_security import build_flowise_prediction_url, validate_outbound_url
+from core.connection_permissions import scoped_facebook_pages
 from core.views import sync_broadcast_message_to_websocket, sync_broadcast_new_conversation_to_dashboard
 from core.utils import normalize_message_text_for_dedupe, parse_timestamp_ms, should_ask_for_phone
 
@@ -42,6 +48,305 @@ logger = logging.getLogger(__name__)
 FACEBOOK_BYPASS_TEMPLATE_MODE = getattr(settings, 'FACEBOOK_BYPASS_TEMPLATE_MODE', False)
 
 
+def _metadata_bot_enabled(metadata):
+    """Đọc cờ bot tùy chọn; ``None`` nghĩa là chưa cấu hình ở scope này."""
+    if not isinstance(metadata, dict):
+        return None
+    for key in ('facebook_bot_enabled', 'bot_enabled'):
+        if key not in metadata:
+            continue
+        value = metadata.get(key)
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, (int, float)):
+            return bool(value)
+        if isinstance(value, str):
+            normalized = value.strip().lower()
+            if normalized in {'1', 'true', 'yes', 'on'}:
+                return True
+            if normalized in {'0', 'false', 'no', 'off'}:
+                return False
+    return None
+
+
+def _facebook_bot_enabled(page=None, conversation=None, company=None):
+    """
+    Công tắc bot theo tầng: toàn hệ thống -> Facebook Page -> workspace.
+
+    Tắt bot không làm ``FacebookPage.is_active=False`` và không xóa token, nên
+    webhook, đồng bộ hội thoại và gửi tin thủ công vẫn hoạt động bình thường.
+    """
+    if not bool(getattr(settings, 'FACEBOOK_BOT_ENABLED', True)):
+        return False
+
+    page_flag = _metadata_bot_enabled(getattr(page, 'metadata', None))
+    if page_flag is not None:
+        return page_flag
+
+    resolved_company = (
+        company
+        or getattr(page, 'company', None)
+        or getattr(conversation, 'company', None)
+    )
+    company_flag = _metadata_bot_enabled(getattr(resolved_company, 'metadata', None))
+    if company_flag is not None:
+        return company_flag
+    return True
+
+
+def _default_facebook_conversation_mode(page=None, company=None):
+    return 'bot' if _facebook_bot_enabled(page=page, company=company) else 'human'
+
+
+def _facebook_agent_connection_config(page):
+    """Resolve the same scoped agent connection used by Flowise prediction."""
+    page_config = page.get_flowise_config() if page and hasattr(page, 'get_flowise_config') else {}
+    company_config = get_company_flowise_config(getattr(page, 'company', None)) if page else {}
+
+    api_base = (
+        page_config.get('api_base')
+        or company_config.get('api_base')
+        or getattr(settings, 'FLOWISE_API_BASE', '')
+    )
+    api_token = (
+        page_config.get('api_token')
+        or company_config.get('api_token')
+        or getattr(settings, 'FLOWISE_API_TOKEN', '')
+    )
+    allowed_hosts = page_config.get('allowed_hosts')
+    if allowed_hosts is None:
+        allowed_hosts = company_config.get('allowed_hosts')
+    if allowed_hosts is None:
+        allowed_hosts = getattr(settings, 'FLOWISE_ALLOWED_HOSTS', [])
+
+    allow_private_hosts = page_config.get('allow_private_hosts')
+    if allow_private_hosts is None:
+        allow_private_hosts = company_config.get('allow_private_hosts')
+    if allow_private_hosts is None:
+        allow_private_hosts = getattr(settings, 'FLOWISE_ALLOW_PRIVATE_HOSTS', False)
+
+    request_timeout = page_config.get('request_timeout')
+    if request_timeout is None:
+        request_timeout = company_config.get('request_timeout')
+    if request_timeout is None:
+        request_timeout = getattr(settings, 'FLOWISE_REQUEST_TIMEOUT', None)
+
+    return {
+        'api_base': api_base,
+        'api_token': api_token,
+        'allowed_hosts': allowed_hosts,
+        'allow_private_hosts': allow_private_hosts,
+        'request_timeout': request_timeout,
+    }
+
+
+def _build_facebook_ingest_url(api_base):
+    """Map .../api/v1/prediction to the sibling ingest-only endpoint."""
+    parsed = urlparse(str(api_base or '').strip())
+    path = parsed.path.rstrip('/')
+    if path.endswith('/prediction'):
+        path = f"{path[:-len('/prediction')]}/ingest/facebook"
+    else:
+        path = f"{path}/ingest/facebook"
+    return parsed._replace(path=path, params='', query='', fragment='').geturl()
+
+
+def _sync_facebook_incoming_to_agent(
+    *,
+    page,
+    conversation,
+    incoming_message,
+    facebook_message_id,
+    customer_context=None,
+):
+    """Persist an inbound Facebook message in IRC without asking the bot to reply."""
+    if not facebook_message_id:
+        logger.warning(
+            "Skipping IRC ingest because Facebook mid is missing: session=%s",
+            getattr(conversation, 'session_id', '-'),
+        )
+        return False
+
+    config = _facebook_agent_connection_config(page)
+    if not config['api_base'] or not config['api_token']:
+        logger.error("Missing IRC ingest configuration: Flowise API base/token")
+        return False
+
+    url = _build_facebook_ingest_url(config['api_base'])
+    scheme = urlparse(url).scheme.lower()
+    allowed_schemes = ("https", "http") if settings.DEBUG or scheme == "http" else ("https",)
+    ok_url, reason = validate_outbound_url(
+        url,
+        allowed_schemes=allowed_schemes,
+        allowed_hosts=config['allowed_hosts'],
+        allow_private_hosts=config['allow_private_hosts'],
+    )
+    if not ok_url:
+        logger.error("Blocked IRC ingest URL %s: %s", url, reason)
+        return False
+
+    customer_context = (
+        customer_context
+        if customer_context is not None
+        else get_customer_context(conversation)
+    )
+    payload = {
+        'sessionId': conversation.session_id,
+        'messageId': facebook_message_id,
+        'text': incoming_message.text,
+        'timestamp': incoming_message.ts.isoformat() if incoming_message.ts else None,
+        'customerName': customer_context.get('name') or None,
+        'customerPhone': customer_context.get('phone') or None,
+    }
+    timeout = config['request_timeout']
+    try:
+        timeout = min(float(timeout), 10.0) if timeout is not None else 5.0
+    except (TypeError, ValueError):
+        timeout = 5.0
+
+    try:
+        response = requests.post(
+            url=url,
+            json=payload,
+            headers={
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'Authorization': f"Bearer {config['api_token']}",
+            },
+            timeout=timeout,
+        )
+        if response.status_code == 200:
+            result = response.json()
+            logger.info(
+                "IRC Facebook ingest complete: session=%s mid=%s status=%s",
+                conversation.session_id,
+                facebook_message_id,
+                result.get('status', 'ok') if isinstance(result, dict) else 'ok',
+            )
+            return True
+        logger.error(
+            "IRC Facebook ingest failed: status=%s session=%s mid=%s",
+            response.status_code,
+            conversation.session_id,
+            facebook_message_id,
+        )
+    except Exception as exc:
+        logger.error(
+            "IRC Facebook ingest request failed: session=%s mid=%s error=%s",
+            conversation.session_id,
+            facebook_message_id,
+            exc,
+        )
+    return False
+
+
+def _base64_url_decode(value):
+    value = value.encode('utf-8') if isinstance(value, str) else value
+    padding = b'=' * (-len(value) % 4)
+    return base64.urlsafe_b64decode(value + padding)
+
+
+def _get_facebook_app_secrets():
+    secrets = []
+    settings_secret = getattr(settings, 'FACEBOOK_APP_SECRET', '').strip()
+    if settings_secret:
+        secrets.append(settings_secret)
+
+    try:
+        page_secrets = (
+            FacebookPage.objects.exclude(app_secret='')
+            .values_list('app_secret', flat=True)
+            .distinct()
+        )
+        secrets.extend(str(secret).strip() for secret in page_secrets if str(secret).strip())
+    except Exception as exc:
+        logger.warning("Unable to load Facebook app secrets from DB: %s", exc)
+
+    return list(dict.fromkeys(secrets))
+
+
+def _parse_facebook_signed_request(signed_request):
+    if not signed_request or '.' not in signed_request:
+        raise ValueError('Missing or invalid signed_request')
+
+    encoded_sig, payload = signed_request.split('.', 1)
+    decoded_payload = json.loads(_base64_url_decode(payload).decode('utf-8'))
+
+    algorithm = str(decoded_payload.get('algorithm', '')).upper()
+    if algorithm != 'HMAC-SHA256':
+        raise ValueError(f'Unsupported signed_request algorithm: {algorithm or "missing"}')
+
+    signature = _base64_url_decode(encoded_sig)
+    payload_bytes = payload.encode('utf-8')
+    for app_secret in _get_facebook_app_secrets():
+        expected = hmac.new(app_secret.encode('utf-8'), payload_bytes, hashlib.sha256).digest()
+        if hmac.compare_digest(signature, expected):
+            return decoded_payload
+
+    raise ValueError('Invalid signed_request signature')
+
+
+def _facebook_data_deletion_code(facebook_user_id):
+    digest = hashlib.sha256(
+        f'{facebook_user_id}:{settings.SECRET_KEY}'.encode('utf-8')
+    ).hexdigest()
+    return f'fbdel_{digest[:24]}'
+
+
+def _facebook_data_deletion_status_url(request, confirmation_code):
+    return request.build_absolute_uri(
+        reverse('facebook:data_deletion_status', args=[confirmation_code])
+    )
+
+
+def _delete_facebook_user_data(facebook_user_id):
+    from core.sales_models import SalesCustomer
+
+    deleted = {
+        'messages': 0,
+        'conversations': 0,
+        'facebook_pages': 0,
+        'sales_customers_updated': 0,
+    }
+
+    session_ids = list(
+        Conversation.objects.filter(channel='facebook', user_id=facebook_user_id)
+        .values_list('session_id', flat=True)
+    )
+    explicit_session_id = f'facebook:{facebook_user_id}'
+    if explicit_session_id not in session_ids:
+        session_ids.append(explicit_session_id)
+
+    if session_ids:
+        deleted['messages'] = Message.objects.filter(session_id__in=session_ids).delete()[0]
+        deleted['conversations'] = Conversation.objects.filter(
+            channel='facebook',
+            session_id__in=session_ids,
+        ).delete()[0]
+
+    pages = FacebookPage.objects.filter(metadata__oauth_user_id=facebook_user_id)
+    deleted['facebook_pages'] = pages.update(
+        page_access_token='',
+        user_access_token='',
+        status='revoked',
+        is_active=False,
+    )
+
+    for customer in SalesCustomer.objects.filter(social_ids__facebook_psid=facebook_user_id):
+        social_ids = customer.social_ids if isinstance(customer.social_ids, dict) else {}
+        social_ids.pop('facebook_psid', None)
+        customer.social_ids = social_ids
+        customer.save(update_fields=['social_ids'])
+        deleted['sales_customers_updated'] += 1
+
+    logger.info(
+        "Facebook data deletion completed for user_id=%s summary=%s",
+        facebook_user_id,
+        deleted,
+    )
+    return deleted
+
+
 def _is_truthy_flag(value):
     if isinstance(value, bool):
         return value
@@ -50,6 +355,55 @@ def _is_truthy_flag(value):
     if isinstance(value, str):
         return value.strip().lower() in {'true', '1', 'yes', 'y', 'on'}
     return False
+
+
+def _facebook_pages_accessible_to(user):
+    return scoped_facebook_pages(user, action='view')
+
+
+def _user_can_manage_company_channel(user, company, channel):
+    if not user or not getattr(user, 'is_authenticated', False):
+        return False
+    if user.is_superuser:
+        return True
+
+    try:
+        from core.admin_models import UserRole
+
+        user_role = UserRole.objects.get(user=user, company=company, is_active=True)
+        return user_role.has_permission('manage', channel)
+    except Exception:
+        return False
+
+
+def _resolve_oauth_target_company(user, company_id, channel='facebook'):
+    if not company_id:
+        return None, None
+
+    try:
+        from core.admin_models import Company
+
+        company = Company.objects.get(id=UUID(str(company_id)), is_active=True)
+    except (ValueError, TypeError, Company.DoesNotExist):
+        return None, 'Không tìm thấy công ty cần kết nối.'
+
+    if not _user_can_manage_company_channel(user, company, channel):
+        return None, 'Bạn không có quyền kết nối nền tảng cho công ty này.'
+
+    return company, None
+
+
+def _credential_pages_queryset(app_id=''):
+    queryset = FacebookPage.objects.filter(
+        app_id__isnull=False,
+    ).exclude(
+        app_id='',
+    ).exclude(
+        app_secret='',
+    )
+    if app_id:
+        queryset = queryset.filter(app_id=app_id)
+    return queryset
 
 
 def _extract_facebook_attachments(message_data):
@@ -167,7 +521,14 @@ def _mark_pending_image_batch(conversation, incoming_message):
     return batch_id, debounce_seconds
 
 
-def _enqueue_facebook_image_batch(conversation, incoming_message):
+def _enqueue_facebook_image_batch(conversation, incoming_message, page=None):
+    if not _facebook_bot_enabled(page=page, conversation=conversation):
+        logger.info(
+            "Facebook image bot processing disabled globally: session=%s",
+            conversation.session_id,
+        )
+        return False
+
     batch_id, debounce_seconds = _mark_pending_image_batch(conversation, incoming_message)
     try:
         from core.tasks import process_facebook_image_batch_task
@@ -194,6 +555,54 @@ def _enqueue_facebook_image_batch(conversation, incoming_message):
         return False
 
 
+def _create_review_draft(
+    *,
+    conversation,
+    source_message,
+    reply_text,
+    page=None,
+    mid='',
+    flowise_question='',
+):
+    """
+    Cất câu AI vừa sinh thành nháp chờ duyệt thay vì gửi thẳng cho khách.
+
+    Kèm theo ngữ cảnh Flowise đã quyết định (intent, ``stop_bot``) để người
+    duyệt biết vì sao AI trả lời như vậy — và để về sau đối chiếu xem trong
+    những tình huống nào bot đủ tin cậy cho chạy tự động.
+    """
+    conversation.refresh_from_db(fields=['metadata'])
+    latest_metadata = conversation.metadata if isinstance(conversation.metadata, dict) else {}
+    intent_context = _extract_stop_bot_intent_context(latest_metadata)
+
+    ai_meta = {
+        'intent': intent_context.get('label') or '',
+        'intent_raw': intent_context.get('intent') or '',
+        'stop_bot': _is_truthy_flag(latest_metadata.get('stop_bot')),
+        'original_mid': mid or '',
+        'question': (flowise_question or '')[:2000],
+        'page_id': getattr(page, 'page_id', '') or '',
+        'page_name': getattr(page, 'page_name', '') or '',
+        'generated_at': timezone.now().isoformat(),
+    }
+
+    try:
+        return create_draft(
+            conversation,
+            reply_text,
+            source_message=source_message,
+            ai_meta=ai_meta,
+        )
+    except Exception:
+        # Nháp hỏng không được phép làm chết webhook — tin của khách đã lưu rồi.
+        logger.exception(
+            'Failed to store review draft: session=%s mid=%s',
+            conversation.session_id,
+            mid or 'N/A',
+        )
+        return None
+
+
 def _send_facebook_bot_reply_for_question(
     *,
     page,
@@ -205,6 +614,37 @@ def _send_facebook_bot_reply_for_question(
     customer_context=None,
     suppress_if_pending_image=False,
 ):
+    # Chế độ duyệt tin chặn mọi đường gửi thẳng, kể cả lối gom ảnh chạy trong
+    # Celery: AI vẫn soạn câu nhưng chỉ dừng ở nháp chờ người bấm.
+    if review_mode_enabled(page=page, conversation=conversation):
+        if not flowise_question:
+            return False
+        draft_reply = get_flowise_response(
+            flowise_question,
+            conversation.session_id,
+            customer_context if customer_context is not None else get_customer_context(conversation),
+            message_ts,
+            page=page,
+            facebook_message_id=mid,
+        )
+        if draft_reply:
+            _create_review_draft(
+                conversation=conversation,
+                source_message=None,
+                reply_text=draft_reply,
+                page=page,
+                mid=mid,
+                flowise_question=flowise_question,
+            )
+        return False
+
+    if not _facebook_bot_enabled(page=page, conversation=conversation):
+        logger.info(
+            "Facebook bot reply suppressed by bot switch: session=%s",
+            getattr(conversation, 'session_id', '-'),
+        )
+        return False
+
     if not flowise_question:
         return False
 
@@ -212,7 +652,14 @@ def _send_facebook_bot_reply_for_question(
     customer_context = customer_context if customer_context is not None else get_customer_context(conversation)
     metadata_before = conversation.metadata if isinstance(conversation.metadata, dict) else {}
     webhook_marker_before = metadata_before.get('flowise_webhook_updated_at')
-    bot_reply = get_flowise_response(flowise_question, session_id, customer_context, message_ts)
+    bot_reply = get_flowise_response(
+        flowise_question,
+        session_id,
+        customer_context,
+        message_ts,
+        page=page,
+        facebook_message_id=mid,
+    )
 
     if suppress_if_pending_image:
         conversation.refresh_from_db(fields=['metadata'])
@@ -278,7 +725,8 @@ def _send_facebook_bot_reply_for_question(
     existing_by_mid = Message.objects.filter(
         session_id=session_id,
         direction='out',
-        raw__original_mid=mid
+        raw__original_mid=mid,
+        raw__page_id=page.page_id,
     ).first()
     if existing_by_mid:
         logger.info(f"Skipping duplicate outgoing message by original_mid for session {session_id}, mid={mid}")
@@ -306,6 +754,7 @@ def _send_facebook_bot_reply_for_question(
         session_id=session_id,
         direction='out',
         text=bot_reply,
+        raw__page_id=page.page_id,
         ts__gte=timezone.now() - timedelta(seconds=30)
     ).first()
 
@@ -322,6 +771,8 @@ def _send_facebook_bot_reply_for_question(
             'source': 'flowise-bot',
             'fb_message_id': send_result.get('message_id'),
             'original_mid': mid,
+            'page_id': page.page_id,
+            'page_name': page.page_name,
         },
         ts=timezone.now()
     )
@@ -637,7 +1088,8 @@ def _send_stop_bot_handoff_reply(page, conversation, psid, mid, customer_context
         session_id=session_id,
         direction='out',
         raw__source='stop-bot-handoff',
-        raw__original_mid=mid
+        raw__original_mid=mid,
+        raw__page_id=page.page_id,
     ).first()
     if existing:
         logger.info(f"Duplicate stop-bot handoff reply detected, skipping mid={mid}")
@@ -663,6 +1115,8 @@ def _send_stop_bot_handoff_reply(page, conversation, psid, mid, customer_context
             'template_group': template_group,
             'intent_label': intent_context.get('label'),
             'intent_detail': intent_context.get('intent_detail'),
+            'page_id': page.page_id,
+            'page_name': page.page_name,
         },
         ts=timezone.now()
     )
@@ -738,14 +1192,30 @@ def facebook_pages_manage(request):
     """
     try:
         # Get pages for current user
-        queryset = FacebookPage.objects.filter(is_active=True)
-        if not request.user.is_superuser:
-            queryset = queryset.filter(user=request.user)
-        
+        queryset = _facebook_pages_accessible_to(request.user).filter(is_active=True).select_related('company')
+
         pages = list(queryset.order_by('-created_at'))
-        
+        for page in pages:
+            page.ui_review_mode = review_mode_enabled(page=page)
+            # Bật duyệt tin thì bot không còn tự gửi, nên đừng hiển thị "đang
+            # bật" ở ô Bot tự động — người dùng sẽ hiểu nhầm là khách vẫn được
+            # trả lời ngay.
+            page.ui_bot_enabled = _facebook_bot_enabled(page=page) and not page.ui_review_mode
+        connect_company = None
+        try:
+            from core.admin_models import get_user_company
+            connect_company = get_user_company(request.user)
+        except Exception as exc:
+            logger.debug("Could not infer user company for Facebook OAuth: %s", exc)
+
+        if not connect_company:
+            page_companies = [p.company for p in pages if p.company_id]
+            unique_company_ids = {p.company_id for p in pages if p.company_id}
+            if len(unique_company_ids) == 1 and page_companies:
+                connect_company = page_companies[0]
+
         # Calculate stats
-        active_pages = sum(1 for p in pages if p.is_token_valid)
+        active_pages = sum(1 for p in pages if p.is_token_valid())
         
         # Get conversation and message counts
         page_ids = [p.page_id for p in pages]
@@ -770,6 +1240,7 @@ def facebook_pages_manage(request):
             'active_pages': active_pages,
             'total_conversations': total_conversations,
             'total_messages': total_messages,
+            'connect_company': connect_company,
         }
         
         return render(request, 'core/facebook_pages_manage.html', context)
@@ -777,8 +1248,139 @@ def facebook_pages_manage(request):
     except Exception as e:
         logger.error(f"Error in facebook_pages_manage: {e}")
         logger.error(traceback.format_exc())
-        messages.error(request, f'Lá»—i: {str(e)}')
+        messages.error(request, f'Lỗi: {str(e)}')
         return redirect('/')
+
+
+@require_http_methods(["POST"])
+@login_required
+def facebook_page_bot_toggle(request, page_id):
+    """Bật/tắt bot cho một Page mà không thay đổi kết nối OAuth của Page."""
+    page = (
+        _facebook_pages_accessible_to(request.user)
+        .select_related('company')
+        .filter(page_id=str(page_id).strip())
+        .first()
+    )
+    if not page:
+        return JsonResponse({'success': False, 'error': 'Không tìm thấy Facebook Page'}, status=404)
+    if not _user_can_manage_company_channel(request.user, page.company, 'facebook'):
+        return JsonResponse({'success': False, 'error': 'Bạn không có quyền quản lý bot của Page này'}, status=403)
+
+    enabled = _is_truthy_flag(request.POST.get('enabled'))
+    metadata = page.metadata if isinstance(page.metadata, dict) else {}
+    metadata['facebook_bot_enabled'] = enabled
+    metadata['facebook_bot_updated_at'] = timezone.now().isoformat()
+    metadata['facebook_bot_updated_by'] = request.user.pk
+    page.metadata = metadata
+    # Chỉ cập nhật metadata; tuyệt đối không đụng token, status hay is_active.
+    page.save(update_fields=['metadata', 'updated_at'])
+
+    conversations_updated = 0
+    if not enabled:
+        conversations_updated = Conversation.objects.filter(
+            channel='facebook',
+            metadata__page_id=page.page_id,
+            mode='bot',
+        ).update(mode='human')
+
+    try:
+        from core.admin_models import log_action
+
+        log_action(
+            user=request.user,
+            action='connection_update',
+            description=f'{"Bật" if enabled else "Tắt"} bot Facebook Page: {page.page_name or page.page_id}',
+            company=page.company,
+            target_type='FacebookPage',
+            target_id=page.pk,
+            bot_enabled=enabled,
+            conversations_updated=conversations_updated,
+        )
+    except Exception:
+        logger.exception('Failed to audit Facebook Page bot toggle page_id=%s', page.page_id)
+
+    return JsonResponse({
+        'success': True,
+        'bot_enabled': enabled,
+        'page_active': page.is_active,
+        'connection_status': page.status,
+        'conversations_updated': conversations_updated,
+        'message': (
+            'Đã bật bot; kết nối Facebook vẫn giữ nguyên.'
+            if enabled
+            else 'Đã tắt bot; kết nối Facebook và gửi tin thủ công vẫn hoạt động.'
+        ),
+    })
+
+
+@require_http_methods(["POST"])
+@login_required
+def facebook_page_review_toggle(request, page_id):
+    """
+    Bật/tắt chế độ duyệt tin cho một Page.
+
+    Bật: AI vẫn soạn câu trả lời nhưng dừng ở ``/duyet-tin/`` chờ người bấm gửi.
+    Tắt: quay lại đúng hành vi của công tắc bot — bật thì tự gửi, tắt thì im.
+    """
+    page = (
+        _facebook_pages_accessible_to(request.user)
+        .select_related('company')
+        .filter(page_id=str(page_id).strip())
+        .first()
+    )
+    if not page:
+        return JsonResponse({'success': False, 'error': 'Không tìm thấy Facebook Page'}, status=404)
+    if not _user_can_manage_company_channel(request.user, page.company, 'facebook'):
+        return JsonResponse({'success': False, 'error': 'Bạn không có quyền quản lý bot của Page này'}, status=403)
+
+    enabled = _is_truthy_flag(request.POST.get('enabled'))
+    metadata = page.metadata if isinstance(page.metadata, dict) else {}
+    metadata['facebook_review_mode'] = enabled
+    metadata['facebook_review_mode_updated_at'] = timezone.now().isoformat()
+    metadata['facebook_review_mode_updated_by'] = request.user.pk
+    page.metadata = metadata
+    page.save(update_fields=['metadata', 'updated_at'])
+
+    # Bật duyệt tin nghĩa là không có gì tự đi tới khách nữa, nên hội thoại
+    # phải rời chế độ bot — nếu không, dashboard vẫn hiển thị "bot đang trả lời".
+    conversations_updated = 0
+    if enabled:
+        conversations_updated = Conversation.objects.filter(
+            channel='facebook',
+            metadata__page_id=page.page_id,
+            mode='bot',
+        ).update(mode='human')
+
+    try:
+        from core.admin_models import log_action
+
+        log_action(
+            user=request.user,
+            action='connection_update',
+            description=(
+                f'{"Bật" if enabled else "Tắt"} chế độ duyệt tin Facebook Page: '
+                f'{page.page_name or page.page_id}'
+            ),
+            company=page.company,
+            target_type='FacebookPage',
+            target_id=page.pk,
+            review_mode=enabled,
+            conversations_updated=conversations_updated,
+        )
+    except Exception:
+        logger.exception('Failed to audit Facebook Page review toggle page_id=%s', page.page_id)
+
+    return JsonResponse({
+        'success': True,
+        'review_mode': enabled,
+        'conversations_updated': conversations_updated,
+        'message': (
+            'Đã bật duyệt tin: AI soạn sẵn câu trả lời, bạn duyệt rồi mới gửi cho khách.'
+            if enabled
+            else 'Đã tắt duyệt tin; Page quay lại theo công tắc bot.'
+        ),
+    })
 
 
 # ============================================================================
@@ -786,6 +1388,7 @@ def facebook_pages_manage(request):
 # ============================================================================
 
 @require_http_methods(["GET"])
+@login_required
 def facebook_messages(request):
     """
     View to display Facebook conversations and messages
@@ -800,8 +1403,17 @@ def facebook_messages(request):
         page_id_filter = request.GET.get('page_id', '').strip()
         page_num = request.GET.get('page', 1)
         
-        # Get all Facebook conversations
-        conversations = Conversation.objects.filter(channel='facebook').order_by('-last_message_at')
+        facebook_pages = list(
+            _facebook_pages_accessible_to(request.user).filter(is_active=True).order_by('-created_at')
+        )
+        accessible_page_ids = [page.page_id for page in facebook_pages]
+
+        conversations = Conversation.objects.filter(channel='facebook')
+        if accessible_page_ids:
+            conversations = conversations.filter(metadata__page_id__in=accessible_page_ids)
+        else:
+            conversations = conversations.none()
+        conversations = conversations.order_by('-last_message_at')
         
         # Search filter
         if query:
@@ -814,26 +1426,17 @@ def facebook_messages(request):
         # Filter by Page ID - handle both string and number formats
         # Note: Don't use contains lookup as it's not supported on all database backends
         if page_id_filter:
-            try:
-                # Try as string first
+            if page_id_filter not in accessible_page_ids:
+                conversations = conversations.none()
+            else:
                 conversations = conversations.filter(metadata__page_id=page_id_filter)
-            except Exception as e:
-                logger.warning(f"Error filtering by page_id {page_id_filter} as string: {e}")
-                # Fallback: try as integer if page_id is numeric
-                try:
-                    page_id_int = int(page_id_filter)
-                    conversations = conversations.filter(metadata__page_id=page_id_int)
-                except (ValueError, Exception) as e2:
-                    # If both fail, filter in Python after querying
-                    logger.warning(f"Could not filter by page_id {page_id_filter} in DB, filtering in Python: {e2}")
-                    # We'll filter in Python after pagination
-                    pass
     except Exception as e:
         logger.error(f"Error in facebook_messages view: {e}")
         logger.error(traceback.format_exc())
         from django.contrib import messages
-        messages.error(request, f'Lá»—i khi táº£i dá»¯ liá»‡u: {str(e)}')
-        conversations = Conversation.objects.filter(channel='facebook').order_by('-last_message_at')
+        messages.error(request, f'Lỗi khi tải dữ liệu: {str(e)}')
+        facebook_pages = []
+        conversations = Conversation.objects.none()
         query = ''
         page_id_filter = ''
         page_num = 1
@@ -883,20 +1486,12 @@ def facebook_messages(request):
         if conv.metadata is None:
             conv.metadata = {}
     
-    # Get all Facebook Pages for filter - filter theo user náº¿u Ä‘Ã£ Ä‘Äƒng nháº­p
-    try:
-        queryset = FacebookPage.objects.filter(is_active=True)
-        if hasattr(request, 'user') and request.user.is_authenticated:
-            queryset = queryset.filter(user=request.user)
-        facebook_pages = list(queryset.order_by('-created_at'))
-    except Exception as e:
-        logger.error(f"Error loading Facebook Pages: {e}")
-        facebook_pages = []
-    
     # Get stats
     try:
-        total_conversations = Conversation.objects.filter(channel='facebook').count()
-        total_messages = Message.objects.filter(session_id__startswith='facebook:').count()
+        total_conversations = conversations.count()
+        total_messages = Message.objects.filter(
+            session_id__in=conversations.values_list('session_id', flat=True)
+        ).count()
     except Exception as e:
         logger.error(f"Error getting stats: {e}")
         total_conversations = 0
@@ -925,26 +1520,11 @@ def facebook_page_conversations(request, page_id):
     from django.shortcuts import get_object_or_404
     from core.models import Conversation, Message
     
-    # Get Facebook Page - use filter().first() to handle duplicates
-    facebook_page = FacebookPage.objects.filter(page_id=page_id, is_active=True).first()
+    # Get Facebook Page - scoped to the current user's Page/company permissions.
+    facebook_page = _facebook_pages_accessible_to(request.user).filter(page_id=page_id, is_active=True).first()
     if not facebook_page:
         from django.http import Http404
         raise Http404("Facebook Page not found")
-    
-    # Check permission - user pháº£i cÃ³ quyá»n truy cáº­p page nÃ y
-    if request.user.is_authenticated:
-        # Náº¿u user khÃ´ng pháº£i superuser, kiá»ƒm tra quyá»n
-        if not request.user.is_superuser:
-            # Kiá»ƒm tra xem user cÃ³ quyá»n truy cáº­p page nÃ y khÃ´ng
-            if facebook_page.user and facebook_page.user != request.user:
-                # Kiá»ƒm tra qua company
-                if facebook_page.company:
-                    from core.admin_models import get_user_company
-                    user_company = get_user_company(request.user)
-                    if not user_company or user_company != facebook_page.company:
-                        from django.contrib import messages
-                        messages.error(request, 'Báº¡n khÃ´ng cÃ³ quyá»n truy cáº­p page nÃ y')
-                        return redirect('/')
     
     # Get query parameters
     query = request.GET.get('q', '').strip()
@@ -1052,10 +1632,7 @@ def facebook_page_conversations(request, page_id):
     human_mode_conversations = sum(1 for conv in conversations_list if conv.mode == 'human')
     
     # Get all Facebook Pages for navigation
-    queryset = FacebookPage.objects.filter(is_active=True)
-    if request.user.is_authenticated and not request.user.is_superuser:
-        queryset = queryset.filter(user=request.user)
-    all_pages = queryset.order_by('-created_at')
+    all_pages = _facebook_pages_accessible_to(request.user).filter(is_active=True).order_by('-created_at')
     
     # Debug: Log info about conversations
     logger.info(f"Page {page_id} ({facebook_page.page_name}): Found {total_conversations} conversations, {total_messages} messages")
@@ -1107,9 +1684,11 @@ def facebook_webhook_debug(request):
     # Test Flowise connection
     flowise_test_result = None
     try:
-        flowise_url = getattr(settings, 'FLOWISE_API_BASE', 'https://chat.mobilecity.vn/api/v1/prediction/')
-        flow_id = getattr(settings, 'FLOWISE_FLOW_ID', '604bb28a-c81b-4b46-aa0b-dff1d8f667b7')
-        api_token = getattr(settings, 'FLOWISE_API_TOKEN', 'L3kmxY4fmPOsjLSqt6gWTT3oomP-nFymejDrnnsXoiU')
+        flowise_url = getattr(settings, 'FLOWISE_API_BASE', '').strip()
+        flow_id = getattr(settings, 'FLOWISE_FLOW_ID', '').strip()
+        api_token = getattr(settings, 'FLOWISE_API_TOKEN', '').strip()
+        if not (flowise_url and flow_id and api_token):
+            raise ValueError('Flowise configuration is incomplete')
         
         url = f"{flowise_url.rstrip('/')}/{flow_id}"
         headers = {
@@ -1139,10 +1718,10 @@ def facebook_webhook_debug(request):
         }
     
     context = {
-        'facebook_pages': FacebookPage.objects.filter(is_active=True).order_by('-created_at'),
-        'flowise_url': getattr(settings, 'FLOWISE_API_BASE', 'https://chat.mobilecity.vn/api/v1/prediction/'),
-        'flow_id': getattr(settings, 'FLOWISE_FLOW_ID', '604bb28a-c81b-4b46-aa0b-dff1d8f667b7'),
-        'webhook_verify_token': getattr(settings, 'FACEBOOK_WEBHOOK_VERIFY_TOKEN', 'facebook_verify_token_2024'),
+        'facebook_pages': _facebook_pages_accessible_to(request.user).filter(is_active=True).order_by('-created_at'),
+        'flowise_url': getattr(settings, 'FLOWISE_API_BASE', '') or '(not configured)',
+        'flow_id': getattr(settings, 'FLOWISE_FLOW_ID', '') or '(not configured)',
+        'webhook_verify_token': 'configured' if getattr(settings, 'FACEBOOK_WEBHOOK_VERIFY_TOKEN', '') else 'not configured',
         'flowise_test_result': flowise_test_result,
     }
     
@@ -1191,7 +1770,7 @@ def get_facebook_user_profile(page, psid):
     
     Note:
         Cáº§n permission 'pages_read_engagement' trong Facebook App Ä‘á»ƒ láº¥y user profile.
-        Náº¿u gáº·p lá»—i (#3) Application does not have the capability, cáº§n:
+        Náº¿u gáº·p lỗi (#3) Application does not have the capability, cáº§n:
         1. VÃ o Facebook App Dashboard â†’ App Review â†’ Permissions and Features
         2. Request permission 'pages_read_engagement' (Standard Access)
         3. Xem thÃªm: FACEBOOK_PERMISSIONS_SETUP.md
@@ -1210,7 +1789,7 @@ def get_facebook_user_profile(page, psid):
             logger.debug(f"Skipping test PSID: {psid}")
             return None
         
-        # PSID há»£p lá»‡ thÆ°á»ng lÃ  sá»‘ dÃ i (Ã­t nháº¥t 10 chá»¯ sá»‘)
+        # PSID há»£p lá»‡ thưá»ng lÃ  sá»‘ dÃ i (Ã­t nháº¥t 10 chá»¯ sá»‘)
         # Bá» qua náº¿u quÃ¡ ngáº¯n hoáº·c khÃ´ng pháº£i sá»‘
         if len(psid) < 10 or not psid.isdigit():
             logger.debug(f"Skipping invalid PSID format: {psid}")
@@ -1221,7 +1800,7 @@ def get_facebook_user_profile(page, psid):
             logger.debug(f"No valid token to get user profile for {psid}")
             return None
         
-        url = f'https://graph.facebook.com/v24.0/{psid}'
+        url = facebook_graph_url(psid)
         params = {
             'fields': 'name,profile_pic',
             'access_token': token
@@ -1245,13 +1824,13 @@ def get_facebook_user_profile(page, psid):
                 'profile_pic': profile_pic
             }
         else:
-            # Chá»‰ log warning cho lá»—i permission hoáº·c lá»—i thá»±c sá»±, khÃ´ng log cho test data
+            # Chá»‰ log warning cho lỗi permission hoáº·c lỗi thá»±c sá»±, khÃ´ng log cho test data
             try:
                 error_data = response.json()
                 error_msg = error_data.get('error', {}).get('message', '')
                 error_code = error_data.get('error', {}).get('code', '')
                 
-                # Kiá»ƒm tra lá»—i permission (#3) - Application does not have the capability
+                # Kiá»ƒm tra lỗi permission (#3) - Application does not have the capability
                 if error_code == 3 or 'does not have the capability' in error_msg.lower():
                     logger.warning(
                         "âš ï¸ PERMISSION ISSUE - psid=%s page_id=%s: %s. "
@@ -1262,9 +1841,9 @@ def get_facebook_user_profile(page, psid):
                         page.page_id,
                         error_msg[:100]
                     )
-                    # Return None Ä‘á»ƒ webhook biáº¿t lÃ  lá»—i permission
+                    # Return None Ä‘á»ƒ webhook biáº¿t lÃ  lỗi permission
                     return None
-                # Bá» qua má»™t sá»‘ lá»—i phá»• biáº¿n (object khÃ´ng tá»“n táº¡i, permission, etc.)
+                # Bá» qua má»™t sá»‘ lỗi phá»• biáº¿n (object khÃ´ng tá»“n táº¡i, permission, etc.)
                 elif error_code in [100, 803] or 'does not exist' in error_msg.lower() or 'missing permission' in error_msg.lower():
                     logger.debug(f"Profile not available for PSID {psid}: {error_msg[:100]}")
                 else:
@@ -1302,6 +1881,13 @@ def get_customer_context(conversation):
     """
     try:
         from .models import Customer
+
+        metadata = conversation.metadata if isinstance(conversation.metadata, dict) else {}
+        facebook_name = str(
+            metadata.get('user_name')
+            or metadata.get('customer_name')
+            or ''
+        ).strip()
         
         # TÃ¬m customer profile tá»« conversation
         try:
@@ -1327,7 +1913,7 @@ def get_customer_context(conversation):
             
             context = {
                 'customer_exists': True,
-                'name': customer.name or '',
+                'name': customer.name or facebook_name,
                 'phone': customer.phone or '',
                 'products_latest': customer.products_latest or '',
                 'products_list': customer.products_list or [],
@@ -1337,11 +1923,11 @@ def get_customer_context(conversation):
             print(f"âœ… Customer context: {context}")
             
         except Customer.DoesNotExist:
-            # Customer chÆ°a cÃ³ trong CSDL
+            # Customer chưa cÃ³ trong CSDL
             customer_exists = False
             context = {
                 'customer_exists': False,
-                'name': '',
+                'name': facebook_name,
                 'phone': '',
                 'products_latest': '',
                 'products_list': [],
@@ -1370,7 +1956,7 @@ def get_customer_context(conversation):
 # OAuth Views
 # ============================================================================
 
-@csrf_exempt
+@login_required
 @require_http_methods(["GET"])
 def facebook_oauth_list_apps(request):
     """
@@ -1378,13 +1964,13 @@ def facebook_oauth_list_apps(request):
     GET /facebook/oauth/apps/
     """
     try:
-        pages = FacebookPage.objects.filter(
+        pages = _facebook_pages_accessible_to(request.user).filter(
             app_id__isnull=False
         ).exclude(
             app_id=''
         ).exclude(
             app_secret=''
-        ).values('app_id', 'app_secret', 'page_name', 'page_id').order_by('app_id', '-created_at')
+        ).values('id', 'app_id', 'page_name', 'page_id').order_by('app_id', '-created_at')
         
         apps = []
         seen_app_ids = set()
@@ -1395,7 +1981,8 @@ def facebook_oauth_list_apps(request):
                 seen_app_ids.add(app_id)
                 apps.append({
                     'app_id': app_id,
-                    'app_secret': page['app_secret'],
+                    'has_app_secret': True,
+                    'target_id': str(page['id']),
                     'page_name': page.get('page_name', ''),
                     'page_id': page.get('page_id', ''),
                     'display_name': f"{page.get('page_name', 'Page')} ({app_id[:10]}...)" if page.get('page_name') else f"App {app_id[:10]}..."
@@ -1414,19 +2001,47 @@ def facebook_oauth_list_apps(request):
 
 
 @require_http_methods(["GET"])
+@login_required
 def facebook_oauth_start(request):
     """
     Start OAuth flow for Facebook Page
     """
-    app_id = request.GET.get('app_id') or request.session.get('facebook_app_id') or getattr(settings, 'FACEBOOK_APP_ID', '')
-    app_secret = request.GET.get('app_secret') or request.session.get('facebook_app_secret') or getattr(settings, 'FACEBOOK_APP_SECRET', '')
+    requested_app_id = (request.GET.get('app_id') or '').strip()
+    session_app_id = (request.session.get('facebook_app_id') or '').strip()
+    settings_app_id = (getattr(settings, 'FACEBOOK_APP_ID', '') or '').strip()
+    settings_app_secret = (getattr(settings, 'FACEBOOK_APP_SECRET', '') or '').strip()
+    app_id = requested_app_id or session_app_id or settings_app_id
+    if requested_app_id:
+        app_secret = (
+            (request.session.get('facebook_app_secret') or '').strip()
+            if session_app_id == requested_app_id
+            else ''
+        )
+        if not app_secret and settings_app_id == requested_app_id:
+            app_secret = settings_app_secret
+    else:
+        app_secret = (request.session.get('facebook_app_secret') or '').strip() or settings_app_secret
     target_page_id = (request.GET.get('page_id') or '').strip()
     target_record_id = (request.GET.get('target_id') or '').strip()
+    target_company_id = (request.GET.get('company_id') or '').strip()
     target_page = None
+    target_company = None
+
+    if target_company_id:
+        target_company, company_error = _resolve_oauth_target_company(
+            request.user,
+            target_company_id,
+            channel='facebook',
+        )
+        if company_error:
+            return JsonResponse({
+                'error': 'Invalid company_id',
+                'message': company_error,
+            }, status=403)
 
     if target_record_id:
         try:
-            target_page = FacebookPage.objects.only('id', 'app_id', 'app_secret').get(
+            target_page = _facebook_pages_accessible_to(request.user).only('id', 'app_id', 'app_secret').get(
                 id=UUID(str(target_record_id))
             )
             app_id = app_id or target_page.app_id
@@ -1439,14 +2054,39 @@ def facebook_oauth_start(request):
     
     if not app_id or not app_secret:
         try:
-            page = FacebookPage.objects.filter(
-                app_id__isnull=False
-            ).exclude(app_id='').exclude(app_secret='').first()
+            page = _credential_pages_queryset(app_id).filter(
+                id__in=_facebook_pages_accessible_to(request.user).values('id')
+            ).order_by('-updated_at').first()
             if page:
                 app_id = page.app_id
                 app_secret = page.app_secret
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("OAuth start fallback page lookup failed: %s", exc)
+
+    if (not app_id or not app_secret) and target_company:
+        try:
+            page = _credential_pages_queryset(app_id).filter(
+                company=target_company
+            ).order_by('-updated_at').first()
+            if page:
+                app_id = page.app_id
+                app_secret = page.app_secret
+        except Exception as exc:
+            logger.warning("OAuth start target company credential lookup failed: %s", exc)
+
+    if (not app_id or not app_secret) and target_company:
+        try:
+            page = _credential_pages_queryset(app_id).order_by('-updated_at').first()
+            if page:
+                app_id = page.app_id
+                app_secret = page.app_secret
+                logger.info(
+                    'Using existing Facebook App credentials as OAuth seed for company_id=%s app_id=%s',
+                    target_company_id,
+                    app_id,
+                )
+        except Exception as exc:
+            logger.warning("OAuth start global credential lookup failed: %s", exc)
     
     if not app_id or not app_secret:
         return JsonResponse({
@@ -1466,6 +2106,10 @@ def facebook_oauth_start(request):
         request.session['facebook_target_record_id'] = target_record_id
     else:
         request.session.pop('facebook_target_record_id', None)
+    if target_company_id:
+        request.session['facebook_target_company_id'] = target_company_id
+    else:
+        request.session.pop('facebook_target_company_id', None)
     
     oauth_client = FacebookOAuthClient(app_id, app_secret)
     auth_url, state = oauth_client.get_authorization_url()
@@ -1476,14 +2120,59 @@ def facebook_oauth_start(request):
 
 
 @require_http_methods(["GET"])
+@login_required
 def facebook_oauth_connect(request):
     """
     Simple endpoint to connect Facebook Page
     """
-    return redirect('/facebook/oauth/start/')
+    query_string = request.META.get('QUERY_STRING', '')
+    url = '/facebook/oauth/start/'
+    if query_string:
+        url = f'{url}?{query_string}'
+    return redirect(url)
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+def facebook_data_deletion_callback(request):
+    """
+    Meta user data deletion callback.
+
+    Meta sends a signed_request form field. We validate it with the Facebook app
+    secret, delete locally stored Facebook data that matches the user id, then
+    return the confirmation payload Meta expects.
+    """
+    try:
+        signed_request = request.POST.get('signed_request', '')
+        payload = _parse_facebook_signed_request(signed_request)
+        facebook_user_id = str(payload.get('user_id') or '').strip()
+        if not facebook_user_id:
+            return JsonResponse({'error': 'Missing user_id'}, status=400)
+
+        _delete_facebook_user_data(facebook_user_id)
+        confirmation_code = _facebook_data_deletion_code(facebook_user_id)
+        return JsonResponse({
+            'url': _facebook_data_deletion_status_url(request, confirmation_code),
+            'confirmation_code': confirmation_code,
+        })
+    except ValueError as exc:
+        logger.warning("Invalid Facebook data deletion callback: %s", exc)
+        return JsonResponse({'error': str(exc)}, status=400)
+    except Exception as exc:
+        logger.error("Facebook data deletion callback failed: %s", exc, exc_info=True)
+        return JsonResponse({'error': 'Unable to process data deletion request'}, status=500)
 
 
 @require_http_methods(["GET"])
+def facebook_data_deletion_status(request, confirmation_code):
+    return JsonResponse({
+        'status': 'completed',
+        'confirmation_code': confirmation_code,
+    })
+
+
+@require_http_methods(["GET"])
+@login_required
 def facebook_oauth_callback(request):
     """
     OAuth callback endpoint
@@ -1505,11 +2194,20 @@ def facebook_oauth_callback(request):
                 'success': False,
                 'error': 'No authorization code received'
             })
+
+        expected_state = request.session.get('facebook_oauth_state')
+        if not expected_state or state != expected_state:
+            logger.warning('Facebook OAuth callback rejected because state did not match')
+            return render(request, 'core/facebook_oauth_result.html', {
+                'success': False,
+                'error': 'Invalid OAuth state'
+            })
         
         app_id = request.session.get('facebook_app_id')
         app_secret = request.session.get('facebook_app_secret')
         target_page_id = request.session.get('facebook_target_page_id')
         target_record_id = request.session.get('facebook_target_record_id')
+        target_company_id = request.session.get('facebook_target_company_id')
         target_page = None
         target_company = None
         target_user = request.user if request.user.is_authenticated else None
@@ -1522,7 +2220,7 @@ def facebook_oauth_callback(request):
 
         if target_record_id:
             try:
-                target_page = FacebookPage.objects.select_related('company', 'user').get(
+                target_page = _facebook_pages_accessible_to(request.user).select_related('company', 'user').get(
                     id=UUID(str(target_record_id))
                 )
                 target_page_id = target_page.page_id
@@ -1533,6 +2231,22 @@ def facebook_oauth_callback(request):
                     'OAuth callback target record not found or invalid: target_id=%s',
                     target_record_id,
                 )
+        elif target_company_id:
+            target_company, company_error = _resolve_oauth_target_company(
+                request.user,
+                target_company_id,
+                channel='facebook',
+            )
+            if company_error:
+                logger.warning(
+                    'OAuth callback target company not found or not allowed: company_id=%s error=%s',
+                    target_company_id,
+                    company_error,
+                )
+                return render(request, 'core/facebook_oauth_result.html', {
+                    'success': False,
+                    'error': company_error,
+                })
         
         page, error_msg = create_or_update_page_from_oauth(
             app_id, app_secret, code,
@@ -1558,11 +2272,13 @@ def facebook_oauth_callback(request):
             'error': str(e)
         })
     finally:
+        request.session.pop('facebook_oauth_state', None)
         request.session.pop('facebook_target_page_id', None)
         request.session.pop('facebook_target_record_id', None)
+        request.session.pop('facebook_target_company_id', None)
 
 
-@csrf_exempt
+@login_required
 @require_http_methods(["POST"])
 def facebook_sync_profiles(request):
     """
@@ -1586,7 +2302,7 @@ def facebook_sync_profiles(request):
         updated = 0
         failed = 0
         
-        active_pages = FacebookPage.objects.filter(is_active=True)
+        active_pages = _facebook_pages_accessible_to(request.user).filter(is_active=True)
         preferred_app_id = getattr(settings, 'FACEBOOK_APP_ID', '').strip()
         if preferred_app_id:
             pages_for_app = active_pages.filter(app_id=preferred_app_id)
@@ -1613,7 +2329,7 @@ def facebook_sync_profiles(request):
                 page_id = metadata.get('page_id')
                 pages_to_try = []
                 if page_id:
-                    page = get_active_facebook_page(page_id=page_id)
+                    page = active_pages.filter(page_id=page_id).first()
                     if page:
                         pages_to_try = [page]
                 elif default_page:
@@ -1665,7 +2381,7 @@ def facebook_sync_profiles(request):
         }, status=500)
 
 
-@csrf_exempt
+@login_required
 @require_http_methods(["POST"])
 def facebook_sync_conversations(request):
     """
@@ -1712,12 +2428,9 @@ def facebook_sync_conversations(request):
                 except ValueError:
                     continue
 
+    pages = _facebook_pages_accessible_to(request.user).filter(is_active=True)
     if page_id:
-        pages = FacebookPage.objects.filter(page_id=str(page_id).strip(), is_active=True)
-    else:
-        pages = FacebookPage.objects.filter(is_active=True)
-        if request.user.is_authenticated:
-            pages = pages.filter(user=request.user)
+        pages = pages.filter(page_id=str(page_id).strip())
 
     preferred_app_id = getattr(settings, 'FACEBOOK_APP_ID', '').strip()
     if preferred_app_id:
@@ -1782,7 +2495,7 @@ def facebook_sync_conversations(request):
             results.append(page_result)
             continue
 
-        conv_url = f"https://graph.facebook.com/v19.0/{page.page_id}/conversations"
+        conv_url = facebook_graph_url(f"{page.page_id}/conversations")
         conv_params = {
             'access_token': token,
             'limit': limit,
@@ -1822,9 +2535,10 @@ def facebook_sync_conversations(request):
             conversation, created = Conversation.objects.get_or_create(
                 session_id=session_id,
                 defaults={
+                    'company': page.company,
                     'channel': 'facebook',
                     'user_id': psid,
-                    'mode': 'bot',
+                    'mode': _default_facebook_conversation_mode(page=page),
                     'metadata': {
                         'page_id': page.page_id,
                         'page_name': page.page_name,
@@ -1833,6 +2547,7 @@ def facebook_sync_conversations(request):
                     }
                 }
             )
+            bind_conversation_company(conversation, page.company)
 
             if created:
                 page_result['conversations_upserted'] += 1
@@ -1862,7 +2577,7 @@ def facebook_sync_conversations(request):
             if not conv_id:
                 continue
 
-            msg_url = f"https://graph.facebook.com/v19.0/{conv_id}/messages"
+            msg_url = facebook_graph_url(f"{conv_id}/messages")
             msg_params = {
                 'access_token': token,
                 'limit': messages_limit,
@@ -1935,6 +2650,8 @@ def facebook_sync_conversations(request):
                 raw_payload = dict(msg)
                 raw_payload['source'] = 'facebook-graph'
                 raw_payload['conversation_id'] = conv_id
+                raw_payload['page_id'] = page.page_id
+                raw_payload['page_name'] = page.page_name
                 if msg_id and 'mid' not in raw_payload:
                     raw_payload['mid'] = msg_id
 
@@ -1987,6 +2704,51 @@ def verify_facebook_signature(request_body, signature, secret_key):
     return hmac.compare_digest(signature, expected)
 
 
+def _facebook_signature_secrets(page_id=None, payload=None):
+    secrets = []
+    seen = set()
+
+    def add(secret):
+        secret = str(secret or '').strip()
+        if secret and secret not in seen:
+            seen.add(secret)
+            secrets.append(secret)
+
+    add(getattr(settings, 'FACEBOOK_APP_SECRET', ''))
+
+    page_ids = set()
+    if page_id:
+        page_ids.add(str(page_id).strip())
+    if isinstance(payload, dict):
+        for entry in payload.get('entry', []) or []:
+            if not isinstance(entry, dict):
+                continue
+            entry_id = entry.get('id')
+            if entry_id:
+                page_ids.add(str(entry_id).strip())
+            for event in entry.get('messaging', []) or []:
+                if isinstance(event, dict):
+                    recipient = event.get('recipient') or {}
+                    recipient_id = recipient.get('id') if isinstance(recipient, dict) else ''
+                    if recipient_id:
+                        page_ids.add(str(recipient_id).strip())
+
+    if page_ids:
+        for page in FacebookPage.objects.filter(is_active=True, page_id__in=page_ids).only('app_secret'):
+            add(page.app_secret)
+
+    return secrets
+
+
+def _facebook_webhook_signature_valid(request_body, signature, page_id=None, payload=None):
+    if not getattr(settings, 'FACEBOOK_REQUIRE_SIGNATURE', False):
+        return True
+    for secret in _facebook_signature_secrets(page_id=page_id, payload=payload):
+        if verify_facebook_signature(request_body, signature, secret):
+            return True
+    return False
+
+
 @csrf_exempt
 @require_http_methods(["GET", "POST"])
 def facebook_webhook(request, page_id=None):
@@ -1999,15 +2761,22 @@ def facebook_webhook(request, page_id=None):
         hub_challenge = request.GET.get('hub.challenge')
         
         if hub_mode == 'subscribe':
-            verify_token = getattr(settings, 'FACEBOOK_WEBHOOK_VERIFY_TOKEN', 'facebook_verify_token_2024')
+            verify_token = getattr(settings, 'FACEBOOK_WEBHOOK_VERIFY_TOKEN', '').strip()
             if page_id:
                 try:
                     page = get_active_facebook_page(page_id=page_id)
                     if page:
                         verify_token = page.webhook_verify_token or verify_token
-                except Exception:
-                    pass
-            
+                except Exception as exc:
+                    logger.warning(
+                        "Facebook webhook page verify-token lookup failed page_id=%s err=%s",
+                        page_id,
+                        exc,
+                    )
+            if not verify_token:
+                logger.warning("Facebook webhook verification attempted without configured verify token")
+                return HttpResponse('Verification token is not configured', status=403)
+
             if hub_verify_token == verify_token:
                 return HttpResponse(hub_challenge, content_type='text/plain')
             else:
@@ -2021,11 +2790,18 @@ def facebook_webhook(request, page_id=None):
             return JsonResponse({'error': 'Empty request body'}, status=400)
         
         data = json.loads(raw_body.decode('utf-8'))
-        
-        # Debug: In ra webhook payload tá»« Facebook
-        logger.info(f"ðŸ“¥ Facebook Webhook received: {json.dumps(data, ensure_ascii=False, indent=2)}")
-        
+        signature = request.headers.get('X-Hub-Signature-256', '')
+        if not _facebook_webhook_signature_valid(raw_body, signature, page_id=page_id, payload=data):
+            logger.warning("Rejected Facebook webhook with invalid signature page_id=%s", page_id or 'auto')
+            return JsonResponse({'error': 'Invalid signature'}, status=403)
+
         entries = data.get('entry', [])
+        logger.info(
+            "Facebook webhook received object=%s entries=%s page_id=%s",
+            data.get('object'),
+            len(entries),
+            page_id or 'auto',
+        )
         for entry in entries:
             messaging = entry.get('messaging', [])
             for event in messaging:
@@ -2043,7 +2819,7 @@ def facebook_webhook(request, page_id=None):
         return JsonResponse({'status': 'ok'})
     except Exception as e:
         logger.error(f"Error processing webhook: {str(e)}", exc_info=True)
-        return JsonResponse({'error': str(e)}, status=500)
+        return JsonResponse({'error': 'Webhook processing failed'}, status=500)
 
 
 # ============================================================================
@@ -2097,15 +2873,17 @@ def handle_user_message(page_id, event):
         conversation, created = Conversation.objects.get_or_create(
             session_id=session_id,
             defaults={
+                'company': page.company,
                 'channel': 'facebook',
                 'user_id': psid,
-                'mode': 'bot',
+                'mode': _default_facebook_conversation_mode(page=page),
                 'metadata': {
                     'page_id': page.page_id,
                     'page_name': page.page_name,
                 }
             }
         )
+        bind_conversation_company(conversation, page.company)
         
         if not created:
             metadata = conversation.metadata or {}
@@ -2143,11 +2921,27 @@ def handle_user_message(page_id, event):
         
         conversation.refresh_from_db()
 
-        # Backward-compatible: restore bot mode if previously auto-switched by Flowise
-        if conversation.mode == 'human' and conversation.assignee == 'flowise':
+        bot_enabled = _facebook_bot_enabled(page=page, conversation=conversation)
+        # Bật duyệt tin thì không bao giờ tự gửi, kể cả khi công tắc bot đang
+        # bật: AI vẫn soạn câu, nhưng phải có người bấm mới đi tới khách.
+        review_active = review_mode_enabled(page=page, conversation=conversation)
+        if review_active:
+            bot_enabled = False
+
+        # Backward-compatible: restore bot mode if previously auto-switched by
+        # Flowise, but never override the global Facebook kill switch.
+        if bot_enabled and conversation.mode == 'human' and conversation.assignee == 'flowise':
             conversation.mode = 'bot'
             conversation.assignee = None
             logger.info(f"Restored conversation to bot mode: {session_id}")
+        elif not bot_enabled and conversation.mode == 'bot':
+            conversation.mode = 'human'
+            if conversation.assignee == 'flowise':
+                conversation.assignee = None
+            logger.info(
+                "Facebook bot disabled globally; keeping conversation in human mode: %s",
+                session_id,
+            )
 
         conversation.last_message_at = timezone.now()
         conversation.save()
@@ -2159,7 +2953,7 @@ def handle_user_message(page_id, event):
                     'session_id': session_id,
                     'channel': 'facebook',
                     'user_id': psid,
-                    'mode': 'bot',
+                    'mode': conversation.mode,
                     'metadata': conversation.metadata,
                     'created_at': conversation.created_at.isoformat() if conversation.created_at else None,
                     'last_message_at': conversation.last_message_at.isoformat() if conversation.last_message_at else None,
@@ -2171,13 +2965,17 @@ def handle_user_message(page_id, event):
         # Save message
         message_ts = parse_timestamp_ms(timestamp) if timestamp else timezone.now()
         
+        raw_payload = dict(event)
+        raw_payload['page_id'] = page.page_id
+        raw_payload['page_name'] = page.page_name
+
         incoming_message = Message.objects.create(
             session_id=session_id,
             direction='in',
             type=message_type,
             text=stored_text,
             attachments=attachments,
-            raw=event,
+            raw=raw_payload,
             ts=message_ts
         )
         logger.info(
@@ -2187,7 +2985,16 @@ def handle_user_message(page_id, event):
             message_type,
             len(attachments),
         )
-        
+
+        # Khách vừa nói thêm, nên câu AI đã soạn cho tin trước không còn chắc
+        # đúng. Đánh dấu chứ không xoá: người duyệt vẫn đọc được rồi tự quyết.
+        mark_open_drafts_stale(session_id)
+
+        from core.automation import run_automations
+
+        run_automations('message_in', conversation, message=incoming_message)
+
+
         # Broadcast to WebSocket
         try:
             websocket_message = {
@@ -2197,13 +3004,13 @@ def handle_user_message(page_id, event):
                 'type': message_type,
                 'text': stored_text,
                 'attachments': attachments,
-                'raw': event,
+                'raw': raw_payload,
                 'ts': message_ts.isoformat(),
                 'created_at': incoming_message.created_at.isoformat(),
             }
             sync_broadcast_message_to_websocket(session_id, websocket_message)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("OAuth start fallback page lookup failed: %s", exc)
 
         # Check and save phone number from message (same as Zalo)
         if text:
@@ -2222,11 +3029,29 @@ def handle_user_message(page_id, event):
             except Exception as e:
                 logger.warning(f"Facebook: Error checking phone number: {str(e)}")
 
-        if conversation.mode == 'bot' and attachments:
-            if _enqueue_facebook_image_batch(conversation, incoming_message):
+        # Đồng bộ độc lập với công tắc bot. Endpoint IRC chỉ lưu inbound, không
+        # sinh AI và không gửi bất kỳ nội dung nào cho khách.
+        _sync_facebook_incoming_to_agent(
+            page=page,
+            conversation=conversation,
+            incoming_message=incoming_message,
+            facebook_message_id=mid,
+        )
+
+        # Chế độ duyệt cũng phải gom ảnh như chế độ tự động, nếu không thì khách
+        # gửi ảnh sẽ chẳng có nháp nào để duyệt.
+        ai_answers_this_message = (bot_enabled and conversation.mode == 'bot') or review_active
+
+        if ai_answers_this_message and attachments:
+            if _enqueue_facebook_image_batch(conversation, incoming_message, page=page):
                 return
 
-        if conversation.mode == 'bot' and text and not attachments and _has_active_pending_image_batch(conversation):
+        if (
+            ai_answers_this_message
+            and text
+            and not attachments
+            and _has_active_pending_image_batch(conversation)
+        ):
             logger.info(
                 "Skipping immediate Flowise call for text while image batch is pending: session=%s mid=%s",
                 session_id,
@@ -2256,6 +3081,47 @@ def handle_user_message(page_id, event):
             image_context=image_context,
             image_extraction_details=image_extraction_details,
         )
+
+        if not bot_enabled:
+            # The Facebook switch controls delivery to Messenger, not IRC
+            # observability. IRC prediction stores the bot answer in its own
+            # conversation, while this branch deliberately never calls
+            # ``page.send_text_message``.
+            if flowise_question:
+                irc_bot_reply = get_flowise_response(
+                    flowise_question,
+                    session_id,
+                    get_customer_context(conversation),
+                    message_ts,
+                    page=page,
+                    facebook_message_id=mid,
+                )
+                logger.info(
+                    "IRC bot preview generated without Facebook delivery: "
+                    "session=%s mid=%s success=%s",
+                    session_id,
+                    mid or 'N/A',
+                    bool(irc_bot_reply),
+                )
+                # Chế độ duyệt tin: giữ lại câu AI vừa sinh thay vì bỏ đi, để
+                # người đọc và bấm gửi ở /duyet-tin/.
+                if irc_bot_reply and review_mode_enabled(page=page, conversation=conversation):
+                    _create_review_draft(
+                        conversation=conversation,
+                        source_message=incoming_message,
+                        reply_text=irc_bot_reply,
+                        page=page,
+                        mid=mid,
+                        flowise_question=flowise_question,
+                    )
+            else:
+                logger.info(
+                    "IRC bot preview skipped because message content is empty: "
+                    "session=%s mid=%s",
+                    session_id,
+                    mid or 'N/A',
+                )
+            return
         
         # Auto-reply if bot mode
         if conversation.mode == 'bot' and flowise_question:
@@ -2349,15 +3215,17 @@ def handle_echo_message(page_id, event):
         conversation, _ = Conversation.objects.get_or_create(
             session_id=session_id,
             defaults={
+                'company': page.company,
                 'channel': 'facebook',
                 'user_id': user_psid,
-                'mode': 'bot',
+                'mode': _default_facebook_conversation_mode(page=page),
                 'metadata': {
                     'page_id': page.page_id,
                     'page_name': page.page_name,
                 }
             }
         )
+        bind_conversation_company(conversation, page.company)
         
         # Update conversation metadata
         if conversation:
@@ -2382,7 +3250,9 @@ def handle_echo_message(page_id, event):
             raw={
                 **event,
                 'source': 'facebook-echo',
-                'is_echo': True
+                'is_echo': True,
+                'page_id': page.page_id,
+                'page_name': page.page_name,
             },
             ts=message_ts
         )
@@ -2398,8 +3268,8 @@ def handle_echo_message(page_id, event):
                 'ts': message_ts.isoformat(),
             }
             sync_broadcast_message_to_websocket(session_id, message_data)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Failed to broadcast Facebook echo message session=%s err=%s", session_id, exc)
         
         logger.info(f"âœ… Echo message saved: session={session_id}, mid={mid}, text={text[:50]}")
         
@@ -2440,7 +3310,14 @@ def _append_phone_request_if_needed(clean_text, session_id):
         return clean_text, False
 
 
-def get_flowise_response(question, session_id, customer_context=None, message_time=None, page=None):
+def get_flowise_response(
+    question,
+    session_id,
+    customer_context=None,
+    message_time=None,
+    page=None,
+    facebook_message_id=None,
+):
     """
     Get response from Flowise chatbot API
 
@@ -2457,27 +3334,37 @@ def get_flowise_response(question, session_id, customer_context=None, message_ti
         import time
         
         page_flowise_config = page.get_flowise_config() if page and hasattr(page, 'get_flowise_config') else {}
+        company_flowise_config = get_company_flowise_config(getattr(page, 'company', None)) if page else {}
         flowise_url = (
             page_flowise_config.get('api_base')
+            or company_flowise_config.get('api_base')
             or getattr(settings, 'FLOWISE_API_BASE', '')
         )
         flow_id = (
             page_flowise_config.get('flow_id')
+            or company_flowise_config.get('flow_id')
             or getattr(settings, 'FLOWISE_FLOW_ID', '')
         )
         api_token = (
             page_flowise_config.get('api_token')
+            or company_flowise_config.get('api_token')
             or getattr(settings, 'FLOWISE_API_TOKEN', '')
         )
         flowise_timeout = getattr(settings, 'FLOWISE_REQUEST_TIMEOUT', None)
+        if company_flowise_config.get('request_timeout') is not None:
+            flowise_timeout = company_flowise_config.get('request_timeout')
         if page_flowise_config.get('request_timeout') is not None:
             flowise_timeout = page_flowise_config.get('request_timeout')
 
         allowed_hosts = page_flowise_config.get('allowed_hosts')
         if allowed_hosts is None:
+            allowed_hosts = company_flowise_config.get('allowed_hosts')
+        if allowed_hosts is None:
             allowed_hosts = getattr(settings, 'FLOWISE_ALLOWED_HOSTS', [])
 
         allow_private_hosts = page_flowise_config.get('allow_private_hosts')
+        if allow_private_hosts is None:
+            allow_private_hosts = company_flowise_config.get('allow_private_hosts')
         if allow_private_hosts is None:
             allow_private_hosts = getattr(settings, 'FLOWISE_ALLOW_PRIVATE_HOSTS', False)
 
@@ -2486,8 +3373,11 @@ def get_flowise_response(question, session_id, customer_context=None, message_ti
             return None
 
         url = build_flowise_prediction_url(flowise_url, flow_id)
+        flowise_scheme = urlparse(url).scheme.lower()
+        allowed_flowise_schemes = ("https", "http") if settings.DEBUG or flowise_scheme == "http" else ("https",)
         ok_url, reason = validate_outbound_url(
             url,
+            allowed_schemes=allowed_flowise_schemes,
             allowed_hosts=allowed_hosts,
             allow_private_hosts=allow_private_hosts,
         )
@@ -2541,6 +3431,15 @@ def get_flowise_response(question, session_id, customer_context=None, message_ti
 
 Ngày/giờ: {message_time_text}
 Content từ khách hàng: {question}"""
+        from core.bot_context import enrich_flowise_question
+        final_question = enrich_flowise_question(
+            question,
+            final_question,
+            company=getattr(page, "company", None),
+            owner=getattr(page, "user", None),
+            facebook_page=page,
+            channel="facebook",
+        )
 
         payload = {
             'question': final_question,
@@ -2548,6 +3447,8 @@ Content từ khách hàng: {question}"""
                 'sessionId': session_id
             }
         }
+        if facebook_message_id:
+            payload['overrideConfig']['facebookMessageId'] = facebook_message_id
 
         api_msg = f"🤖 Calling Flowise API: url={url}, session_id={session_id}"
         logger.info(api_msg)
@@ -2610,7 +3511,7 @@ Content từ khách hàng: {question}"""
                     logger.info(response_msg)
                     print(response_msg)
                     
-                    # ðŸ“ LÆ°u log vÃ o database (giá»‘ng nhÆ° Zalo)
+                    # ðŸ“ LÆ°u log vÃ o database (giá»‘ng như Zalo)
                     save_flowise_log(
                         session_id=session_id,
                         question=final_question,
@@ -2656,7 +3557,7 @@ Content từ khách hàng: {question}"""
                     logger.error(error_msg)
                     print(error_msg)
                     
-                # LÆ°u log lá»—i vÃ o database
+                # LÆ°u log lỗi vÃ o database
                 save_flowise_log(
                     session_id=session_id,
                     question=final_question,
@@ -2671,7 +3572,7 @@ Content từ khách hàng: {question}"""
                 logger.error(error_msg)
                 print(error_msg)
                 
-                # LÆ°u log lá»—i
+                # LÆ°u log lỗi
                 save_flowise_log(
                     session_id=session_id,
                     question=final_question,

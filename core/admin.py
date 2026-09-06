@@ -11,16 +11,23 @@ from django.urls import path
 from django.shortcuts import render
 from .models import (
     AIUsageCost,
+    CannedResponse,
     Conversation,
+    MarketingLead,
     ConversationKPIEvent,
     Message,
+    MessageDraft,
     ApiToken,
     Label,
     Customer,
     FlowiseLog,
     FlowiseIntentRecord,
+    CompanyIntent,
+    IntentExample,
+    IntentVersion,
 )
-from .admin_models import Company, UserRole, ChannelPermission, AuditLog
+from .admin_models import Company, UserRole, ChannelPermission, ExternalIntegration, AuditLog
+from .admin_security import PreserveSensitiveFieldsAdminMixin
 from .product_models import Product, ProductConfig, ProductSpec, CustomerProductInterest
 from .utils import exclude_hidden_duplicate_messages
 # Import Zalo admin
@@ -28,6 +35,28 @@ from .zalo_admin import ZaloOfficialAccountAdmin
 
 # Import Facebook admin
 from .facebook_admin import FacebookPageAdmin
+
+
+@admin.register(CompanyIntent)
+class CompanyIntentAdmin(admin.ModelAdmin):
+    list_display = ('name', 'company', 'domain', 'action_type', 'status', 'enabled', 'version', 'updated_at')
+    list_filter = ('company', 'domain', 'action_type', 'status', 'enabled')
+    search_fields = ('name', 'key', 'description', 'company__name')
+    readonly_fields = ('id', 'version', 'published_at', 'created_at', 'updated_at')
+
+
+@admin.register(IntentExample)
+class IntentExampleAdmin(admin.ModelAdmin):
+    list_display = ('intent', 'language', 'source', 'approved', 'created_at')
+    list_filter = ('language', 'source', 'approved')
+    search_fields = ('text', 'intent__name', 'intent__company__name')
+
+
+@admin.register(IntentVersion)
+class IntentVersionAdmin(admin.ModelAdmin):
+    list_display = ('company', 'version', 'note', 'created_by', 'created_at')
+    list_filter = ('company', 'created_at')
+    readonly_fields = ('id', 'snapshot', 'created_at')
 
 
 class ChannelFilter(admin.SimpleListFilter):
@@ -402,14 +431,19 @@ class CustomerAdmin(admin.ModelAdmin):
 
 
 @admin.register(ApiToken)
-class ApiTokenAdmin(admin.ModelAdmin):
-    list_display = ('name', 'token_preview', 'is_active', 'created_at', 'last_used_at')
-    list_filter = ('is_active', 'created_at')
-    search_fields = ('name', 'token')
+class ApiTokenAdmin(PreserveSensitiveFieldsAdminMixin, admin.ModelAdmin):
+    sensitive_fields = ('token',)
+    list_display = ('name', 'company', 'token_preview', 'is_active', 'created_at', 'last_used_at')
+    list_filter = ('company', 'is_active', 'created_at')
+    search_fields = ('name', 'token', 'company__name', 'company__code')
     readonly_fields = ('id', 'created_at', 'last_used_at')
     
     def token_preview(self, obj):
-        return f"{obj.token[:20]}..."
+        if not obj.token:
+            return '-'
+        if len(obj.token) <= 10:
+            return '***'
+        return f"{obj.token[:6]}...{obj.token[-4:]}"
     token_preview.short_description = 'Token'
 
 
@@ -454,6 +488,27 @@ class ChannelPermissionAdmin(admin.ModelAdmin):
     search_fields = ('user_role__user__username', 'user_role__company__name')
     raw_id_fields = ('user_role',)
     ordering = ('-created_at',)
+
+
+@admin.register(ExternalIntegration)
+class ExternalIntegrationAdmin(PreserveSensitiveFieldsAdminMixin, admin.ModelAdmin):
+    sensitive_fields = ('auth_secret',)
+    list_display = (
+        'name',
+        'company',
+        'provider',
+        'purpose',
+        'auth_type',
+        'is_active',
+        'status',
+        'last_status_code',
+        'last_checked_at',
+    )
+    list_filter = ('provider', 'purpose', 'auth_type', 'is_active', 'status', 'company')
+    search_fields = ('name', 'company__name', 'base_url', 'description')
+    raw_id_fields = ('company', 'created_by')
+    readonly_fields = ('id', 'status', 'last_checked_at', 'last_status_code', 'last_error', 'created_at', 'updated_at')
+    ordering = ('company__name', 'provider', 'purpose', 'name')
 
 
 @admin.register(AuditLog)
@@ -983,8 +1038,8 @@ class SalesLeadInline(admin.StackedInline):
 
         if not parts:
             if obj.product:
-                return format_html('<span style="color:#999;">Chua co gia/specs cho SP nay</span>')
-            return format_html('<span style="color:#999;">Chua chon Product (chi co text)</span>')
+                return format_html('<span style="color:#999;">Chưa có giá/thông số cho sản phẩm này</span>')
+            return format_html('<span style="color:#999;">Chưa chọn sản phẩm (chỉ có nội dung text)</span>')
 
         html = '<div style="background:#f8f9fa; padding:8px 12px; border-radius:4px; border-left:3px solid #007bff; margin:4px 0; font-size:12px; line-height:1.6;">' + '<br><br>'.join(parts) + '</div>'
         return format_html(html)
@@ -1358,3 +1413,71 @@ class PriceQuoteAdmin(admin.ModelAdmin):
     def lead_display(self, obj):
         return f"{obj.lead.customer.name or obj.lead.customer.phone}"
     lead_display.short_description = 'Khach hang'
+
+
+@admin.register(CannedResponse)
+class CannedResponseAdmin(admin.ModelAdmin):
+    list_display = ('shortcut', 'title', 'company', 'is_active', 'sort_order', 'usage_count', 'updated_at')
+    list_filter = ('company', 'is_active')
+    search_fields = ('shortcut', 'title', 'content')
+    ordering = ('company', 'sort_order', 'shortcut')
+    readonly_fields = ('usage_count', 'created_at', 'updated_at')
+    fieldsets = (
+        (None, {'fields': ('company', 'shortcut', 'title', 'content')}),
+        ('Hiển thị', {'fields': ('is_active', 'sort_order')}),
+        ('Thông tin', {'fields': ('created_by', 'usage_count', 'created_at', 'updated_at')}),
+    )
+
+
+@admin.register(MarketingLead)
+class MarketingLeadAdmin(admin.ModelAdmin):
+    list_display = ('created_at', 'name', 'phone', 'industry', 'volume', 'utm_source', 'status')
+    list_filter = ('status', 'industry', 'volume', 'utm_source')
+    search_fields = ('name', 'phone', 'email', 'business_name', 'note')
+    date_hierarchy = 'created_at'
+    ordering = ('-created_at',)
+    list_editable = ('status',)
+    readonly_fields = (
+        'landing_path', 'referrer', 'utm_source', 'utm_medium', 'utm_campaign',
+        'utm_term', 'utm_content', 'user_agent', 'ip_hash', 'created_at', 'updated_at',
+    )
+    fieldsets = (
+        ('Khách', {'fields': ('name', 'phone', 'email', 'business_name', 'industry', 'volume', 'note')}),
+        ('Xử lý', {'fields': ('status', 'handled_by', 'handled_note', 'contacted_at')}),
+        ('Nguồn', {
+            'description': 'Dùng để biết kênh nào ra khách. Chỉ đọc, ghi từ lúc gửi form.',
+            'fields': (
+                'landing_path', 'referrer', 'utm_source', 'utm_medium',
+                'utm_campaign', 'utm_term', 'utm_content',
+            ),
+        }),
+        ('Kỹ thuật', {'classes': ('collapse',), 'fields': ('user_agent', 'ip_hash', 'created_at', 'updated_at')}),
+    )
+
+
+@admin.register(MessageDraft)
+class MessageDraftAdmin(admin.ModelAdmin):
+    """
+    Chủ yếu để soi khi có sự cố: nháp nào chưa gửi, ai duyệt, AI soạn gì.
+
+    Duyệt và gửi thì làm ở ``/duyet-tin/`` — sửa ``status`` tay ở đây chỉ đổi
+    bản ghi chứ không gửi gì cho khách.
+    """
+    list_display = ('created_at', 'session_id', 'status', 'short_original', 'was_edited', 'reviewed_by')
+    list_filter = ('status', 'channel', 'company', 'created_at')
+    search_fields = ('session_id', 'source_text', 'original_text', 'edited_text')
+    readonly_fields = (
+        'id', 'session_id', 'channel', 'company', 'source_message', 'source_text',
+        'original_text', 'ai_meta', 'sent_message', 'created_at', 'updated_at',
+    )
+    date_hierarchy = 'created_at'
+    ordering = ('-created_at',)
+
+    @admin.display(description='Câu AI soạn')
+    def short_original(self, obj):
+        text = obj.original_text or ''
+        return text[:80] + ('…' if len(text) > 80 else '')
+
+    @admin.display(description='Đã sửa', boolean=True)
+    def was_edited(self, obj):
+        return obj.was_edited

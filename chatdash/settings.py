@@ -171,7 +171,31 @@ PERMISSIONS_POLICY = os.getenv(
     "geolocation=(), microphone=(), camera=(), payment=()",
 )
 CROSS_ORIGIN_RESOURCE_POLICY = os.getenv("CROSS_ORIGIN_RESOURCE_POLICY", "same-origin")
-CONTENT_SECURITY_POLICY = os.getenv("CONTENT_SECURITY_POLICY", "")
+# Content-Security-Policy (A-03 / SEC-01)
+#
+# Staged rollout. The console still has ~50 inline `onclick` handlers and
+# several inline <script> blocks, so `script-src 'self'` would break it today.
+# The baseline below keeps 'unsafe-inline' for scripts and styles but still
+# earns its place: it pins every external origin, and shuts down clickjacking
+# (frame-ancestors), <base> hijacking (base-uri) and off-site form posts
+# (form-action) - none of which 'unsafe-inline' weakens.
+#
+# To tighten: put the strict candidate in CONTENT_SECURITY_POLICY_REPORT_ONLY,
+# watch the violation reports, remove the inline handlers it flags, then promote
+# the candidate to CONTENT_SECURITY_POLICY.
+# Chuỗi CSP được dựng trong core/csp.py để test được — xem docstring ở đó về
+# hai lần CSP chặn im lặng (đăng nhập Google và gtag.js).
+from core.csp import build_csp  # noqa: E402  (settings đang nạp, import muộn có chủ đích)
+
+CSP_BASELINE = build_csp(os.getenv("ANALYTICS_PROVIDER", ""))
+
+CONTENT_SECURITY_POLICY = os.getenv(
+    "CONTENT_SECURITY_POLICY",
+    CSP_BASELINE if IS_PRODUCTION else "",
+)
+CONTENT_SECURITY_POLICY_REPORT_ONLY = os.getenv(
+    "CONTENT_SECURITY_POLICY_REPORT_ONLY", ""
+)
 
 if IS_PRODUCTION:
     if DEBUG:
@@ -200,7 +224,8 @@ INSTALLED_APPS = [
     "django.contrib.contenttypes",
     "django.contrib.sessions",
     "django.contrib.messages",
-    "django.contrib.staticfiles",
+    "chatdash.staticfiles.ChatDashStaticFilesConfig",
+    "django.contrib.sitemaps",
     "corsheaders",
     "channels",
     "core",
@@ -210,6 +235,10 @@ MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "core.middleware.SecurityHeadersMiddleware",
     "core.middleware.RequestIdMiddleware",
+    # Outer position on purpose: both run in the response phase and must see the
+    # final response, including redirects and errors produced further inside.
+    "core.middleware.NoIndexMiddleware",
+    "core.middleware.ApiJsonErrorMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -224,7 +253,7 @@ ROOT_URLCONF = "chatdash.urls"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
+        "DIRS": [BASE_DIR / "templates"],
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [
@@ -232,6 +261,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "core.context_processors.seo",
             ],
         },
     },
@@ -240,6 +270,12 @@ TEMPLATES = [
 # Auth redirects
 LOGIN_URL = "/login/"
 LOGIN_REDIRECT_URL = "/"
+
+AUTHENTICATION_BACKENDS = [
+    # Email là danh tính đăng nhập; xem core/accounts.py.
+    "core.auth_backends.EmailModelBackend",
+    "core.auth_backends.GoogleOAuthBackend",
+]
 LOGOUT_REDIRECT_URL = "/login/"
 
 WSGI_APPLICATION = "chatdash.wsgi.application"
@@ -297,7 +333,7 @@ USE_TZ = True
 
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
-STATICFILES_DIRS = [BASE_DIR / "core" / "static"]
+STATICFILES_DIRS = []
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
@@ -308,7 +344,89 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 DATA_UPLOAD_MAX_MEMORY_SIZE = int(os.getenv("DATA_UPLOAD_MAX_MEMORY_SIZE", "10485760"))  # 10MB
 FILE_UPLOAD_MAX_MEMORY_SIZE = int(os.getenv("FILE_UPLOAD_MAX_MEMORY_SIZE", "10485760"))  # 10MB
 
+# ---------------------------------------------------------------------------
+# SEO / social metadata
+# ---------------------------------------------------------------------------
+# The console itself is private (see core.middleware.NoIndexMiddleware); these
+# values drive the public marketing/legal pages and social link previews.
+SEO_SITE_NAME = os.getenv("SEO_SITE_NAME", "ARARBOT")
+# Tiêu đề dự phòng cho trang không tự đặt title. Site chạy vi_VN nên mặc định
+# cũng phải là tiếng Việt.
+SEO_DEFAULT_TITLE = os.getenv("SEO_DEFAULT_TITLE", "Quản lý hội thoại đa kênh")
+# Sản phẩm có 10 bộ mẫu ngành, nên mô tả không được tự bó vào riêng bán lẻ.
+SEO_DEFAULT_DESCRIPTION = os.getenv(
+    "SEO_DEFAULT_DESCRIPTION",
+    "Quản lý hội thoại Facebook, Zalo và website trên một màn hình. Chatbot AI "
+    "có bộ mẫu sẵn cho y tế, nhà hàng, spa, bất động sản và nhiều lĩnh vực "
+    "khác, kèm CRM theo dõi khách hàng.",
+)
+# Ảnh xem trước khi dán link ra Facebook/Zalo. Nhận đường dẫn static tương đối
+# (được ghép thành URL tuyệt đối trong core.context_processors.seo) hoặc một URL
+# tuyệt đối. Để trống = không phát og:image.
+SEO_DEFAULT_OG_IMAGE = os.getenv("SEO_DEFAULT_OG_IMAGE", "img/og-cover.png").strip()
+# Kích thước thật của ảnh trên. Facebook dùng hai số này để dựng khung trước khi
+# tải ảnh về; khai sai thì preview bị méo hoặc cắt cụt. Tỉ lệ >= 1.5 cũng là
+# điều kiện để core.context_processors.seo nâng twitter:card lên khung lớn.
+# Dựng lại ảnh bằng tools/make_og_image.py sau khi đổi tiêu đề hoặc mô tả.
+SEO_DEFAULT_OG_IMAGE_WIDTH = int(os.getenv("SEO_DEFAULT_OG_IMAGE_WIDTH", "1200"))
+SEO_DEFAULT_OG_IMAGE_HEIGHT = int(os.getenv("SEO_DEFAULT_OG_IMAGE_HEIGHT", "630"))
+# Canonical host, e.g. "https://asa.arar.vn". Blank = derive from the request,
+# which is fine in development but should be pinned in production so canonical
+# URLs do not vary by the Host header.
+SEO_CANONICAL_HOST = os.getenv("SEO_CANONICAL_HOST", "").strip()
+SEO_LOCALE = os.getenv("SEO_LOCALE", "vi_VN")
+SEO_TWITTER_SITE = os.getenv("SEO_TWITTER_SITE", "").strip()
+
+# Xác minh quyền sở hữu site với công cụ tìm kiếm. Dán token vào env là thẻ meta
+# tự xuất hiện trên trang public; để trống thì không render gì.
+GOOGLE_SITE_VERIFICATION = os.getenv("GOOGLE_SITE_VERIFICATION", "").strip()
+BING_SITE_VERIFICATION = os.getenv("BING_SITE_VERIFICATION", "").strip()
+
+# Đo lường trang public. "ga4" hoặc "plausible"; để trống là tắt hẳn — không có
+# script nào được nhúng, không cookie nào được đặt.
+ANALYTICS_PROVIDER = os.getenv("ANALYTICS_PROVIDER", "").strip().lower()
+GA4_MEASUREMENT_ID = os.getenv("GA4_MEASUREMENT_ID", "").strip()
+PLAUSIBLE_DOMAIN = os.getenv("PLAUSIBLE_DOMAIN", "").strip()
+PLAUSIBLE_SRC = os.getenv(
+    "PLAUSIBLE_SRC", "https://plausible.io/js/script.tagged-events.js"
+).strip()
+
+# Nơi nhận thông báo có yêu cầu tư vấn mới từ website (cách nhau bằng dấu phẩy).
+LEAD_NOTIFY_EMAILS = env_list("LEAD_NOTIFY_EMAILS", default=[])
+
 # Application / Integrations
+APP_PUBLIC_NAME = os.getenv("APP_PUBLIC_NAME", "ARARBOT")
+APP_COMPANY_NAME = os.getenv("APP_COMPANY_NAME", APP_PUBLIC_NAME)
+PRIVACY_CONTACT_EMAIL = os.getenv("PRIVACY_CONTACT_EMAIL", "admin@arar.vn")
+# Tài khoản root được bảo vệ trong Admin Console. Bỏ trống nếu installation
+# không cần cố định một root theo email.
+SYSTEM_ROOT_EMAIL = os.getenv("SYSTEM_ROOT_EMAIL", "").strip().lower()
+
+# Google OAuth (đăng nhập người dùng)
+GOOGLE_OAUTH_CLIENT_ID = os.getenv("GOOGLE_OAUTH_CLIENT_ID", "").strip()
+GOOGLE_OAUTH_CLIENT_SECRET = os.getenv("GOOGLE_OAUTH_CLIENT_SECRET", "").strip()
+# Bỏ trống để suy ra từ request; production nên đặt tường minh cho khớp Google Console.
+GOOGLE_OAUTH_REDIRECT_URI = os.getenv("GOOGLE_OAUTH_REDIRECT_URI", "").strip()
+GOOGLE_OAUTH_SCOPES = tuple(env_list("GOOGLE_OAUTH_SCOPES", default=["openid", "email", "profile"]))
+# Giới hạn theo Google Workspace domain (ví dụ "arar.vn"); bỏ trống = cho phép mọi domain.
+GOOGLE_OAUTH_HOSTED_DOMAIN = os.getenv("GOOGLE_OAUTH_HOSTED_DOMAIN", "").strip()
+GOOGLE_OAUTH_TIMEOUT = int(os.getenv("GOOGLE_OAUTH_TIMEOUT", "10"))
+GOOGLE_OAUTH_ENABLED = env_bool(
+    "GOOGLE_OAUTH_ENABLED",
+    default=bool(GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET),
+)
+# Khi bật, email Google đã xác thực được tự tạo user + workspace cá nhân với
+# quyền admin nội bộ. Mặc định tắt để installation cũ không vô tình mở signup.
+GOOGLE_OAUTH_AUTO_PROVISION = env_bool("GOOGLE_OAUTH_AUTO_PROVISION", default=False)
+if GOOGLE_OAUTH_ENABLED and not (GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET):
+    raise ImproperlyConfigured(
+        "GOOGLE_OAUTH_ENABLED requires GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET"
+    )
+if GOOGLE_OAUTH_ENABLED and IS_PRODUCTION and not GOOGLE_OAUTH_REDIRECT_URI.startswith("https://"):
+    raise ImproperlyConfigured(
+        "GOOGLE_OAUTH_REDIRECT_URI must be an explicit https URL in production"
+    )
+
 FB_PAGE_TOKEN = os.getenv("FB_PAGE_TOKEN", "")
 ZALO_OA_TOKEN = os.getenv("ZALO_OA_TOKEN", "")
 API_BEARER_TOKEN = os.getenv("API_BEARER_TOKEN", "")
@@ -322,11 +440,33 @@ ZALO_OAUTH_REDIRECT_URI = os.getenv(
 
 FACEBOOK_APP_ID = os.getenv("FACEBOOK_APP_ID", "")
 FACEBOOK_APP_SECRET = os.getenv("FACEBOOK_APP_SECRET", "")
+FACEBOOK_GRAPH_API_VERSION = os.getenv("FACEBOOK_GRAPH_API_VERSION", "v25.0")
+FACEBOOK_OAUTH_SCOPES = tuple(
+    env_list(
+        "FACEBOOK_OAUTH_SCOPES",
+        default=[
+            "public_profile",
+            "pages_show_list",
+            "pages_manage_metadata",
+            "pages_messaging",
+        ],
+    )
+)
 FACEBOOK_OAUTH_REDIRECT_URI = os.getenv(
     "FACEBOOK_OAUTH_REDIRECT_URI",
     "https://chat.mobilecity.vn/facebook/oauth/callback/"
 )
 FACEBOOK_WEBHOOK_VERIFY_TOKEN = os.getenv("FACEBOOK_WEBHOOK_VERIFY_TOKEN", "")
+# Global kill switch for Facebook auto-replies. Webhook ingestion, conversation
+# storage and manual agent replies keep working when this is disabled.
+FACEBOOK_BOT_ENABLED = env_bool("FACEBOOK_BOT_ENABLED", default=True)
+
+# Chế độ duyệt tin: AI vẫn soạn câu trả lời nhưng dừng ở /duyet-tin/ chờ người
+# bấm gửi. Mặc định tắt vì nó gắn tốc độ trả lời khách vào việc có người trực;
+# bật theo từng Page ở /facebook/pages/, hoặc bật cả hệ thống bằng cờ này.
+DRAFT_REVIEW_MODE_DEFAULT = env_bool("DRAFT_REVIEW_MODE_DEFAULT", default=False)
+# Nháp để quá lâu thì ngữ cảnh đã đổi; quá hạn sẽ bị chặn gửi thay vì gửi mù.
+DRAFT_REVIEW_EXPIRY_MINUTES = int(os.getenv("DRAFT_REVIEW_EXPIRY_MINUTES", "30"))
 
 FLOWISE_API_BASE = os.getenv("FLOWISE_API_BASE", "")
 FLOWISE_FLOW_ID = os.getenv("FLOWISE_FLOW_ID", "")
@@ -336,6 +476,8 @@ FLOWISE_REPLAY_URL = os.getenv("FLOWISE_REPLAY_URL", "").strip()
 FLOWISE_REQUEST_TIMEOUT = int(os.getenv("FLOWISE_REQUEST_TIMEOUT", "60"))
 FLOWISE_ALLOWED_HOSTS = env_list("FLOWISE_ALLOWED_HOSTS", default=[])
 FLOWISE_ALLOW_PRIVATE_HOSTS = env_bool("FLOWISE_ALLOW_PRIVATE_HOSTS", default=False)
+FACEBOOK_REQUIRE_SIGNATURE = env_bool("FACEBOOK_REQUIRE_SIGNATURE", default=IS_PRODUCTION)
+FLOWISE_WEBHOOK_REQUIRE_SECRET = env_bool("FLOWISE_WEBHOOK_REQUIRE_SECRET", default=IS_PRODUCTION)
 
 OPENROUTER_API_KEY = os.getenv("OPENROUTER_API_KEY", "").strip()
 IMAGE_EXTRACTION_ENABLED = env_bool("IMAGE_EXTRACTION_ENABLED", default=False)
@@ -350,6 +492,12 @@ IMAGE_EXTRACTION_API_URL = os.getenv(
 IMAGE_EXTRACTION_TIMEOUT = int(os.getenv("IMAGE_EXTRACTION_TIMEOUT", "30"))
 IMAGE_EXTRACTION_MAX_IMAGES = max(int(os.getenv("IMAGE_EXTRACTION_MAX_IMAGES", "2")), 1)
 IMAGE_EXTRACTION_MAX_IMAGE_BYTES = int(os.getenv("IMAGE_EXTRACTION_MAX_IMAGE_BYTES", "5242880"))
+IMAGE_EXTRACTION_ALLOWED_SCHEMES = tuple(
+    env_list(
+        "IMAGE_EXTRACTION_ALLOWED_SCHEMES",
+        default=["https"] if IS_PRODUCTION else ["https", "http"],
+    )
+)
 FACEBOOK_IMAGE_BATCH_DEBOUNCE_SECONDS = float(os.getenv("FACEBOOK_IMAGE_BATCH_DEBOUNCE_SECONDS", "2"))
 
 # KPI collection ask policy. Keep these configurable because the right prompt
@@ -367,6 +515,20 @@ if IS_PRODUCTION and (FLOWISE_API_BASE or FLOWISE_REPLAY_URL) and not FLOWISE_AL
 # Outbound link validation for bot document links
 BOT_DOCUMENT_ALLOWED_DOMAINS = env_list("BOT_DOCUMENT_ALLOWED_DOMAINS", default=[])
 BOT_DOCUMENT_ALLOWED_SCHEMES = tuple(env_list("BOT_DOCUMENT_ALLOWED_SCHEMES", default=["https"]))
+BOT_DOCUMENT_ASYNC = env_bool("BOT_DOCUMENT_ASYNC", default=IS_PRODUCTION)
+
+# Webhook do người dùng cấu hình phải mặc định chỉ đi ra Internet công khai.
+# Có thể allowlist domain cụ thể ở production; private host chỉ dành cho môi
+# trường tự quản trị và phải bật tường minh.
+AUTOMATION_WEBHOOK_ALLOWED_HOSTS = env_list("AUTOMATION_WEBHOOK_ALLOWED_HOSTS", default=[])
+AUTOMATION_WEBHOOK_ALLOWED_SCHEMES = tuple(
+    env_list("AUTOMATION_WEBHOOK_ALLOWED_SCHEMES", default=["https"])
+)
+AUTOMATION_WEBHOOK_ALLOW_PRIVATE_HOSTS = env_bool(
+    "AUTOMATION_WEBHOOK_ALLOW_PRIVATE_HOSTS",
+    default=False,
+)
+AUTOMATION_WEBHOOK_TIMEOUT = float(os.getenv("AUTOMATION_WEBHOOK_TIMEOUT", "5"))
 
 # CORS
 CORS_ALLOW_CREDENTIALS = env_bool("CORS_ALLOW_CREDENTIALS", default=False)
@@ -495,6 +657,7 @@ API_TOKEN_LAST_USED_UPDATE_INTERVAL = int(os.getenv("API_TOKEN_LAST_USED_UPDATE_
 READINESS_CHECK_CACHE = env_bool("READINESS_CHECK_CACHE", default=True)
 READINESS_CHECK_REDIS = env_bool("READINESS_CHECK_REDIS", default=IS_PRODUCTION)
 READINESS_CHECK_CELERY = env_bool("READINESS_CHECK_CELERY", default=False)
+READINESS_CELERY_TIMEOUT = float(os.getenv("READINESS_CELERY_TIMEOUT", "1.0"))
 
 # Email
 EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend")

@@ -4,62 +4,17 @@
             box-sizing: border-box;
         }
 
+        /* Nền sáng, giống mọi trang khác dùng .pg-wrap. Trước đây trang này
+           phủ gradient xanh đậm nhưng .pg-title/.pg-sub lại là chữ tối dành cho
+           nền sáng, nên tiêu đề gần như chìm vào nền. */
         .facebook-pages-page {
             font-family: inherit;
-            background: linear-gradient(135deg, var(--primary) 0%, #2b628f 100%);
-            min-height: 100vh;
-            padding: var(--space-6);
+            padding: clamp(16px, 2.2vw, 28px);
         }
 
         .facebook-pages-page .container {
-            max-width: 1400px;
+            max-width: var(--content-wide, 1440px);
             margin: 0 auto;
-        }
-
-        .facebook-pages-page .back-link {
-            display: inline-block;
-            margin-bottom: var(--space-5);
-            color: white;
-            text-decoration: none;
-            font-weight: 500;
-            padding: 8px 16px;
-            background: rgba(255, 255, 255, 0.2);
-            border-radius: 8px;
-            transition: background 0.3s;
-        }
-
-        .facebook-pages-page .back-link:hover {
-            background: rgba(255, 255, 255, 0.3);
-        }
-
-        .facebook-pages-page .header {
-            background: white;
-            border-radius: 16px;
-            padding: 24px;
-            margin-bottom: var(--space-5);
-            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-        }
-
-        .facebook-pages-page .header-top {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: var(--space-4);
-        }
-
-        .facebook-pages-page .header h1 {
-            color: var(--primary);
-            font-size: 28px;
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-
-        .facebook-pages-page .header-actions {
-            display: flex;
-            gap: 12px;
-            flex-wrap: wrap;
         }
 
         .facebook-pages-page .btn {
@@ -121,43 +76,11 @@
             transform: none !important;
         }
 
-        .facebook-pages-page .stats-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-            gap: var(--space-4);
-            margin-top: 20px;
-        }
-
-        .facebook-pages-page .stat-card {
-            background: linear-gradient(135deg, var(--primary) 0%, #2b628f 100%);
-            color: white;
-            padding: var(--space-6);
-            border-radius: 12px;
-            text-align: center;
-        }
-
-        .facebook-pages-page .stat-card.success {
-            background: linear-gradient(135deg, #10b981 0%, #34d399 100%);
-        }
-
-        .facebook-pages-page .stat-card.warning {
-            background: linear-gradient(135deg, #f59e0b 0%, #fbbf24 100%);
-        }
-
-        .facebook-pages-page .stat-card .number {
-            font-size: 36px;
-            font-weight: bold;
-            margin-bottom: 8px;
-        }
-
-        .facebook-pages-page .stat-card .label {
-            font-size: 14px;
-            opacity: 0.9;
-        }
-
+        /* min(100%, 340px) thay cho 400px cứng: cột co theo chỗ thực có nên
+           lưới tự xuống hàng ở mọi bề rộng, không phụ thuộc breakpoint. */
         .facebook-pages-page .pages-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(400px, 1fr));
+            grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
             gap: 20px;
         }
 
@@ -181,6 +104,7 @@
             display: flex;
             align-items: center;
             gap: var(--space-4);
+            flex-wrap: wrap;
         }
 
         .facebook-pages-page .page-avatar {
@@ -205,18 +129,23 @@
         }
 
         .facebook-pages-page .page-info {
-            flex: 1;
+            flex: 1 1 180px;
+            /* Không có min-width:0 thì tên Page dài giữ nguyên bề rộng nội tại
+               và kéo giãn cả thẻ. */
+            min-width: 0;
         }
 
         .facebook-pages-page .page-name {
             font-size: 20px;
             font-weight: 700;
             margin-bottom: 4px;
+            overflow-wrap: anywhere;
         }
 
         .facebook-pages-page .page-id {
             font-size: 12px;
             opacity: 0.8;
+            overflow-wrap: anywhere;
         }
 
         .facebook-pages-page .page-status {
@@ -297,7 +226,7 @@
 
         .facebook-pages-page .info-grid {
             display: grid;
-            grid-template-columns: repeat(2, 1fr);
+            grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
             gap: 12px;
             margin-bottom: var(--space-5);
         }
@@ -319,6 +248,7 @@
             font-size: 14px;
             font-weight: 600;
             color: #1f2937;
+            overflow-wrap: anywhere;
         }
 
         .facebook-pages-page .page-actions {
@@ -329,11 +259,14 @@
             border-top: 1px solid #e5e7eb;
         }
 
+        /* Thẻ Page có 5 nút. flex:1 thuần khiến chúng chia đều tới mức vỡ chữ;
+           cơ sở 140px buộc nút xuống hàng thay vì bóp lại. */
         .facebook-pages-page .page-actions .btn {
-            flex: 1;
+            flex: 1 1 140px;
             justify-content: center;
             font-size: 13px;
             padding: 10px 12px;
+            white-space: nowrap;
         }
 
         .facebook-pages-page .empty-state {
@@ -364,10 +297,12 @@
             position: fixed;
             top: 20px;
             right: 20px;
+            left: auto;
             z-index: 9999;
             display: flex;
             flex-direction: column;
             gap: 8px;
+            max-width: min(360px, calc(100vw - 40px));
         }
 
         .facebook-pages-page .toast {
@@ -378,7 +313,7 @@
             display: flex;
             align-items: center;
             gap: 12px;
-            min-width: 300px;
+            min-width: 0;
             animation: slideIn 0.3s ease;
         }
 
@@ -422,21 +357,52 @@
             }
         }
 
-        @media (max-width: 768px) {
+        /* Thang breakpoint chuẩn của dự án (xem breakpoints.css): 640 / 1024 /
+           1280 / 1600. File này trước đây dùng 768 — một trong 17 ngưỡng lạc
+           chuẩn mà breakpoints.css liệt kê là cần dọn. Phần lớn việc co giãn đã
+           do minmax(min(100%, …)) lo, ở đây chỉ còn chỉnh khoảng đệm. */
+        @media (max-width: 1024px) {
+            .facebook-pages-page .page-header,
+            .facebook-pages-page .page-body {
+                padding: var(--space-5);
+            }
+        }
+
+        @media (max-width: 640px) {
+            .facebook-pages-page {
+                padding: var(--gutter-mobile, 14px);
+            }
+
             .facebook-pages-page .pages-grid {
                 grid-template-columns: 1fr;
-            }
-
-            .facebook-pages-page .header-top {
-                flex-direction: column;
-                align-items: stretch;
-            }
-
-            .facebook-pages-page .header-actions {
-                justify-content: center;
+                gap: 14px;
             }
 
             .facebook-pages-page .info-grid {
                 grid-template-columns: 1fr;
+            }
+
+            .facebook-pages-page .page-avatar {
+                width: 48px;
+                height: 48px;
+                font-size: 20px;
+            }
+
+            .facebook-pages-page .page-name {
+                font-size: 17px;
+            }
+
+            /* Ngón tay cần vùng chạm 44px; nút full width dễ bấm hơn hàng nút
+               bị chia nhỏ. */
+            .facebook-pages-page .page-actions .btn {
+                flex: 1 1 100%;
+                min-height: 44px;
+            }
+
+            .facebook-pages-page .toast-container {
+                top: 12px;
+                right: 12px;
+                left: 12px;
+                max-width: none;
             }
         }

@@ -2,6 +2,7 @@
 Views for chatdash core app
 """
 import json
+import hmac
 import logging
 import re
 import time
@@ -9,12 +10,13 @@ from collections import Counter
 from datetime import datetime, timedelta, timezone as dt_timezone
 from urllib.parse import urlencode
 from django.shortcuts import render, get_object_or_404, redirect
-from django.http import JsonResponse, HttpResponse, StreamingHttpResponse
+from django.http import Http404, JsonResponse, HttpResponse, StreamingHttpResponse
 from django.views.decorators.http import require_http_methods
 from django.views.decorators.csrf import csrf_protect, csrf_exempt
 from django.core.paginator import Paginator
 from django.conf import settings
 from django.core.cache import cache
+from django.core.exceptions import PermissionDenied
 from django.db import connection
 from django.db.models import Q, Count, OuterRef, Subquery, IntegerField, Value, Exists, Sum
 from django.db.models.functions import Coalesce, TruncDate
@@ -24,6 +26,8 @@ from django.contrib import messages
 from django.utils import timezone
 from django.db import transaction
 from django.urls import reverse
+from asgiref.sync import async_to_sync
+from django.utils.http import url_has_allowed_host_and_scheme
 from .models import (
     AIUsageCost,
     Conversation,
@@ -33,12 +37,28 @@ from .models import (
     BotConfig,
     BotDocument,
     Customer,
-    ApiToken,
 )
 from .sales_models import SalesCustomer, SalesLead
+from .admin_models import AuditLog, UserRole
 
-from .decorators import require_bearer_token
+from .decorators import rate_limit, require_bearer_token
+from .company_scope import (
+    assert_company_object,
+    can_manage_company,
+    company_required,
+    request_scope,
+    resolve_ingest_company,
+    scope_api_queryset,
+    scope_queryset,
+)
 from .integrations import send_message_by_channel
+from .messaging import (
+    conversation_scope_metadata as _conversation_scope_metadata,
+    deliver_agent_message,
+    facebook_messaging_window_error as _get_facebook_messaging_window_error,
+    message_missing_scope_marker_filter_for_conversation as _message_missing_scope_marker_filter_for_conversation,
+    message_scope_filter_for_conversation as _message_scope_filter_for_conversation,
+)
 from .flowise_intent_utils import save_flowise_intent_record
 from .kpi import (
     QUALIFIED_LEAD_STATUSES,
@@ -61,7 +81,6 @@ from .utils import (
     to_iso,
 )
 from channels.layers import get_channel_layer
-from asyncio import run
 
 # Import for Excel export
 try:
@@ -73,6 +92,101 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
+
+def _ops_shell_context(section, title, eyebrow, description):
+    """Shared metadata for the production operations pages."""
+    return {
+        'ops_section': section,
+        'page_title': title,
+        'page_eyebrow': eyebrow,
+        'page_description': description,
+    }
+
+
+@login_required
+@company_required
+def operations_overview(request):
+    now = timezone.now()
+    day_ago = now - timedelta(hours=24)
+    conversations = scope_queryset(Conversation.objects.all(), request)
+    recent = conversations.filter(last_message_at__gte=day_ago)
+    channel_counts = dict(
+        recent.values_list('channel').annotate(total=Count('id'))
+    )
+    context = _ops_shell_context(
+        'overview', 'Tổng quan vận hành', 'Operations command center',
+        'Theo dõi sức khỏe hội thoại, tải xử lý và các điểm cần can thiệp trong một màn hình.',
+    )
+    context.update({
+        'total_conversations': conversations.count(),
+        'active_conversations': conversations.filter(closed_at__isnull=True).count(),
+        'human_queue': conversations.filter(closed_at__isnull=True, mode='human').count(),
+        'unassigned_count': conversations.filter(closed_at__isnull=True, mode='human').filter(Q(assignee='') | Q(assignee__isnull=True)).count(),
+        'messages_today': scope_queryset(Message.objects.filter(ts__gte=day_ago), request).count(),
+        'customers_total': scope_queryset(Customer.objects.all(), request).count(),
+        'channel_counts': channel_counts,
+        'recent_conversations': conversations.select_related('customer_profile')[:6],
+        'knowledge_ready': scope_queryset(BotDocument.objects.filter(is_active=True, processing_status='ready'), request).count(),
+        'knowledge_pending': scope_queryset(BotDocument.objects.filter(is_active=True, processing_status='pending'), request).count(),
+    })
+    return render(request, 'core/operations_hub.html', context)
+
+
+@login_required
+@company_required
+def operations_queue(request):
+    queue = scope_queryset(
+        Conversation.objects.filter(closed_at__isnull=True, mode='human'), request
+    ).select_related('customer_profile')
+    context = _ops_shell_context('queue', 'Hàng đợi xử lý', 'Workload & routing', 'Ưu tiên các hội thoại cần người thật tiếp quản và phát hiện hội thoại chưa được phân công.')
+    context.update({
+        'queue_items': queue[:50],
+        'queue_total': queue.count(),
+        'queue_unassigned': queue.filter(Q(assignee='') | Q(assignee__isnull=True)).count(),
+        'queue_facebook': queue.filter(channel='facebook').count(),
+        'queue_zalo': queue.filter(channel='zalo').count(),
+    })
+    return render(request, 'core/operations_hub.html', context)
+
+
+@login_required
+@company_required
+def team_hub(request):
+    company, _ = request_scope(request)
+    if not can_manage_company(request.user, company):
+        raise PermissionDenied('Bạn không có quyền xem thông tin đội ngũ.')
+
+    roles = scope_queryset(
+        UserRole.objects.select_related('user', 'company').filter(is_active=True), request
+    )
+    context = _ops_shell_context('team', 'Đội ngũ & phân quyền', 'Workspace management', 'Quan sát thành viên, vai trò và phạm vi truy cập trong toàn bộ workspace.')
+    can_manage_team = request.user.is_superuser or roles.filter(
+        user=request.user,
+        role='admin',
+    ).exists()
+    context.update({
+        'company': company,
+        'can_manage_team': can_manage_team,
+        'team_roles': roles[:80],
+        'team_total': roles.count(),
+        'team_agents': roles.filter(role='agent').count(),
+        'team_managers': roles.filter(role__in=['admin', 'manager']).count(),
+    })
+    return render(request, 'core/operations_hub.html', context)
+
+
+@login_required
+@company_required
+def audit_log_hub(request):
+    company, _ = request_scope(request)
+    if not can_manage_company(request.user, company):
+        raise PermissionDenied('Bạn không có quyền xem nhật ký hệ thống.')
+
+    logs = scope_queryset(AuditLog.objects.select_related('user', 'company'), request)
+    context = _ops_shell_context('audit', 'Nhật ký hệ thống', 'Security & governance', 'Truy vết thay đổi quan trọng để kiểm toán, xử lý sự cố và quản trị an toàn.')
+    context.update({'audit_logs': logs[:100], 'audit_total': logs.count(), 'audit_today': logs.filter(created_at__gte=timezone.now() - timedelta(hours=24)).count()})
+    return render(request, 'core/operations_hub.html', context)
+
 BOT_OUTBOUND_SOURCES = {
     'flowise-bot',
     'stop-bot-handoff',
@@ -80,6 +194,45 @@ BOT_OUTBOUND_SOURCES = {
     'flowise_webhook',
     'flowise_webhook_fallback',
 }
+
+
+def _messages_for_conversation(conversation):
+    queryset = Message.objects.filter(session_id=conversation.session_id)
+    scope_filter = _message_scope_filter_for_conversation(conversation)
+    if scope_filter:
+        missing_marker_filter = _message_missing_scope_marker_filter_for_conversation(conversation)
+        if missing_marker_filter and not queryset.exclude(scope_filter | missing_marker_filter).exists():
+            queryset = queryset.filter(scope_filter | missing_marker_filter)
+        else:
+            queryset = queryset.filter(scope_filter)
+    return exclude_hidden_duplicate_messages(queryset)
+
+
+def _conversation_queryset_for_same_scope(conversation):
+    scope = _conversation_scope_metadata(conversation)
+    queryset = Conversation.objects.filter(channel=conversation.channel)
+    if scope['field'] and scope['value']:
+        queryset = queryset.filter(**{f"metadata__{scope['field']}": scope['value']})
+    return queryset
+
+
+def _verify_flowise_webhook_secret(request):
+    expected = str(getattr(settings, "FLOWISE_WEBHOOK_SECRET", "") or "").strip()
+    require_secret = bool(getattr(settings, "FLOWISE_WEBHOOK_REQUIRE_SECRET", False))
+    if not expected:
+        return not require_secret
+
+    auth_header = request.headers.get("Authorization", "")
+    bearer_token = ""
+    if auth_header.lower().startswith("bearer "):
+        bearer_token = auth_header[7:].strip()
+
+    supplied = (
+        request.headers.get("X-Flowise-Webhook-Secret", "")
+        or request.headers.get("X-Webhook-Secret", "")
+        or bearer_token
+    )
+    return hmac.compare_digest(str(supplied or ""), expected)
 
 
 # ========== WEBSOCKET UTILITIES ==========
@@ -97,6 +250,11 @@ def healthz(request):
         },
         json_dumps_params={"ensure_ascii": False}
     )
+
+
+def intent_studio_demo(request):
+    """Local-only UX demo for low-configuration intent setup."""
+    return render(request, 'dev/intent-studio-demo.html')
 
 
 @csrf_exempt
@@ -127,7 +285,17 @@ def readyz(request):
         checks['redis'] = bool(getattr(settings, 'REDIS_URL', ''))
 
     if getattr(settings, 'READINESS_CHECK_CELERY', False):
-        checks['celery'] = True
+        try:
+            from chatdash.celery import app as celery_app
+
+            timeout = float(getattr(settings, 'READINESS_CELERY_TIMEOUT', 1.0))
+            ping_result = celery_app.control.inspect(timeout=timeout).ping()
+            checks['celery'] = bool(ping_result)
+            if not checks['celery']:
+                errors['celery'] = 'No Celery workers responded'
+        except Exception as exc:
+            checks['celery'] = False
+            errors['celery'] = str(exc)
 
     ok = all(checks.values()) if checks else True
     payload = {
@@ -142,99 +310,76 @@ def readyz(request):
 
     return JsonResponse(payload, status=200 if ok else 503, json_dumps_params={"ensure_ascii": False})
 
-async def broadcast_message_to_websocket(session_id, message_data):
-    """
-    Broadcast message to WebSocket clients
-    """
-    try:
-        channel_layer = get_channel_layer()
-        # Sanitize session_id for group name (same as in consumer)
-        safe_session_id = session_id.replace(':', '_').replace('/', '_').replace(' ', '_')
-        room_group_name = f'conversation_{safe_session_id}'
-        
-        # Send to conversation group
-        await channel_layer.group_send(
-            room_group_name,
-            {
-                'type': 'message_update',
-                'message': message_data
-            }
-        )
-        
-        # Also broadcast to dashboard for real-time updates
-        await channel_layer.group_send(
-            'dashboard_updates',
-            {
-                'type': 'new_message',
-                'message': message_data
-            }
-        )
-        
-        print(f"âœ… Broadcasted message to WebSocket: {session_id}")
-    except Exception as e:
-        print(f"âŒ Error broadcasting to WebSocket: {e}")
 
-def sync_broadcast_message_to_websocket(session_id, message_data):
-    """
-    Synchronous wrapper for WebSocket broadcasting
-    """
-    try:
-        run(broadcast_message_to_websocket(session_id, message_data))
-    except Exception as e:
-        print(f"âŒ Error in sync WebSocket broadcast: {e}")
+@require_http_methods(["GET", "HEAD", "OPTIONS"])
+def privacy_policy(request):
+    app_name = getattr(settings, "APP_PUBLIC_NAME", "ARARBOT")
+    company_name = getattr(settings, "APP_COMPANY_NAME", "ARARBOT")
+    contact_email = getattr(settings, "PRIVACY_CONTACT_EMAIL", "admin@arar.vn")
+    return render(request, "core/privacy_policy.html", {
+        "app_name": app_name,
+        # Dựng ở đây chứ không trong `{% include ... with %}`: giá trị truyền vào
+        # include là chuỗi thuần, cú pháp template bên trong sẽ không được render.
+        "page_title": f"{app_name} Privacy Policy",
+        "page_description": (
+            f"How {app_name} collects, uses and protects your data across Facebook, Zalo and website conversations."
+        ),
+        "company_name": company_name,
+        "contact_email": contact_email,
+        "data_deletion_url": request.build_absolute_uri(reverse("data_deletion_instructions")),
+        "facebook_data_deletion_callback_url": request.build_absolute_uri("/facebook/data-deletion/"),
+    })
 
-async def broadcast_conversation_update_to_dashboard(conversation_data):
-    """
-    Broadcast conversation update to dashboard
-    """
-    try:
-        channel_layer = get_channel_layer()
-        
-        await channel_layer.group_send(
-            'dashboard_updates',
-            {
-                'type': 'conversation_update',
-                'conversation': conversation_data
-            }
-        )
-        print(f"âœ… Broadcasted conversation update to dashboard")
-    except Exception as e:
-        print(f"âŒ Error broadcasting conversation update: {e}")
 
-def sync_broadcast_conversation_update_to_dashboard(conversation_data):
-    """
-    Synchronous wrapper for conversation update broadcasting
-    """
-    try:
-        run(broadcast_conversation_update_to_dashboard(conversation_data))
-    except Exception as e:
-        print(f"âŒ Error in sync conversation broadcast: {e}")
-async def broadcast_new_conversation_to_dashboard(conversation_data):
-    """
-    Broadcast new conversation to dashboard when a new user messages
-    """
-    try:
-        channel_layer = get_channel_layer()
-        
-        await channel_layer.group_send(
-            'dashboard_updates',
-            {
-                'type': 'new_conversation',
-                'conversation': conversation_data
-            }
-        )
-        print(f"âœ… Broadcasted new conversation to dashboard: {conversation_data.get('session_id')}")
-    except Exception as e:
-        print(f"âŒ Error broadcasting new conversation: {e}")
+@require_http_methods(["GET", "HEAD", "OPTIONS"])
+def terms_of_service(request):
+    app_name = getattr(settings, "APP_PUBLIC_NAME", "ARARBOT")
+    company_name = getattr(settings, "APP_COMPANY_NAME", "ARARBOT")
+    contact_email = getattr(settings, "PRIVACY_CONTACT_EMAIL", "admin@arar.vn")
+    return render(request, "core/terms_of_service.html", {
+        "app_name": app_name,
+        # Dựng ở đây chứ không trong `{% include ... with %}`: giá trị truyền vào
+        # include là chuỗi thuần, cú pháp template bên trong sẽ không được render.
+        "page_title": f"{app_name} Terms of Service",
+        "page_description": (
+            f"Terms of Service for {app_name} — the omnichannel conversation console with AI chatbot and sales CRM."
+        ),
+        "company_name": company_name,
+        "contact_email": contact_email,
+        "privacy_url": request.build_absolute_uri(reverse("privacy_policy")),
+        "data_deletion_url": request.build_absolute_uri(reverse("data_deletion_instructions")),
+    })
 
-def sync_broadcast_new_conversation_to_dashboard(conversation_data):
-    """
-    Synchronous wrapper for new conversation broadcasting
-    """
-    try:
-        run(broadcast_new_conversation_to_dashboard(conversation_data))
-    except Exception as e:
-        print(f"âŒ Error in sync new conversation broadcast: {e}")
+
+@require_http_methods(["GET", "HEAD", "OPTIONS"])
+def data_deletion_instructions(request):
+    app_name = getattr(settings, "APP_PUBLIC_NAME", "ARARBOT")
+    company_name = getattr(settings, "APP_COMPANY_NAME", "ARARBOT")
+    contact_email = getattr(settings, "PRIVACY_CONTACT_EMAIL", "admin@arar.vn")
+    return render(request, "core/data_deletion.html", {
+        "app_name": app_name,
+        # Dựng ở đây chứ không trong `{% include ... with %}`: giá trị truyền vào
+        # include là chuỗi thuần, cú pháp template bên trong sẽ không được render.
+        "page_title": f"{app_name} Data Deletion Instructions",
+        "page_description": (
+            f"How to request deletion of your data from {app_name}, including data received from connected Facebook and Zalo accounts."
+        ),
+        "company_name": company_name,
+        "contact_email": contact_email,
+    })
+
+# Các hàm phát WebSocket đã chuyển sang ``core.realtime`` để module gửi tin
+# dùng lại được mà không tạo vòng import. Re-export ở đây vì facebook_views,
+# zalo_views, facebook_api, zalo_api và chat_extras_views đang import từ views.
+from .realtime import (  # noqa: E402  (giữ vị trí cũ cho dễ đối chiếu lịch sử)
+    broadcast_conversation_update_to_dashboard,
+    broadcast_message_to_websocket,
+    broadcast_new_conversation_to_dashboard,
+    sync_broadcast_conversation_update_to_dashboard,
+    sync_broadcast_draft_event,
+    sync_broadcast_message_to_websocket,
+    sync_broadcast_new_conversation_to_dashboard,
+)
 
 
 def _parse_flowise_stop_bot_flag(value):
@@ -291,6 +436,44 @@ def _apply_flowise_control_flags(conversation, metadata, payload):
 
 # ========== AUTHENTICATION VIEWS ==========
 
+
+def _safe_login_redirect(request, fallback_url):
+    next_url = (request.POST.get('next') or request.GET.get('next') or '').strip()
+    if next_url and url_has_allowed_host_and_scheme(
+        next_url,
+        allowed_hosts={request.get_host()},
+        require_https=request.is_secure(),
+    ):
+        return redirect(next_url)
+    return redirect(fallback_url)
+
+
+def _login_page_context():
+    from core import google_oauth
+
+    return {'google_oauth_enabled': google_oauth.is_enabled()}
+
+
+def _default_login_redirect_url(user):
+    from core.admin_models import get_user_company
+
+    company = get_user_company(user)
+    if company is None and not user.is_superuser:
+        from core.accounts import ensure_user_workspace
+
+        company = ensure_user_workspace(user)
+    if company and company.slug:
+        from core.onboarding import should_redirect_to_onboarding
+
+        # Công ty chưa thiết lập xong thì vào thẳng checklist thay vì dashboard rỗng.
+        if should_redirect_to_onboarding(company):
+            return '/bat-dau/'
+        return f'/{company.slug}/'
+    if user.is_superuser:
+        return '/admin-console/'
+    return ''
+
+@rate_limit('login', limit=30, period=60)
 @csrf_protect
 def login_view(request):
     """
@@ -299,18 +482,14 @@ def login_view(request):
     """
     # Náº¿u Ä‘Ã£ Ä‘Äƒng nháº­p, redirect theo loáº¡i user
     if request.user.is_authenticated:
-        if request.user.is_superuser:
-            return redirect('/admin-console/')
-        else:
-            from core.admin_models import get_user_company
-            company = get_user_company(request.user)
-            if company and company.slug:
-                return redirect(f'/{company.slug}/')
-            else:
-                # User khÃ´ng cÃ³ cÃ´ng ty - hiá»ƒn thá»‹ thÃ´ng bÃ¡o nhÆ°ng váº«n á»Ÿ trang login
-                messages.warning(request, 'Tài khoản của bạn chưa được gán vào công ty nào. Vui lòng liên hệ quản trị viên.')
-                # Render trang login vá»›i thÃ´ng bÃ¡o
-                return render(request, 'core/login.html')
+        redirect_url = _default_login_redirect_url(request.user)
+        if redirect_url:
+            return _safe_login_redirect(request, redirect_url)
+
+        # Tài khoản legacy không có email hợp lệ hoặc đã bị vô hiệu hoá.
+        messages.warning(request, 'Không thể khởi tạo không gian làm việc. Vui lòng kiểm tra email hoặc trạng thái tài khoản.')
+        # Render trang login vá»›i thÃ´ng bÃ¡o
+        return render(request, 'core/login.html', _login_page_context())
     
     if request.method == 'POST':
         username = request.POST.get('username')
@@ -320,35 +499,32 @@ def login_view(request):
         
         if user is not None:
             auth_login(request, user)
-            messages.success(request, f'ChÃ o má»«ng trá»Ÿ láº¡i, {user.username}!')
-            
-            # Redirect theo loáº¡i user
-            if user.is_superuser:
-                return redirect('/admin-console/')
-            else:
-                from core.admin_models import get_user_company
-                company = get_user_company(user)
-                if company and company.slug:
-                    return redirect(f'/{company.slug}/')
-                else:
-                    # User khÃ´ng cÃ³ cÃ´ng ty - hiá»ƒn thá»‹ thÃ´ng bÃ¡o vÃ  á»Ÿ láº¡i trang login
-                    messages.warning(request, 'TÃ i khoáº£n cá»§a báº¡n chÆ°a Ä‘Æ°á»£c gÃ¡n vÃ o cÃ´ng ty nÃ o. Vui lÃ²ng liÃªn há»‡ quáº£n trá»‹ viÃªn.')
-                    # Render láº¡i trang login vá»›i thÃ´ng bÃ¡o
-                    return render(request, 'core/login.html')
+            messages.success(request, f'Chào mừng trở lại, {user.get_short_name() or user.email}!')
+
+            redirect_url = _default_login_redirect_url(user)
+            if redirect_url:
+                return _safe_login_redirect(request, redirect_url)
+
+            # Tài khoản legacy không có email hợp lệ hoặc đã bị vô hiệu hoá.
+            messages.warning(request, 'Không thể khởi tạo không gian làm việc. Vui lòng kiểm tra email hoặc trạng thái tài khoản.')
+            # Render láº¡i trang login vá»›i thÃ´ng bÃ¡o
+            return render(request, 'core/login.html', _login_page_context())
         else:
-            messages.error(request, 'TÃªn Ä‘Äƒng nháº­p hoáº·c máº­t kháº©u khÃ´ng Ä‘Ãºng!')
+            messages.error(request, 'Email hoặc mật khẩu không đúng!')
             return redirect('login')
     
     # GET: Hiá»ƒn thá»‹ trang Ä‘Äƒng nháº­p
-    return render(request, 'core/login.html')
+    return render(request, 'core/login.html', _login_page_context())
 
 
+@login_required
+@require_http_methods(["POST"])
 def logout_view(request):
     """
     Logout view
     """
     auth_logout(request)
-    messages.success(request, 'ÄÃ£ Ä‘Äƒng xuáº¥t thÃ nh cÃ´ng!')
+    messages.success(request, 'Đã đăng xuất thành công!')
     return redirect('login')
 
 
@@ -356,7 +532,77 @@ def logout_view(request):
 
 def solution_landing(request):
     """Landing page giới thiệu giải pháp ChatDash — public, không cần đăng nhập."""
-    return render(request, 'core/solution_landing.html')
+    from core.industry_pages import landing_pages
+
+    return render(request, 'core/solution_landing.html', {
+        'industry_pages': landing_pages(),
+    })
+
+
+def article_index(request):
+    """/huong-dan/ — danh sách bài hướng dẫn, public."""
+    from core.article_pages import articles
+
+    return render(request, 'core/article_index.html', {
+        'articles': articles(),
+    })
+
+
+def article_detail(request, slug):
+    """/huong-dan/<slug>/ — một bài hướng dẫn, public."""
+    from django.http import Http404
+
+    from core.article_pages import get_article, industry_links, related_articles
+
+    article = get_article(slug)
+    if article is None:
+        raise Http404('Không tìm thấy bài viết')
+
+    return render(request, 'core/article_detail.html', {
+        'article': article,
+        'industry_links': industry_links(article),
+        'related': related_articles(article['slug']),
+    })
+
+
+def industry_index(request):
+    """Trang tổng hợp mọi lĩnh vực — public, và là đầu mối liên kết nội bộ."""
+    from core.industry_pages import landing_pages
+
+    pages = landing_pages()
+    total_intents = sum(page['intent_count'] for page in pages)
+    total_examples = sum(page['example_count'] for page in pages)
+    return render(request, 'core/industry_index.html', {
+        'pages': pages,
+        'total_intents': total_intents,
+        'total_examples': total_examples,
+        'page_title': 'Chatbot theo lĩnh vực',
+        'page_description': (
+            f'{len(pages)} bộ chatbot dựng sẵn cho từng ngành: y tế, nhà hàng, spa, '
+            f'bất động sản, giáo dục và nhiều lĩnh vực khác. Tổng {total_intents} tình '
+            f'huống và {total_examples} câu khách thường hỏi, dùng ngay không cần huấn luyện.'
+        ),
+    })
+
+
+def industry_landing(request, slug):
+    """
+    Trang đích cho một lĩnh vực — public.
+
+    Nội dung sinh từ ``core/industry_packs/*.json``, đúng bộ intent mà bot sẽ
+    chạy, nên trang giới thiệu không bao giờ lệch với sản phẩm thật.
+    """
+    from core.industry_pages import get_landing, related_pages
+
+    page = get_landing(slug)
+    if page is None:
+        raise Http404(f'Không có trang đích cho lĩnh vực: {slug}')
+    return render(request, 'core/industry_landing.html', {
+        'page': page,
+        'related': related_pages(page['url_slug']),
+        'page_title': page['title'],
+        'page_description': page['description'],
+    })
 
 
 def _filter_redundant_facebook_echo_messages(messages, window_seconds=60):
@@ -382,43 +628,18 @@ def _get_outbound_sender_kind(raw):
     return 'bot' if source in BOT_OUTBOUND_SOURCES else 'human'
 
 
-def _get_facebook_messaging_window_error(conversation):
-    if not conversation or getattr(conversation, 'channel', '') != 'facebook':
-        return None
-
-    latest_inbound = (
-        Message.objects.filter(session_id=conversation.session_id, direction='in')
-        .order_by('-ts')
-        .first()
-    )
-    if not latest_inbound or not latest_inbound.ts:
-        return None
-
-    age = timezone.now() - latest_inbound.ts
-    if age <= timedelta(hours=24):
-        return None
-
-    last_customer_message_at = timezone.localtime(latest_inbound.ts).strftime('%d/%m/%Y %H:%M')
-    hours_since = round(age.total_seconds() / 3600, 1)
-    return {
-        'error': (
-            'Khách đã quá 24 giờ chưa nhắn lại, Facebook không cho gửi tin nhắn thường nữa. '
-            f'Tin cuối của khách: {last_customer_message_at} ({hours_since} giờ trước).'
-        ),
-        'last_customer_message_at': latest_inbound.ts.isoformat(),
-        'hours_since_last_customer_message': hours_since,
-    }
-
 def dashboard(request):
     """
     Main dashboard - redirect Ä‘áº¿n trang phÃ¹ há»£p
-    - Náº¿u chÆ°a Ä‘Äƒng nháº­p â†’ redirect Ä‘áº¿n trang Ä‘Äƒng nháº­p
+    - Náº¿u chưa Ä‘Äƒng nháº­p â†’ redirect Ä‘áº¿n trang Ä‘Äƒng nháº­p
     - Náº¿u lÃ  superuser â†’ redirect Ä‘áº¿n admin console
     - Náº¿u lÃ  user cÃ´ng ty â†’ redirect Ä‘áº¿n company dashboard
     """
-    # Náº¿u chÆ°a Ä‘Äƒng nháº­p, redirect Ä‘áº¿n trang Ä‘Äƒng nháº­p
+    # Khách ẩn danh: phục vụ luôn trang giới thiệu tại `/`.
+    # Trước đây `/` redirect sang /login/, nghĩa là domain gốc không có nội dung
+    # nào để xếp hạng và người tìm đúng tên thương hiệu thì gặp form đăng nhập.
     if not request.user.is_authenticated:
-        return redirect('login')
+        return solution_landing(request)
     
     # Náº¿u Ä‘Ã£ Ä‘Äƒng nháº­p, redirect theo loáº¡i user
     if request.user.is_superuser:
@@ -429,10 +650,11 @@ def dashboard(request):
         if company and company.slug:
             return redirect(f'/{company.slug}/')
         else:
-            messages.warning(request, 'TÃ i khoáº£n cá»§a báº¡n chÆ°a Ä‘Æ°á»£c gÃ¡n vÃ o cÃ´ng ty nÃ o')
+            messages.warning(request, 'Tài khoản của bạn chưa được gán vào công ty nào')
             return redirect('login')
 
 
+@company_required
 def conversation_detail(request, session_id):
     """
     Conversation detail page showing messages and input
@@ -440,13 +662,13 @@ def conversation_detail(request, session_id):
     """
     # Check if user is authenticated
     if not request.user.is_authenticated:
-        messages.error(request, 'Vui lÃ²ng Ä‘Äƒng nháº­p Ä‘á»ƒ xem chi tiáº¿t há»™i thoáº¡i')
+        messages.error(request, 'Vui lòng đăng nhập để xem chi tiết hội thoại')
         return redirect('/')
-    
+
     conversation = get_object_or_404(Conversation, session_id=session_id)
-    conversation_messages_qs = exclude_hidden_duplicate_messages(
-        Message.objects.filter(session_id=session_id)
-    ).order_by('ts')
+    if not assert_company_object(conversation, request):
+        raise Http404('Không tìm thấy hội thoại')
+    conversation_messages_qs = _messages_for_conversation(conversation).order_by('ts')
     conversation_messages = _filter_redundant_facebook_echo_messages(list(conversation_messages_qs))
     for msg in conversation_messages:
         raw = msg.raw if isinstance(msg.raw, dict) else {}
@@ -468,7 +690,7 @@ def conversation_detail(request, session_id):
     # Láº¥y danh sÃ¡ch há»™i thoáº¡i gáº§n Ä‘Ã¢y Ä‘á»ƒ hiá»ƒn thá»‹ á»Ÿ panel bÃªn trÃ¡i (giá»‘ng Zalo/Facebook)
     # âœ… Lá»c theo cÃ¹ng kÃªnh vá»›i conversation hiá»‡n táº¡i
     recent_conversations = list(
-        Conversation.objects.filter(channel=conversation.channel).order_by('-last_message_at')[:25]
+        _conversation_queryset_for_same_scope(conversation).order_by('-last_message_at')[:25]
     )
     session_ids = [conv.session_id for conv in recent_conversations]
 
@@ -477,21 +699,26 @@ def conversation_detail(request, session_id):
         session_ids.insert(0, conversation.session_id)
 
     epoch = datetime(1970, 1, 1, tzinfo=dt_timezone.utc)
+    unread_scope_filter = _message_scope_filter_for_conversation(conversation)
     unread_subquery = Message.objects.filter(
         session_id=OuterRef('session_id'),
         direction='in',
         ts__gt=Coalesce(OuterRef('last_seen_at'), Value(epoch)),
-    ).values('session_id').annotate(cnt=Count('id')).values('cnt')
+    )
+    if unread_scope_filter:
+        unread_subquery = unread_subquery.filter(unread_scope_filter)
+    unread_subquery = unread_subquery.values('session_id').annotate(cnt=Count('id')).values('cnt')
     unread_rows = Conversation.objects.filter(session_id__in=session_ids).annotate(
         unread_count=Coalesce(Subquery(unread_subquery, output_field=IntegerField()), Value(0))
     ).values('session_id', 'unread_count')
     unread_map = {row['session_id']: row['unread_count'] for row in unread_rows}
 
     # Map message cuá»‘i cÃ¹ng cho tá»«ng há»™i thoáº¡i
-    last_messages = (
-        Message.objects.filter(session_id__in=session_ids)
-        .order_by('-ts')
-    )
+    last_messages = Message.objects.filter(session_id__in=session_ids)
+    last_scope_filter = _message_scope_filter_for_conversation(conversation)
+    if last_scope_filter:
+        last_messages = last_messages.filter(last_scope_filter)
+    last_messages = last_messages.order_by('-ts')
     last_message_map = {}
     for msg in last_messages:
         if msg.session_id not in last_message_map:
@@ -578,7 +805,7 @@ def conversation_detail(request, session_id):
                 metadata.get('intent') or
                 metadata.get('customer_intent')
             )
-            if single_need and single_need != 'null' and single_need != 'ChÆ°a cung cáº¥p':
+            if single_need and single_need != 'null' and single_need != 'Chưa cung cấp':
                 customer_needs_list = [single_need]
         
         # Láº¥y nhu cáº§u má»›i nháº¥t Ä‘á»ƒ hiá»ƒn thá»‹ ngáº¯n gá»n
@@ -586,12 +813,12 @@ def conversation_detail(request, session_id):
             customer_needs = customer_needs_list[-1]  # Nhu cáº§u má»›i nháº¥t
         else:
             # Fallback: extract tá»« messages náº¿u khÃ´ng cÃ³ trong metadata
-            customer_needs = _extract_customer_needs(conversation_messages)
+            customer_needs = _extract_customer_needs(conversation_messages, company=conversation.company)
             if customer_needs:
                 customer_needs_list = [customer_needs]
     else:
         # Náº¿u khÃ´ng cÃ³ metadata, extract tá»« messages
-        customer_needs = _extract_customer_needs(conversation_messages)
+        customer_needs = _extract_customer_needs(conversation_messages, company=conversation.company)
         if customer_needs:
             customer_needs_list = [customer_needs]
     
@@ -624,7 +851,6 @@ def conversation_detail(request, session_id):
         'recent_conversations': recent_conversations,
         'customer_profile': customer_profile,
         'conversation_highlights': conversation_highlights,
-        'api_bearer_token': ApiToken.get_active_token_value(),
     }
 
     return render(request, 'core/conversation_detail.html', context)
@@ -700,13 +926,18 @@ def api_inbound(request):
         print(f"ðŸ” api_inbound called: session_id={session_id}, user_id={user_id}, channel={channel}")
 
         # Get or create conversation
+        ingest_company = resolve_ingest_company(request)
         conversation, created = Conversation.objects.get_or_create(
             session_id=session_id,
             defaults={
                 'channel': channel,
                 'user_id': user_id,
+                'company': ingest_company,
             }
         )
+        if not created and conversation.company_id is None and ingest_company is not None:
+            conversation.company = ingest_company
+            conversation.save(update_fields=['company'])
         print(f"âœ… Conversation {'created' if created else 'found'}: {conversation.id}")
 
         # Update customer info from raw data if available
@@ -761,7 +992,12 @@ def api_inbound(request):
             'created_at': msg.created_at.isoformat(),
         }
         sync_broadcast_message_to_websocket(session_id, message_data)
-        
+
+        if direction == 'in':
+            from core.automation import run_automations
+
+            run_automations('message_in', conversation, message=msg)
+
         response_data = {
             'ok': True,
             'session_id': session_id,
@@ -787,48 +1023,52 @@ def api_inbound(request):
 def api_send(request):
     """
     Send message from agent to user
-    
+
     POST /api/send
     Body: {
         "session_id": "facebook:123",
         "text": "Hello from agent"
     }
+
+    Việc gửi thật nằm ở ``core.messaging.deliver_agent_message`` để dùng chung
+    với luồng duyệt nháp AI (``/duyet-tin/``); ở đây chỉ còn kiểm tra đầu vào
+    của HTTP request và dịch lỗi thành mã trạng thái.
     """
     try:
         data = json.loads(request.body)
     except json.JSONDecodeError:
         return JsonResponse({'ok': False, 'error': 'Invalid JSON'}, status=400)
-    
+
     session_id = data.get('session_id')
     text = data.get('text')
-    
+
     # Enhanced validation
     if not session_id or not text:
         return JsonResponse({
             'ok': False,
             'error': 'Missing session_id or text'
         }, status=400)
-    
+
     # Validate session_id format (basic validation)
     if not re.match(r'^[a-zA-Z0-9:_-]+$', session_id):
         return JsonResponse({
             'ok': False,
             'error': 'Invalid session_id format'
         }, status=400)
-    
+
     # Validate text length
     if len(text.strip()) == 0:
         return JsonResponse({
             'ok': False,
             'error': 'Message text cannot be empty'
         }, status=400)
-    
+
     if len(text) > 4000:  # Reasonable limit
         return JsonResponse({
             'ok': False,
             'error': 'Message text too long (max 4000 characters)'
         }, status=400)
-    
+
     # Get conversation
     try:
         conversation = Conversation.objects.get(session_id=session_id)
@@ -838,124 +1078,43 @@ def api_send(request):
             'error': 'Conversation not found'
         }, status=404)
 
-    if conversation.mode != 'human':
-        return JsonResponse({
-            'ok': False,
-            'error': 'Conversation is in bot mode. Please click takeover before sending.'
-        }, status=409)
-
-    facebook_window_error = _get_facebook_messaging_window_error(conversation)
-    if facebook_window_error:
-        return JsonResponse({
-            'ok': False,
-            'error': facebook_window_error['error'],
-            'details': facebook_window_error,
-        }, status=400)
-    
     try:
-        # âœ… Prevent duplicate immediate resends from dashboard (within 5 seconds)
-        recent_message = Message.objects.filter(
-            session_id=session_id,
-            direction='out',
-            text=text,
-            ts__gte=timezone.now() - timezone.timedelta(seconds=5)
-        ).first()
-        if recent_message:
-            return JsonResponse({
-                'ok': False,
-                'error': 'Duplicate message detected',
-                'message_id': str(recent_message.id),
-            }, status=400)
-
-        # Send to channel first
-        ts = now_utc()
-        # Láº¥y user tá»« request náº¿u Ä‘Ã£ Ä‘Äƒng nháº­p
-        user = request.user if request.user.is_authenticated else None
-        success, response_data = send_message_by_channel(
-            conversation.channel,
-            conversation.user_id,
+        ok, result = deliver_agent_message(
+            conversation,
             text,
-            conversation=conversation,  # Pass conversation to get OA info for Zalo
-            user=user  # Pass user to filter Pages/OAs
+            user=request.user if request.user.is_authenticated else None,
+            source='agent',
         )
-        
-        if success:
-            # Use transaction to ensure data consistency
-            with transaction.atomic():
-                # Create single outgoing message record with agent source
-                # âœ… Create message with direction='agent' so frontend can display it
-                raw_with_source = response_data.copy() if response_data else {}
-                raw_with_source['source'] = 'agent'
-                raw_with_source['agent_id'] = 'current_agent'  # In real app, get from authenticated user
-                raw_with_source['sent_at'] = ts.isoformat()
-                
-                # LÆ°u fb_message_id vÃ o raw Ä‘á»ƒ echo message cÃ³ thá»ƒ match duplicate
-                if response_data and 'message_id' in response_data:
-                    raw_with_source['fb_message_id'] = response_data.get('message_id')
-                # Náº¿u message_id náº±m trong nested object (facebook_response)
-                elif response_data and isinstance(response_data.get('facebook_response'), dict):
-                    fb_response = response_data.get('facebook_response', {})
-                    if 'message_id' in fb_response:
-                        raw_with_source['fb_message_id'] = fb_response.get('message_id')
-
-                agent_msg = Message.objects.create(
-                    session_id=session_id,
-                    direction='out',  # âœ… Use 'out' direction to match bot messages
-                    type='text',
-                    text=text,
-                    raw=raw_with_source,
-                    ts=ts,
-                )
-                
-                # Update conversation
-                conversation.last_message_at = ts
-                conversation.last_agent_reply_at = ts
-                conversation.save(update_fields=['last_message_at', 'last_agent_reply_at'])
-
-                lead = find_latest_open_lead_for_conversation(conversation)
-                if lead:
-                    mark_first_human_followup(
-                        lead,
-                        source='api_send',
-                        actor_type='human',
-                        metadata={'message_id': str(agent_msg.id)},
-                    )
-                
-                # âœ… Broadcast agent message to WebSocket clients
-                message_data = {
-                    'id': str(agent_msg.id),
-                    'session_id': session_id,
-                    'direction': 'out',  # âœ… Use 'out' direction to match bot messages
-                    'type': 'text',
-                    'text': text,
-                    'raw': raw_with_source,
-                    'ts': ts.isoformat(),
-                    'created_at': agent_msg.created_at.isoformat(),
-                }
-                sync_broadcast_message_to_websocket(session_id, message_data)
-            
-            return JsonResponse({
-                'ok': True,
-                'message_id': str(agent_msg.id),
-                'sent': True,
-                'timestamp': ts.isoformat(),
-            })
-        else:
-            return JsonResponse({
-                'ok': False,
-                'error': response_data.get('error', 'Failed to send message to channel'),
-                'details': response_data,
-            }, status=500)
-    
     except Exception as e:
-        # Catch any unexpected errors
         import traceback
-        print(f"âŒ Error in api_send: {e}")
+        print(f"Error in api_send: {e}")
         print(traceback.format_exc())
         return JsonResponse({
             'ok': False,
             'error': f'Internal server error: {str(e)}'
         }, status=500)
+
+    if ok:
+        return JsonResponse({
+            'ok': True,
+            'message_id': result['message_id'],
+            'sent': True,
+            'timestamp': result['timestamp'],
+        })
+
+    status = {
+        'invalid_mode': 409,
+        'messaging_window': 400,
+        'duplicate': 400,
+        'empty_text': 400,
+    }.get(result.get('error_code'), 500)
+
+    payload = {'ok': False, 'error': result['error']}
+    if 'details' in result:
+        payload['details'] = result['details']
+    if 'message_id' in result:
+        payload['message_id'] = result['message_id']
+    return JsonResponse(payload, status=status)
 
 
 @require_bearer_token
@@ -1037,7 +1196,7 @@ def api_conversations(request):
     query = request.GET.get('q', '').strip()
     page_num = request.GET.get('page', 1)
     
-    conversations = Conversation.objects.all()
+    conversations = scope_api_queryset(Conversation.objects.all(), request)
     
     if query:
         conversations = conversations.filter(
@@ -1082,7 +1241,7 @@ def api_customers(request):
     query = request.GET.get('q', '').strip()
     page_num = request.GET.get('page', 1)
 
-    customers = Customer.objects.all()
+    customers = scope_api_queryset(Customer.objects.all(), request)
 
     if query:
         customers = customers.filter(
@@ -1139,7 +1298,15 @@ def api_messages(request):
     except (ValueError, TypeError):
         limit = 100
     
-    messages = exclude_hidden_duplicate_messages(Message.objects.filter(session_id=session_id))
+    try:
+        conversation = Conversation.objects.get(session_id=session_id)
+    except Conversation.DoesNotExist:
+        return JsonResponse({
+            'ok': False,
+            'error': 'Conversation not found'
+        }, status=404)
+
+    messages = _messages_for_conversation(conversation)
     
     # Filter by since if provided (for new messages)
     if since:
@@ -1236,7 +1403,7 @@ def api_conversation_label(request):
     POST /api_dashboard/conversation/label/
     Body: {
         "session_id": "facebook:123",
-        "labels": ["mua hÃ ng", "sá»­a chá»¯a"]  # hoáº·c string Ä‘Æ¡n
+        "labels": ["mua hàng", "sửa chữa"]  # hoáº·c string Ä‘Æ¡n
     }
     """
     try:
@@ -1277,7 +1444,7 @@ def api_conversation_label(request):
             'ok': True,
             'session_id': session_id,
             'labels': labels,
-            'message': 'Labels Ä‘Ã£ Ä‘Æ°á»£c cáº­p nháº­t thÃ nh cÃ´ng'
+            'message': 'Labels đã được cập nhật thành công'
         })
     except Conversation.DoesNotExist:
         return JsonResponse({
@@ -1290,7 +1457,7 @@ def template_message(request):
     """
     Template message page with proper headers to avoid COOP warnings
     """
-    response = render(request, 'core/test-dashboard-simple.html')
+    response = render(request, 'dev/test-dashboard-simple.html')
     
     # Add headers to avoid Cross-Origin-Opener-Policy warnings
     response['Cross-Origin-Opener-Policy'] = 'same-origin'
@@ -1308,7 +1475,7 @@ def statistics_legacy(request):
     """
     # Check authentication
     if not request.user.is_authenticated:
-        messages.info(request, 'Vui lÃ²ng Ä‘Äƒng nháº­p Ä‘á»ƒ xem thá»‘ng kÃª')
+        messages.info(request, 'Vui lòng đăng nhập để xem thống kê')
         return redirect('/')
     
     # Get date range from query params
@@ -1762,7 +1929,7 @@ def statistics_legacy(request):
                         metadata.get('intent') or
                         metadata.get('customer_intent')
                     )
-                    if single_need and single_need != 'null' and single_need != 'ChÆ°a cung cáº¥p':
+                    if single_need and single_need != 'null' and single_need != 'Chưa cung cấp':
                         customer_needs_list = [single_need]
                 
                 # Láº¥y nhu cáº§u má»›i nháº¥t Ä‘á»ƒ hiá»ƒn thá»‹ ngáº¯n gá»n
@@ -1770,10 +1937,10 @@ def statistics_legacy(request):
                     customer_needs = customer_needs_list[-1]  # Nhu cáº§u má»›i nháº¥t
                 else:
                     # Fallback: extract tá»« messages náº¿u khÃ´ng cÃ³ trong metadata
-                    customer_needs = _extract_customer_needs(session_messages)
+                    customer_needs = _extract_customer_needs(session_messages, company=conv.company)
             else:
                 # Náº¿u khÃ´ng cÃ³ metadata, extract tá»« messages
-                customer_needs = _extract_customer_needs(session_messages)
+                customer_needs = _extract_customer_needs(session_messages, company=conv.company)
                 if customer_needs:
                     customer_needs_list = [customer_needs]
             
@@ -1876,14 +2043,24 @@ def kpi_dashboard(request):
             return queryset
         return queryset.filter(**{f'{field_name}__gte': window_start})
 
-    conversations = in_window(Conversation.objects.all())
+    conversations = in_window(scope_queryset(Conversation.objects.all(), request))
     customers = Customer.objects.filter(conversation__in=conversations)
-    leads = in_window(SalesLead.objects.select_related('customer', 'conversation'))
-    events = in_window(ConversationKPIEvent.objects.select_related('conversation', 'lead'))
-    costs = in_window(AIUsageCost.objects.all())
+    leads = in_window(scope_queryset(
+        SalesLead.objects.select_related('customer', 'conversation'),
+        request, field='conversation__company',
+    ))
+    events = in_window(scope_queryset(
+        ConversationKPIEvent.objects.select_related('conversation', 'lead'),
+        request, field='conversation__company',
+    ))
+    costs = in_window(scope_queryset(
+        AIUsageCost.objects.all(), request, field='conversation__company',
+    ))
 
     total_conversations = conversations.count()
-    today_conversations = Conversation.objects.filter(created_at__gte=today_start).count()
+    today_conversations = scope_queryset(
+        Conversation.objects.filter(created_at__gte=today_start), request
+    ).count()
     lead_count = leads.count()
     lead_conversation_count = leads.exclude(conversation_id__isnull=True).values('conversation_id').distinct().count()
 
@@ -2626,6 +2803,7 @@ def kpi_dashboard(request):
     return render(request, 'core/kpi_dashboard.html', context)
 
 
+@company_required
 def statistics(request):
     """
     Statistics page showing analytics and insights
@@ -2654,6 +2832,7 @@ def statistics(request):
     base_conversations_queryset = _build_statistics_filtered_conversations_queryset(
         window_start=window_start,
         window_end=window_end,
+        request=request,
     ).annotate(
         latest_lead_status=Subquery(latest_lead_status_subquery)
     )
@@ -2874,9 +3053,9 @@ def statistics(request):
                 if customer_needs_list:
                     customer_needs = customer_needs_list[-1]
                 else:
-                    customer_needs = _extract_customer_needs(session_messages)
+                    customer_needs = _extract_customer_needs(session_messages, company=conv.company)
             else:
-                customer_needs = _extract_customer_needs(session_messages)
+                customer_needs = _extract_customer_needs(session_messages, company=conv.company)
                 if customer_needs:
                     customer_needs_list = [customer_needs]
 
@@ -2984,19 +3163,27 @@ def _normalize_customer_needs_list(value):
     return normalized
 
 
-def _extract_customer_needs(messages):
+def _extract_customer_needs(messages, company=None):
     """
-    TrÃ­ch xuáº¥t nhu cáº§u khÃ¡ch hÃ ng tá»« tin nháº¯n
-    Sá»­ dá»¥ng model Label Ä‘á»ƒ láº¥y tá»« khÃ³a phÃ¢n loáº¡i
+    Trích xuất nhu cầu khách hàng từ tin nhắn, dùng bộ nhãn của công ty.
+
+    ``company`` trên thực tế là bắt buộc: ``Label`` có khoá ngoại tới Company vì
+    mỗi công ty một bộ nhãn riêng. Không lọc thì hội thoại của tenant này bị gán
+    nhãn của tenant khác — một trung tâm phục hồi chức năng nhận nhãn "sửa chữa"
+    của cửa hàng điện thoại. Vẫn để mặc định ``None`` cho chỗ gọi chưa có company
+    trong tầm, nhưng chỗ nào có thì phải truyền vào.
     """
     if not messages:
         return ''
-    
-    # Láº¥y cÃ¡c label Ä‘ang active tá»« database, sáº¯p xáº¿p theo priority
+
+    # Lấy các label đang active từ database, sắp xếp theo priority
     try:
-        labels = Label.objects.filter(is_active=True).order_by('-priority', 'name')
-    except:
-        # Fallback náº¿u model chÆ°a cÃ³ hoáº·c chÆ°a migrate
+        labels = Label.objects.filter(is_active=True)
+        if company is not None:
+            labels = labels.filter(company=company)
+        labels = labels.order_by('-priority', 'name')
+    except Exception:
+        # Fallback nếu model chưa có hoặc chưa migrate
         labels = []
     
     # TÃ¬m nhu cáº§u tá»« tin nháº¯n cá»§a khÃ¡ch hÃ ng (direction='in')
@@ -3011,10 +3198,10 @@ def _extract_customer_needs(messages):
     # Náº¿u khÃ´ng cÃ³ label trong database, dÃ¹ng tá»« khÃ³a máº·c Ä‘á»‹nh
     if not labels:
         keywords = {
-            'mua hÃ ng': ['mua', 'muá»‘n mua', 'cáº§n mua', 'tÃ¬m mua', 'mua hÃ ng', 'Ä‘áº·t mua', 'muá»‘n Ä‘áº·t'],
-            'sá»­a chá»¯a': ['sá»­a', 'sá»­a chá»¯a', 'bá»‹ há»ng', 'hÆ°', 'lá»—i', 'cáº§n sá»­a', 'sá»­a mÃ¡y', 'sá»­a Ä‘iá»‡n thoáº¡i'],
-            'báº£o hÃ nh': ['báº£o hÃ nh', 'Ä‘á»•i', 'Ä‘á»•i mÃ¡y', 'warranty', 'Ä‘á»•i hÃ ng', 'báº£o hÃ nh mÃ¡y'],
-            'tá»“n kho': ['tá»“n kho', 'cÃ²n hÃ ng', 'cÃ³ hÃ ng khÃ´ng', 'cÃ²n khÃ´ng', 'cÃ³ sáºµn', 'cÃ²n bÃ¡n'],
+            'mua hàng': ['mua', 'muốn mua', 'cần mua', 'tìm mua', 'mua hàng', 'đặt mua', 'muốn đặt'],
+            'sửa chữa': ['sửa', 'sửa chữa', 'bị hỏng', 'hư', 'lỗi', 'cần sửa', 'sửa máy', 'sửa điện thoại'],
+            'bảo hành': ['bảo hành', 'đổi', 'đổi máy', 'warranty', 'đổi hàng', 'bảo hành máy'],
+            'tồn kho': ['tồn kho', 'còn hàng', 'có hàng không', 'còn không', 'có sẵn', 'còn bán'],
         }
         
         detected_needs = []
@@ -3035,8 +3222,8 @@ def _extract_customer_needs(messages):
                         detected_needs.append(label.name)
                     break
     
-    # Náº¿u cÃ³ tá»« khÃ³a "mua hÃ ng", láº¥y tin nháº¯n Ä‘áº§y Ä‘á»§ chá»©a thÃ´ng tin sáº£n pháº©m
-    if 'mua hÃ ng' in detected_needs or any('mua' in need.lower() for need in detected_needs):
+    # Náº¿u cÃ³ tá»« khÃ³a "mua hàng", láº¥y tin nháº¯n Ä‘áº§y Ä‘á»§ chá»©a thÃ´ng tin sáº£n pháº©m
+    if 'mua hàng' in detected_needs or any('mua' in need.lower() for need in detected_needs):
         # TÃ¬m tin nháº¯n cÃ³ chá»©a thÃ´ng tin sáº£n pháº©m (cÃ³ tá»« "mua" vÃ  cÃ³ tÃªn sáº£n pháº©m)
         for msg in customer_messages[:5]:
             if msg.text and 'mua' in msg.text.lower():
@@ -3104,7 +3291,7 @@ def _extract_phone_from_messages(messages):
 
 def _extract_store_location(messages, metadata):
     """
-    TrÃ­ch xuáº¥t cá»­a hÃ ng Ä‘áº·t lá»‹ch tá»« tin nháº¯n hoáº·c metadata
+    TrÃ­ch xuáº¥t cửa hàng Ä‘áº·t lá»‹ch tá»« tin nháº¯n hoáº·c metadata
     """
     # Kiá»ƒm tra metadata trÆ°á»›c
     if metadata and isinstance(metadata, dict):
@@ -3114,7 +3301,7 @@ def _extract_store_location(messages, metadata):
     
     # TÃ¬m trong tin nháº¯n
     if messages:
-        store_keywords = ['cáº§u giáº¥y', 'thÃ¡i hÃ ', 'hÃ  ná»™i', 'há»“ chÃ­ minh', 'Ä‘Ã  náºµng', 'cÃ  mau', 'cá»­a hÃ ng']
+        store_keywords = ['cầu giấy', 'thái hà', 'hà nội', 'hồ chí minh', 'đà nẵng', 'cà mau', 'cửa hàng']
         for msg in messages:
             if msg.text:
                 text_lower = msg.text.lower()
@@ -3503,8 +3690,11 @@ def _build_statistics_filtered_conversations_queryset(
     window_end,
     channel='',
     mode='',
+    request=None,
 ):
     conversations = Conversation.objects.all()
+    if request is not None:
+        conversations = scope_queryset(conversations, request)
     messages_in_window = Message.objects.filter(
         session_id=OuterRef('session_id'),
         ts__gte=window_start,
@@ -3648,6 +3838,8 @@ def _apply_has_phone_filter_to_conversations(conversations, has_phone):
     return filtered, messages_by_session
 
 
+@login_required
+@company_required
 def export_conversations(request):
     """
     Export conversations to Excel file
@@ -3672,6 +3864,7 @@ def export_conversations(request):
         window_end=filters['window_end'],
         channel=channel,
         mode=mode,
+        request=request,
     )
     conversations, _ = _apply_has_phone_filter_to_conversations(
         conversations_queryset,
@@ -3764,6 +3957,8 @@ def export_conversations(request):
     return response
 
 
+@login_required
+@company_required
 def export_conversations_by_session(request):
     """
     Export conversations to Excel file theo session (theo nguyÃªn Ä‘oáº¡n chat)
@@ -3789,6 +3984,7 @@ def export_conversations_by_session(request):
         window_end=filters['window_end'],
         channel=channel,
         mode=mode,
+        request=request,
     )
     conversations, preloaded_messages_by_session = _apply_has_phone_filter_to_conversations(
         conversations_queryset,
@@ -3853,7 +4049,7 @@ def export_conversations_by_session(request):
         ws.cell(row=row, column=4, value=customer_phone if customer_phone else '')
         
         # Nhu cáº§u KH (trÃ­ch xuáº¥t tá»« tin nháº¯n)
-        customer_needs = _extract_customer_needs(session_messages)
+        customer_needs = _extract_customer_needs(session_messages, company=conv.company)
         ws.cell(row=row, column=5, value=customer_needs)
         
         # Cá»­a hÃ ng Ä‘áº·t lá»‹ch (tá»« metadata hoáº·c tin nháº¯n)
@@ -3898,43 +4094,6 @@ def export_conversations_by_session(request):
     
     wb.save(response)
     return response
-
-
-def chat_test_demo(request):
-    """
-    Chat test demo page
-    """
-    return render(request, 'core/chat-test-demo.html')
-
-def test_api_simple(request):
-    """
-    Test API simple page
-    """
-    return render(request, 'core/test-api-simple.html')
-
-def chat_test_demo_product(request):
-    """
-    Chat test demo product page
-    """
-    return render(request, 'core/chat-test-demo-product.html')
-
-def dashboard_test_standalone(request):
-    """
-    Dashboard test standalone page
-    """
-    return render(request, 'core/dashboard-test-standalone.html')
-
-def chat_test_demo_sse(request):
-    """
-    Chat test demo with SSE (Server-Sent Events) real-time
-    """
-    return render(request, 'core/chat-test-demo-sse.html')
-
-def websocket_demo(request):
-    """
-    WebSocket demo page for testing real-time communication
-    """
-    return render(request, 'core/websocket-demo.html')
 
 
 @require_bearer_token
@@ -4137,15 +4296,17 @@ def api_labels_list(request):
             {
                 "id": 1,
                 "name": "Mua hÃ ng",
-                "description": "KhÃ¡ch hÃ ng muá»‘n mua sáº£n pháº©m",
-                "keywords": ["mua", "muá»‘n mua"],
+                "description": "KhÃ¡ch hÃ ng muốn mua sáº£n pháº©m",
+                "keywords": ["mua", "muốn mua"],
                 "priority": 10
             }
         ]
     }
     """
-    labels = Label.objects.filter(is_active=True).order_by('-priority', 'name')
-    
+    # Nhãn là dữ liệu riêng của từng công ty; không lọc thì nhân viên tenant này
+    # thấy và gán được nhãn của tenant khác.
+    labels = scope_queryset(Label.objects.filter(is_active=True), request).order_by('-priority', 'name')
+
     labels_data = []
     for label in labels:
         labels_data.append({
@@ -4328,155 +4489,6 @@ def api_conversation_label_remove(request):
 
 # ========== BOT SETTINGS ==========
 
-@login_required
-def bot_settings(request):
-    """
-    Bot settings page - cho phÃ©p cáº¥u hÃ¬nh prompt vÃ  upload documents
-    """
-    # Get or create default bot config
-    bot_config, created = BotConfig.objects.get_or_create(
-        name='Default Bot',
-        channel='web',
-        defaults={'prompt': '', 'is_active': True}
-    )
-    
-    # Get all documents
-    documents = BotDocument.objects.filter(bot_config=bot_config).order_by('-created_at')
-    
-    context = {
-        'bot_config': bot_config,
-        'documents': documents,
-    }
-    
-    return render(request, 'core/bot_settings.html', context)
-
-
-@require_http_methods(["POST"])
-@login_required
-@csrf_protect
-def api_bot_save_prompt(request):
-    """
-    API endpoint Ä‘á»ƒ lÆ°u prompt
-    """
-    try:
-        data = json.loads(request.body)
-        prompt = data.get('prompt', '')
-        bot_id = data.get('bot_id')
-        name = data.get('name', 'Default Bot')
-        channel = data.get('channel', 'web')
-        
-        if bot_id:
-            bot_config = BotConfig.objects.get(id=bot_id)
-            bot_config.prompt = prompt
-            if name:
-                bot_config.name = name
-            if channel:
-                bot_config.channel = channel
-            bot_config.save()
-        else:
-            # Create new or update existing
-            bot_config, created = BotConfig.objects.get_or_create(
-                name=name,
-                channel=channel,
-                defaults={'prompt': prompt, 'is_active': True}
-            )
-            if not created:
-                bot_config.prompt = prompt
-                bot_config.save()
-        
-        return JsonResponse({
-            'ok': True,
-            'bot_id': str(bot_config.id),
-            'message': 'ÄÃ£ lÆ°u prompt thÃ nh cÃ´ng'
-        })
-    except Exception as e:
-        return JsonResponse({'ok': False, 'error': str(e)}, status=400)
-
-
-@require_http_methods(["POST"])
-@login_required
-@csrf_protect
-def api_bot_upload_document(request):
-    """
-    API endpoint Ä‘á»ƒ upload document/file
-    """
-    try:
-        bot_id = request.POST.get('bot_id')
-        name = request.POST.get('name', '')
-        description = request.POST.get('description', '')
-        file_link = request.POST.get('file_link', '')
-        doc_type = request.POST.get('type', 'file')
-        
-        if not bot_id:
-            return JsonResponse({'ok': False, 'error': 'Missing bot_id'}, status=400)
-        
-        bot_config = BotConfig.objects.get(id=bot_id)
-        
-        # Check if file is uploaded or link is provided
-        uploaded_file = request.FILES.get('file')
-        
-        if not uploaded_file and not file_link:
-            return JsonResponse({'ok': False, 'error': 'Cáº§n upload file hoáº·c cung cáº¥p link'}, status=400)
-        
-        # Determine document type
-        if file_link:
-            if 'docs.google.com/spreadsheets' in file_link:
-                doc_type = 'google_sheet'
-            elif 'docs.google.com/document' in file_link:
-                doc_type = 'google_doc'
-        elif uploaded_file:
-            # Check file type
-            file_ext = uploaded_file.name.split('.')[-1].lower()
-            if file_ext in ['jpg', 'jpeg', 'png', 'gif', 'webp']:
-                doc_type = 'image'
-            else:
-                doc_type = 'file'
-        
-        # Create document
-        document = BotDocument.objects.create(
-            bot_config=bot_config,
-            name=name or uploaded_file.name if uploaded_file else 'Document',
-            file=uploaded_file,
-            file_link=file_link,
-            type=doc_type,
-            description=description,
-            is_active=True
-        )
-        
-        return JsonResponse({
-            'ok': True,
-            'document': {
-                'id': str(document.id),
-                'name': document.name,
-                'type': document.type,
-                'file_url': document.get_file_url(),
-                'created_at': document.created_at.isoformat(),
-            },
-            'message': 'ÄÃ£ thÃªm document thÃ nh cÃ´ng'
-        })
-    except BotConfig.DoesNotExist:
-        return JsonResponse({'ok': False, 'error': 'Bot config not found'}, status=404)
-    except Exception as e:
-        return JsonResponse({'ok': False, 'error': str(e)}, status=400)
-
-
-@require_http_methods(["DELETE"])
-@login_required
-@csrf_protect
-def api_bot_delete_document(request, document_id):
-    """
-    API endpoint Ä‘á»ƒ xÃ³a document
-    """
-    try:
-        document = BotDocument.objects.get(id=document_id)
-        document.delete()
-        return JsonResponse({'ok': True, 'message': 'ÄÃ£ xÃ³a document thÃ nh cÃ´ng'})
-    except BotDocument.DoesNotExist:
-        return JsonResponse({'ok': False, 'error': 'Document not found'}, status=404)
-    except Exception as e:
-        return JsonResponse({'ok': False, 'error': str(e)}, status=400)
-
-
 @csrf_exempt
 @require_http_methods(["POST"])
 def flowise_webhook(request):
@@ -4508,7 +4520,7 @@ def flowise_webhook(request):
     Response:
     {
         "ok": true,
-        "message": "ÄÃ£ cáº­p nháº­t thÃ´ng tin khÃ¡ch hÃ ng thÃ nh cÃ´ng",
+        "message": "Đã cập nhật thông tin khách hàng thành công",
         "conversation_created": true/false,
         "updated_data": {
             "ten_khach_hang": "...",
@@ -4519,11 +4531,19 @@ def flowise_webhook(request):
         }
     }
     """
+    if not _verify_flowise_webhook_secret(request):
+        logger.warning("Rejected Flowise webhook with invalid secret")
+        return JsonResponse({'ok': False, 'error': 'Invalid webhook secret'}, status=403)
+
     try:
         # Parse JSON body
         try:
             data = json.loads(request.body.decode('utf-8'))
-            print('ðŸ“¥ Flowise webhook data:', data)
+            logger.info(
+                "Flowise webhook received payload_type=%s keys=%s",
+                type(data).__name__,
+                sorted(data.keys()) if isinstance(data, dict) else [],
+            )
         except json.JSONDecodeError as e:
             return JsonResponse({
                 'ok': False,
@@ -4540,7 +4560,7 @@ def flowise_webhook(request):
             lowered = text.lower()
             if lowered in ('null', 'none', 'undefined', 'n/a', 'na'):
                 return ''
-            if text in ('ChÆ°a cung cáº¥p', 'ChÆ°a xÃ¡c Ä‘á»‹nh'):
+            if text in ('Chưa cung cấp', 'Chưa xác định'):
                 return ''
             return text
 
@@ -4753,10 +4773,11 @@ def flowise_webhook(request):
                 session_id=chat_id,
                 channel=channel,
                 user_id=user_id,
-                mode='bot'
+                mode='bot',
+                company=resolve_ingest_company(request),
             )
             conversation_created = True
-            print(f"âœ… ÄÃ£ táº¡o conversation má»›i: {conversation.session_id} (channel: {channel})")
+            print(f"âœ… Đã tạo conversation mới: {conversation.session_id} (channel: {channel})")
         
         # Cáº­p nháº­t metadata cá»§a Conversation
         metadata = conversation.metadata or {}
@@ -4778,16 +4799,16 @@ def flowise_webhook(request):
         
         # Nhu cáº§u/Intent - LÆ°u thÃ nh list Ä‘á»ƒ cÃ³ thá»ƒ thÃªm nhiá»u nhu cáº§u
         if intent_khang_hang:
-            # Khá»Ÿi táº¡o list nhu cáº§u náº¿u chÆ°a cÃ³
+            # Khá»Ÿi táº¡o list nhu cáº§u náº¿u chưa cÃ³
             if 'nhu_cau_khach_hang_list' not in metadata:
                 metadata['nhu_cau_khach_hang_list'] = []
             
-            # Chuyá»ƒn Ä‘á»•i tá»« string sang list náº¿u Ä‘Ã£ cÃ³ dá»¯ liá»‡u cÅ© (backward compatible)
+            # Chuyá»ƒn đổi tá»« string sang list náº¿u Ä‘Ã£ cÃ³ dá»¯ liá»‡u cÅ© (backward compatible)
             if not isinstance(metadata['nhu_cau_khach_hang_list'], list):
                 old_value = metadata['nhu_cau_khach_hang_list']
                 metadata['nhu_cau_khach_hang_list'] = [old_value] if old_value else []
             
-            # ThÃªm nhu cáº§u má»›i vÃ o list náº¿u chÆ°a cÃ³ (trÃ¡nh duplicate)
+            # ThÃªm nhu cáº§u má»›i vÃ o list náº¿u chưa cÃ³ (trÃ¡nh duplicate)
             if intent_khang_hang not in metadata['nhu_cau_khach_hang_list']:
                 metadata['nhu_cau_khach_hang_list'].append(intent_khang_hang)
             
@@ -4864,7 +4885,7 @@ def flowise_webhook(request):
         # LÆ°u chat_id trong metadata Ä‘á»ƒ dá»… tÃ¬m sau nÃ y
         metadata['chat_id'] = chat_id
         
-        # ThÃªm thÃ´ng tin vá» nguá»“n vÃ  thá»i gian cáº­p nháº­t
+        # ThÃªm thÃ´ng tin vá» nguá»“n vÃ  thá»i gian cập nhật
         metadata['flowise_webhook_updated_at'] = timezone.now().isoformat()
         metadata['flowise_webhook_source'] = 'flowise_callback'
 
@@ -5302,9 +5323,9 @@ def flowise_webhook(request):
             )
 
         nhu_cau_list = metadata.get('nhu_cau_khach_hang_list', [])
-        nhu_cau_display = ', '.join(nhu_cau_list) if nhu_cau_list else (intent_khang_hang or nhu_cau_khach_hang or 'ChÆ°a cÃ³')
+        nhu_cau_display = ', '.join(nhu_cau_list) if nhu_cau_list else (intent_khang_hang or nhu_cau_khach_hang or 'Chưa có')
         
-        print(f"âœ… Flowise webhook: ÄÃ£ {'táº¡o má»›i' if conversation_created else 'cáº­p nháº­t'} conversation {conversation.session_id}")
+        print(f"âœ… Flowise webhook: Đã {'tạo mới' if conversation_created else 'cập nhật'} conversation {conversation.session_id}")
         # print(f"   - Há» tÃªn: {ho_ten or ten_khach_hang}")  # Táº M áº¨N
         # print(f"   - SÄT: {sdt or so_dien_thoai}")  # Táº M áº¨N
         # print(f"   - Nhu cáº§u (má»›i): {intent_khang_hang or nhu_cau_khach_hang}")  # Táº M áº¨N
@@ -5313,7 +5334,7 @@ def flowise_webhook(request):
         
         return JsonResponse({
             'ok': True,
-            'message': f'ÄÃ£ {"táº¡o má»›i" if conversation_created else "cáº­p nháº­t"} thÃ´ng tin khÃ¡ch hÃ ng thÃ nh cÃ´ng',
+            'message': f'Đã {"tạo mới" if conversation_created else "cập nhật"} thông tin khách hàng thành công',
             'conversation_id': str(conversation.id),
             'session_id': conversation.session_id,
             'conversation_created': conversation_created,
@@ -5327,14 +5348,11 @@ def flowise_webhook(request):
             }
         })
         
-    except Exception as e:
-        import traceback
-        error_msg = f"Error processing Flowise webhook: {str(e)}"
-        print(f"âŒ {error_msg}")
-        print(traceback.format_exc())
+    except Exception:
+        logger.exception("Error processing Flowise webhook")
         return JsonResponse({
             'ok': False,
-            'error': error_msg
+            'error': 'Error processing Flowise webhook'
         }, status=500)
 
 
@@ -5619,6 +5637,9 @@ def ReceiveFlowiseWebhook(request):
     3) {"session_id":"web:abc", "grouped_candidates":{"asked_models":[...], "suggested_models":[...]}, ...}
     4) [...]  (fallback, chá»‰ nháº­n posts - khÃ´ng lÆ°u session náº¿u thiáº¿u session_id)
     """
+    if not _verify_flowise_webhook_secret(request):
+        logger.warning("Rejected Flowise receive-posts webhook with invalid secret")
+        return JsonResponse({'ok': False, 'error': 'Invalid webhook secret'}, status=403)
 
     logger.info(
         "ReceiveFlowiseWebhook request received: method=%s content_type=%s body_bytes=%s",
@@ -5630,8 +5651,10 @@ def ReceiveFlowiseWebhook(request):
     try:
         data = json.loads(request.body.decode('utf-8'))
     except json.JSONDecodeError:
-        body_preview = (request.body or b'')[:500].decode('utf-8', errors='replace')
-        logger.warning("ReceiveFlowiseWebhook invalid JSON body_preview=%s", body_preview)
+        logger.warning(
+            "ReceiveFlowiseWebhook invalid JSON body_bytes=%s",
+            len(request.body or b''),
+        )
         return JsonResponse({
             'ok': False,
             'error': 'Invalid JSON format'
@@ -5834,7 +5857,8 @@ def ReceiveFlowiseWebhook(request):
                 session_id=session_id,
                 channel=channel,
                 user_id=user_id,
-                mode='bot'
+                mode='bot',
+                company=resolve_ingest_company(request),
             )
             created = True
             resolved_by = 'created'

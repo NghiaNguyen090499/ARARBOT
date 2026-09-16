@@ -302,16 +302,28 @@ def _append_unique(obj, field, values, changed):
         changed.append(field)
 
 
-def apply_profile(conversation, profile, source='transcript_extraction'):
+def apply_profile(conversation, profile, source='transcript_extraction', create_contacts=None):
     """
     Ghi hồ sơ đọc được từ hội thoại vào ``Customer`` và ``SalesCustomer``.
 
     Chỉ lấp chỗ trống, không ghi đè - xem ``_fill_blank``. Trả về
     ``(customer, sales_customer, lead)``; các phần tử là ``None`` khi không tạo
     được (thường vì hội thoại chưa gắn công ty).
+
+    ``create_contacts`` quyết định có mở hồ sơ Sales cho khách **chưa cho số**
+    hay không; mặc định lấy từ ``PROFILE_EXTRACTION_CREATE_CONTACTS``. Tắt thì
+    hồ sơ hội thoại (``Customer``) vẫn được ghi, chỉ không đẩy một dòng không
+    gọi được vào bảng Sales. Hồ sơ Sales đã tồn tại thì luôn được cập nhật.
     """
+    from django.conf import settings
+
     from .models import Customer
     from .sales_models import SalesLead
+
+    if create_contacts is None:
+        create_contacts = bool(
+            getattr(settings, 'PROFILE_EXTRACTION_CREATE_CONTACTS', False)
+        )
 
     company = getattr(conversation, 'company', None)
     if company is None:
@@ -328,6 +340,10 @@ def apply_profile(conversation, profile, source='transcript_extraction'):
     need_code = INTENT_TO_CUSTOMER_NEED.get(profile.get('intent') or '', '')
 
     # --- Customer (hồ sơ gắn với hội thoại) ---
+    need_text = profile.get('need_text') or ''
+    # Customer.needs_latest là TextField: lưu nguyên câu khách nói thì người
+    # đọc hiểu ngay, còn mã ('hoi_gia') để dành cho SalesCustomer vốn có
+    # choices và được dùng để lọc.
     customer, _ = Customer.objects.get_or_create(
         conversation=conversation,
         defaults={
@@ -335,7 +351,7 @@ def apply_profile(conversation, profile, source='transcript_extraction'):
             'name': name,
             'phone': phone,
             'address': address,
-            'needs_latest': need_code,
+            'needs_latest': need_text or need_code,
             'products_latest': interests[-1] if interests else '',
             'products_list': list(interests),
             'chat_id': conversation.session_id,
@@ -346,13 +362,17 @@ def apply_profile(conversation, profile, source='transcript_extraction'):
     _fill_blank(customer, 'name', name, customer_changed)
     _fill_blank(customer, 'phone', phone, customer_changed)
     _fill_blank(customer, 'address', address, customer_changed)
-    _fill_blank(customer, 'needs_latest', need_code, customer_changed)
+    _fill_blank(customer, 'needs_latest', need_text or need_code, customer_changed)
     _fill_blank(customer, 'products_latest', interests[-1] if interests else '', customer_changed)
     _append_unique(customer, 'products_list', interests, customer_changed)
     if customer_changed:
         customer.save(update_fields=list(set(customer_changed)) + ['updated_at'])
 
     # --- SalesCustomer (hồ sơ bán hàng, định danh theo SĐT hoặc id kênh) ---
+    if not create_contacts and not phone:
+        if find_sales_customer(company, conversation=conversation) is None:
+            return customer, None, None
+
     sales_customer, _ = resolve_sales_customer(
         conversation,
         phone=phone,

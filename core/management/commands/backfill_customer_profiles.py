@@ -89,7 +89,7 @@ class Command(BaseCommand):
 
         scanned = 0
         found = 0
-        applied = 0
+        applied = 0  # số hồ sơ Sales được tạo hoặc cập nhật
         with_phone = 0
         leads = 0
         failures = 0
@@ -110,23 +110,19 @@ class Command(BaseCommand):
             if profile.get('phone'):
                 with_phone += 1
 
-            # Một cái tên hiển thị Facebook chưa phải khách hàng có thể chăm:
-            # sales không gọi được, không nhắn lại được ngoài kênh đó. Mặc định
-            # không biến mọi người từng nhắn tin thành một dòng trong /sales/;
-            # nhưng hồ sơ đã tồn tại thì vẫn được lấp thêm thông tin.
+            # Quy tắc "chưa có số thì chưa vào bảng Sales" nằm trong
+            # apply_profile() để tác vụ nền và lệnh này hành xử giống nhau.
             if not options['create_contacts'] and not profile.get('phone'):
-                existing = find_sales_customer(
-                    conversation.company, conversation=conversation
-                )
-                if existing is None:
+                if find_sales_customer(conversation.company, conversation=conversation) is None:
                     skipped_no_phone += 1
-                    continue
 
             if options['dry_run']:
                 continue
 
             try:
-                _, sales_customer, lead = apply_profile(conversation, profile)
+                _, sales_customer, lead = apply_profile(
+                    conversation, profile, create_contacts=options['create_contacts']
+                )
             except Exception as exc:
                 failures += 1
                 self.stderr.write(f'  ✗ {conversation.session_id}: {exc}')
@@ -146,8 +142,9 @@ class Command(BaseCommand):
         self.stdout.write(f'  trong đó có SĐT {with_phone}')
         if skipped_no_phone:
             self.stdout.write(
-                f'Bỏ qua (chưa có SĐT, chưa có hồ sơ) {skipped_no_phone}'
-                ' — dùng --create-contacts nếu muốn mở hồ sơ cho cả nhóm này'
+                f'Chưa có SĐT nên không vào bảng Sales {skipped_no_phone}'
+                ' — hồ sơ hội thoại ở /customers/ vẫn được ghi.'
+                ' Dùng --create-contacts nếu muốn đưa cả nhóm này vào /sales/'
             )
         if options['dry_run']:
             self.stdout.write(self.style.WARNING('Chế độ thử — không ghi gì.'))

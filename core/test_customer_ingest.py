@@ -557,3 +557,108 @@ class ListPageWordingTests(IngestFixture):
         response = self._client().get(reverse('sales_dashboard'))
 
         self.assertContains(response, 'Google Sheet Master')
+
+
+class NeedExtractionTests(TestCase):
+    """
+    Nhu cầu khách phải đọc được mà không cần gọi mô hình.
+
+    KPI trên asa.arar.vn cho thấy bot đã hỏi nhu cầu 500 lần nhưng không có
+    một sự kiện need_collected nào: câu trả lời của khách chưa từng được ghi
+    lại ở đâu. Trên kênh tư vấn inbound, tin nhắn *đầu tiên* gần như luôn
+    chính là nhu cầu.
+    """
+
+    def _need(self, *texts):
+        from .profile_extraction import extract_with_rules
+
+        messages = [{'direction': 'in', 'text': t} for t in texts]
+        return extract_with_rules(messages)
+
+    def test_opening_message_is_taken_as_the_need(self):
+        profile = self._need('Giá dịch vụ phục hồi chấn thương thể thao là bao nhiêu?')
+
+        self.assertEqual(
+            profile['need_text'],
+            'Giá dịch vụ phục hồi chấn thương thể thao là bao nhiêu?',
+        )
+        self.assertEqual(profile['intent'], 'hoi_gia')
+
+    def test_greetings_and_attachments_are_skipped(self):
+        profile = self._need('hi', '[Attachment]', 'ok ạ', 'Tôi muốn đăng ký lịch hẹn khám')
+
+        self.assertEqual(profile['need_text'], 'Tôi muốn đăng ký lịch hẹn khám')
+        self.assertEqual(profile['intent'], 'dat_lich')
+
+    def test_a_bare_phone_number_is_not_a_need(self):
+        profile = self._need('0912345678', 'Bác sĩ có điều trị đứt dây chằng không ạ')
+
+        self.assertEqual(profile['phone'], '0912345678')
+        self.assertEqual(
+            profile['need_text'], 'Bác sĩ có điều trị đứt dây chằng không ạ'
+        )
+
+    def test_agent_messages_never_become_the_need(self):
+        from .profile_extraction import extract_with_rules
+
+        profile = extract_with_rules([
+            {'direction': 'out', 'text': 'Dạ trung tâm có gói phục hồi 10 buổi ạ'},
+            {'direction': 'in', 'text': 'Em bị đau gối sau khi chạy bộ'},
+        ])
+
+        self.assertEqual(profile['need_text'], 'Em bị đau gối sau khi chạy bộ')
+
+    def test_a_described_condition_falls_back_to_consultation(self):
+        """Câu mô tả tình trạng không trúng từ khoá nào vẫn là xin tư vấn."""
+        profile = self._need('nhà mình bị gãy hở mắt cá ngoài, đã phẫu thuật xuyên kim')
+
+        self.assertEqual(profile['intent'], 'tu_van')
+
+    def test_nothing_readable_leaves_the_need_empty(self):
+        profile = self._need('ok', 'dạ', '[Attachment]')
+
+        self.assertEqual(profile['need_text'], '')
+        self.assertEqual(profile['intent'], '')
+
+
+class ContactCreationPolicyTests(IngestFixture):
+    """Khách chưa cho số thì chưa đẩy vào bảng Sales, nhưng vẫn có hồ sơ hội thoại."""
+
+    def _profile(self, phone=''):
+        return {
+            'name': 'Khách Facebook', 'phone': phone, 'address': '',
+            'interests': [], 'need_text': 'Hỏi giá gói phục hồi',
+            'intent': 'hoi_gia', 'urgency': '', 'backend': 'rules',
+        }
+
+    def test_no_phone_writes_the_conversation_profile_only(self):
+        customer, sales_customer, lead = apply_profile(self.conv_a, self._profile())
+
+        self.assertIsNotNone(customer)
+        self.assertIsNone(sales_customer)
+        self.assertIsNone(lead)
+        self.assertFalse(SalesCustomer.objects.filter(company=self.company_a).exists())
+
+    def test_no_phone_still_updates_a_profile_that_already_exists(self):
+        existing, _ = resolve_sales_customer(self.conv_a, phone='')
+
+        _, sales_customer, _ = apply_profile(self.conv_a, self._profile())
+
+        self.assertEqual(sales_customer.pk, existing.pk)
+        self.assertEqual(sales_customer.name, 'Khách Facebook')
+
+    def test_create_contacts_opens_the_sales_profile_anyway(self):
+        _, sales_customer, lead = apply_profile(
+            self.conv_a, self._profile(), create_contacts=True
+        )
+
+        self.assertIsNotNone(sales_customer)
+        self.assertEqual(sales_customer.phone, '')
+        self.assertIsNotNone(lead)
+
+    def test_a_phone_always_opens_the_sales_profile(self):
+        _, sales_customer, lead = apply_profile(self.conv_a, self._profile('0912345678'))
+
+        self.assertEqual(sales_customer.phone, '0912345678')
+        self.assertEqual(sales_customer.need_type_latest, 'hoi_gia')
+        self.assertEqual(lead.customer_need_detail, 'Hỏi giá gói phục hồi')

@@ -225,6 +225,98 @@ def extract_from_metadata(conversation):
     return profile
 
 
+# Tin mở đầu không mang nhu cầu: chào hỏi, xác nhận, hoặc chỉ là tệp đính kèm.
+NOISE_OPENERS = {
+    'ok', 'oke', 'okie', 'okey', 'ok ạ', 'ok ạk', 'vâng', 'dạ', 'da', 'ừ', 'uh',
+    'alo', 'hi', 'hello', 'chào', 'chao', 'xin chào', 'xin chao', 'shop', 'ad',
+    'em chào shop', 'cảm ơn', 'cam on', 'thanks', 'tks', 'ạ', 'a', '.', '?',
+}
+ATTACHMENT_ONLY_RE = re.compile(r'^\s*\[[^\]]+\]\s*$')
+MIN_NEED_LENGTH = 12
+
+# Từ khoá phân loại ý định. Cố ý viết bằng tiếng phổ thông, không gắn với một
+# ngành cụ thể, vì cùng một bộ dùng cho phòng khám, spa, nhà hàng lẫn cửa hàng.
+# Xếp theo thứ tự ưu tiên: ý định phía trên thắng khi một câu trúng nhiều nhóm.
+INTENT_KEYWORDS = (
+    ('dat_lich', (
+        'đặt lịch', 'dat lich', 'đặt hẹn', 'dat hen', 'hẹn khám', 'hen kham',
+        'đăng ký', 'dang ky', 'book', 'đặt bàn', 'dat ban', 'giữ chỗ', 'giu cho',
+        'lịch khám', 'lich kham', 'còn chỗ', 'con cho',
+    )),
+    ('hoi_gia', (
+        'bao nhiêu', 'bao nhieu', 'giá', 'gia bao', 'chi phí', 'chi phi',
+        'học phí', 'hoc phi', 'bảng giá', 'bang gia', 'mấy tiền', 'may tien',
+        'phí', 'tốn', 'ton bao',
+    )),
+    ('khieu_nai', (
+        'khiếu nại', 'khieu nai', 'phàn nàn', 'phan nan', 'thất vọng',
+        'that vong', 'quá tệ', 'qua te', 'không hài lòng', 'khong hai long',
+    )),
+    ('bao_hanh', ('bảo hành', 'bao hanh', 'đổi trả', 'doi tra', 'hoàn tiền', 'hoan tien')),
+    ('sua_chua', ('sửa', 'sua chua', 'hỏng', 'hong', 'bị lỗi', 'bi loi', 'thay mới')),
+    ('mua_hang', (
+        'mua', 'đặt mua', 'dat mua', 'order', 'lấy hàng', 'lay hang', 'chốt đơn',
+        'chot don', 'đăng ký gói', 'dang ky goi',
+    )),
+    ('tu_van', (
+        'tư vấn', 'tu van', 'cho hỏi', 'cho hoi', 'như thế nào', 'nhu the nao',
+        'có nên', 'co nen', 'thế nào', 'the nao', 'bị đau', 'bi dau', 'đau',
+        'chấn thương', 'chan thuong', 'phục hồi', 'phuc hoi', 'điều trị',
+        'dieu tri', 'khám', 'kham', 'triệu chứng', 'trieu chung',
+    )),
+)
+
+
+def _is_noise(text):
+    """Tin nhắn không mang nhu cầu nào đọc được."""
+    stripped = text.strip()
+    if not stripped or ATTACHMENT_ONLY_RE.match(stripped):
+        return True
+    lowered = stripped.lower().strip('.!? ')
+    if lowered in NOISE_OPENERS:
+        return True
+    # Chỉ có mỗi số điện thoại thì đó là câu trả lời cho câu hỏi SĐT.
+    if normalize_phone(stripped):
+        return True
+    return len(stripped) < MIN_NEED_LENGTH
+
+
+def classify_intent(texts):
+    """
+    Mã ý định đoán từ lời khách, hoặc '' nếu không khớp nhóm nào.
+
+    Đây là phép đoán bằng từ khoá, không phải hiểu ngôn ngữ: nó bắt được
+    "giá bao nhiêu" và "đặt lịch" chứ không bắt được ẩn ý. Đổi
+    PROFILE_EXTRACTION_BACKEND sang 'claude' nếu cần đọc đúng sắc thái.
+    """
+    blob = ' '.join(texts).lower()
+    if not blob.strip():
+        return ''
+    for code, keywords in INTENT_KEYWORDS:
+        if any(keyword in blob for keyword in keywords):
+            return code
+    return ''
+
+
+def extract_need_from_messages(messages):
+    """
+    Câu khách tự nói về việc họ cần, lấy từ tin mở đầu.
+
+    Với kênh tư vấn inbound, tin đầu tiên gần như luôn chính là nhu cầu:
+    "Giá dịch vụ phục hồi chấn thương thể thao là bao nhiêu?". Tin ngay sau
+    lúc bot hỏi nhu cầu thì ngược lại, thường chỉ là "Ok ạk" - nên không dùng
+    mốc ``need_asked_at`` làm neo.
+    """
+    for message in messages:
+        if message.get('direction') != 'in':
+            continue
+        text = (message.get('text') or '').strip()
+        if _is_noise(text):
+            continue
+        return re.sub(r'\s+', ' ', text)[:500]
+    return ''
+
+
 def extract_with_rules(messages):
     """
     Dò SĐT và tên từ lời khách, không gọi ra ngoài.
@@ -251,6 +343,15 @@ def extract_with_rules(messages):
                 if name:
                     profile['name'] = name
 
+    profile['need_text'] = extract_need_from_messages(messages)
+    profile['intent'] = classify_intent(
+        [m['text'] for m in inbound[:5] if m.get('text')]
+    )
+    # Khách đã nói rõ họ cần gì nhưng không trúng nhóm từ khoá nào - thường là
+    # câu mô tả tình trạng ("nhà mình bị gãy hở mắt cá ngoài..."). Trên kênh tư
+    # vấn inbound thì đó đúng là xin tư vấn, để trống mới là sai.
+    if profile['need_text'] and not profile['intent']:
+        profile['intent'] = 'tu_van'
     return profile
 
 

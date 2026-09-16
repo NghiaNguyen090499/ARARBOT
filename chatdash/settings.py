@@ -487,6 +487,13 @@ PROFILE_EXTRACTION_MAX_MESSAGES = int(os.getenv("PROFILE_EXTRACTION_MAX_MESSAGES
 # Gộp nhiều tin nhắn liên tiếp vào một lần chạy. Khách nhắn 5 tin trong 30 giây
 # chỉ nên tốn một lượt trích xuất, không phải năm.
 PROFILE_EXTRACTION_DEBOUNCE_SECONDS = int(os.getenv("PROFILE_EXTRACTION_DEBOUNCE_SECONDS", "180"))
+# Có mở hồ sơ Sales cho khách chưa cho số điện thoại hay không. Mặc định tắt:
+# một cái tên hiển thị Facebook chưa phải khách sales chăm được (không gọi
+# được, không nhắn ngoài kênh đó được), và bảng Sales đầy dòng không thao tác
+# được thì không ai dùng nó nữa. Hồ sơ hội thoại ở /customers/ vẫn được ghi.
+PROFILE_EXTRACTION_CREATE_CONTACTS = env_bool(
+    "PROFILE_EXTRACTION_CREATE_CONTACTS", default=False
+)
 ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "").strip()
 
 FLOWISE_API_BASE = os.getenv("FLOWISE_API_BASE", "")

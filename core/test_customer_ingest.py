@@ -311,3 +311,186 @@ class FlowiseWebhookTenantTests(IngestFixture):
         self.assertEqual(response.status_code, 400)
         self.assertFalse(Company.objects.filter(slug='mobilecity').exists())
         self.assertFalse(SalesCustomer.objects.filter(phone='0912345678').exists())
+
+
+class MetadataExtractionTests(IngestFixture):
+    """
+    Metadata của hội thoại là nguồn tên đầy đủ nhất mà trước đó bị bỏ qua.
+
+    Trên asa.arar.vn, 1.914/1.931 hội thoại IRC đã có ``user_name`` từ adapter
+    Facebook, nhưng chỉ 2/320 hồ sơ Sales có tên — bộ trích xuất không đọc tới.
+    """
+
+    def test_display_name_from_channel_metadata_is_used(self):
+        from .profile_extraction import extract_from_metadata
+
+        self.conv_a.metadata = {'user_name': 'Nguyễn Thị Lan', 'page_name': 'IRC'}
+        self.conv_a.save(update_fields=['metadata'])
+
+        profile = extract_from_metadata(self.conv_a)
+
+        self.assertEqual(profile['name'], 'Nguyễn Thị Lan')
+
+    def test_phone_in_metadata_is_normalised(self):
+        from .profile_extraction import extract_from_metadata
+
+        self.conv_a.metadata = {'customer_phone': '+84 912 345 678'}
+        self.conv_a.save(update_fields=['metadata'])
+
+        self.assertEqual(extract_from_metadata(self.conv_a)['phone'], '0912345678')
+
+    def test_name_stated_by_the_customer_beats_the_facebook_display_name(self):
+        from .profile_extraction import extract_profile
+
+        self.conv_a.metadata = {'user_name': 'Lan Nguyen'}
+        self.conv_a.save(update_fields=['metadata'])
+        Message.objects.create(
+            session_id=self.conv_a.session_id,
+            direction='in',
+            text='em tên là Nguyễn Thị Lan ạ',
+        )
+
+        self.assertEqual(extract_profile(self.conv_a)['name'], 'Nguyễn Thị Lan')
+
+    def test_metadata_fills_the_name_when_nobody_stated_one(self):
+        from .profile_extraction import extract_profile
+
+        self.conv_a.metadata = {'user_name': 'Lan Nguyen'}
+        self.conv_a.save(update_fields=['metadata'])
+        Message.objects.create(
+            session_id=self.conv_a.session_id,
+            direction='in',
+            text='cho em hỏi giá gói phục hồi dây chằng',
+        )
+
+        self.assertEqual(extract_profile(self.conv_a)['name'], 'Lan Nguyen')
+
+    def test_conversation_with_metadata_but_no_messages_still_yields_a_profile(self):
+        from .profile_extraction import extract_profile
+
+        self.conv_a.metadata = {'user_name': 'Lan Nguyen', 'phone': '0912345678'}
+        self.conv_a.save(update_fields=['metadata'])
+
+        profile = extract_profile(self.conv_a)
+
+        self.assertIsNotNone(profile)
+        self.assertEqual(profile['name'], 'Lan Nguyen')
+        self.assertEqual(profile['phone'], '0912345678')
+
+
+class IndustryProfileFieldTests(TestCase):
+    """
+    Bộ trường hồ sơ phải nói tiếng của ngành đang dùng.
+
+    Trang chi tiết được viết cho một cửa hàng điện thoại; với cơ sở y tế thì
+    "Cấu hình mong muốn", "Dung lượng mong muốn" và bảng giá theo ROM vừa vô
+    nghĩa vừa luôn rỗng.
+    """
+
+    def setUp(self):
+        from .sales_profile_fields import profile_fields, vocabulary_for
+
+        self.profile_fields = profile_fields
+        self.vocabulary_for = vocabulary_for
+        self.clinic = Company.objects.create(
+            name='Phòng khám IRC', code='IRC2', industry='healthcare'
+        )
+        self.shop = Company.objects.create(
+            name='Điện thoại Việt', code='DTV2', industry='mobile_retail'
+        )
+
+    def _labels(self, company):
+        customer = SalesCustomer.objects.create(company=company, phone='0900000001')
+        vocab = self.vocabulary_for(company)
+        return [f['label'] for f in self.profile_fields(customer, vocab)], vocab
+
+    def test_clinic_does_not_show_device_fields(self):
+        labels, vocab = self._labels(self.clinic)
+
+        self.assertIn('Dịch vụ quan tâm', labels)
+        self.assertIn('Cơ sở ưa thích', labels)
+        self.assertNotIn('Dung lượng mong muốn', labels)
+        self.assertFalse(vocab['show_device_specs'])
+
+    def test_phone_shop_keeps_device_fields(self):
+        labels, vocab = self._labels(self.shop)
+
+        self.assertIn('SP quan tâm mới nhất', labels)
+        self.assertIn('Cửa hàng ưa thích', labels)
+        self.assertIn('Dung lượng mong muốn', labels)
+        self.assertTrue(vocab['show_device_specs'])
+
+    def test_company_without_an_industry_gets_neutral_wording(self):
+        plain = Company.objects.create(name='Chưa đặt ngành', code='PLAIN')
+
+        labels, vocab = self._labels(plain)
+
+        self.assertIn('Quan tâm mới nhất', labels)
+        self.assertFalse(vocab['show_device_specs'])
+
+    def test_budget_is_one_field_instead_of_two_empty_ones(self):
+        customer = SalesCustomer.objects.create(
+            company=self.clinic, phone='0900000002',
+            budget_min=2_000_000, budget_max=5_000_000,
+        )
+
+        fields = {
+            f['label']: f['value']
+            for f in self.profile_fields(customer, self.vocabulary_for(self.clinic))
+        }
+
+        self.assertEqual(fields['Ngân sách'], '2.000.000đ – 5.000.000đ')
+
+    def test_empty_fields_are_flagged_so_the_page_can_fold_them(self):
+        customer = SalesCustomer.objects.create(
+            company=self.clinic, phone='0900000003', name='Chị Lan'
+        )
+
+        fields = self.profile_fields(customer, self.vocabulary_for(self.clinic))
+        empty = [f['label'] for f in fields if f['empty']]
+
+        self.assertNotIn('Họ tên', empty)
+        self.assertNotIn('Số điện thoại', empty)
+        self.assertIn('Email', empty)
+
+
+class CustomerDetailPageTests(IngestFixture):
+    """Trang chi tiết phải đổi giọng theo ngành, không chỉ đổi dữ liệu."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.company_a.industry = 'healthcare'
+        cls.company_a.save(update_fields=['industry'])
+        cls.staff = User.objects.create_user(
+            username='clinic@test', email='clinic@test', password='pw-clinic-12345'
+        )
+        UserRole.objects.create(user=cls.staff, company=cls.company_a, role='manager')
+        cls.customer = SalesCustomer.objects.create(
+            company=cls.company_a, phone='0912345678', name='Chị Lan'
+        )
+
+    def test_clinic_page_drops_the_phone_shop_vocabulary(self):
+        client = Client()
+        client.force_login(self.staff)
+
+        response = client.get(
+            reverse('sales_customer_detail', args=[self.customer.id])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Dịch vụ quan tâm')
+        self.assertContains(response, 'Cơ sở ưa thích')
+        self.assertNotContains(response, 'Dung lượng mong muốn')
+        self.assertNotContains(response, 'Tra cứu giá tham khảo')
+
+    def test_page_reports_how_many_fields_are_filled(self):
+        client = Client()
+        client.force_login(self.staff)
+
+        response = client.get(
+            reverse('sales_customer_detail', args=[self.customer.id])
+        )
+
+        self.assertContains(response, 'trường đã có dữ liệu')
+        self.assertContains(response, 'trường còn trống')

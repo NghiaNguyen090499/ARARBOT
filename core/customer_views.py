@@ -1,19 +1,20 @@
+from django.http import Http404, HttpResponse
 from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q, Prefetch
 from django.core.paginator import Paginator
-import traceback
 import logging
+
+from .company_scope import assert_company_object, company_required, scope_queryset
 
 logger = logging.getLogger(__name__)
 
+@login_required
+@company_required
 def customer_list(request):
     """
     List all customers with search and pagination
     """
-    if not request.user.is_authenticated:
-        return redirect('login')
-        
     try:
         from .models import Customer, CustomerProductInterest
         from .product_utils import fuzzy_match_product, calculate_similarity
@@ -31,7 +32,7 @@ def customer_list(request):
             sort_by = '-updated_at'
         
         # Base query with sorting
-        customers = Customer.objects.all().order_by(sort_by)
+        customers = scope_queryset(Customer.objects.all(), request).order_by(sort_by)
         
         # Search
         query = request.GET.get('q', '').strip()
@@ -66,8 +67,11 @@ def customer_list(request):
         product_search = request.GET.get('product', '').strip()
         product_matches = None
         if product_search:
-            # Get threshold from request (default 0.7 = 70%)
-            threshold = float(request.GET.get('threshold', '0.7'))
+            try:
+                threshold = float(request.GET.get('threshold', '0.7'))
+            except (TypeError, ValueError):
+                threshold = 0.7
+            threshold = max(0.1, min(threshold, 1.0))
             
             # Find matching products using fuzzy search
             matched_products = fuzzy_match_product(product_search, threshold=threshold)
@@ -118,7 +122,11 @@ def customer_list(request):
             {'value': '-name', 'label': 'Tên (Z-A)', 'selected': sort_by == '-name'},
         ]
         
+        # Từ vựng theo ngành: "Sản phẩm quan tâm" vô nghĩa với một phòng khám.
+        from .sales_profile_fields import vocabulary_for
+
         context = {
+            'vocab': vocabulary_for(getattr(request, 'company', None)),
             'page_obj': page_obj,
             'query': query,
             'current_source': source,
@@ -133,27 +141,20 @@ def customer_list(request):
         return render(request, 'core/customer_list.html', context)
     except Exception as e:
         logger.exception("Error loading customer list: %s", e)
-        
-        # Instead of redirect, show error to help debug
-        from django.http import HttpResponse
-        return HttpResponse(f"""
-        <h1>Error loading customer list</h1>
-        <pre>{e}</pre>
-        <pre>{traceback.format_exc()}</pre>
-        <a href="/">Back to dashboard</a>
-        """, status=500)
+        return HttpResponse("Không tải được danh sách khách hàng.", status=500)
 
 
+@login_required
+@company_required
 def customer_detail(request, customer_id):
     """
     Customer profile detail view
     """
-    if not request.user.is_authenticated:
-        return redirect('login')
-        
     try:
         from .models import Customer
         customer = get_object_or_404(Customer, id=customer_id)
+        if not assert_company_object(customer, request):
+            raise Http404('Không tìm thấy khách hàng')
         
         # Get related info
         interested_products = customer.get_interested_products()
@@ -164,6 +165,9 @@ def customer_detail(request, customer_id):
             'conversation': customer.conversation,
         }
         return render(request, 'core/customer_detail.html', context)
+    except Http404:
+        # Khách hàng không thuộc công ty của user — trả 404 thay vì nuốt lỗi.
+        raise
     except Exception as e:
         logger.exception("Error loading customer detail: %s", e)
         return redirect('dashboard')

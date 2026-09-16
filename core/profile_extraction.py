@@ -48,6 +48,15 @@ NAME_PATTERNS = (
 
 NAME_REJECT_RE = re.compile(r'[\d@/\\]')
 
+# Tiểu từ tình thái đứng cuối câu, không thuộc về tên.
+TRAILING_PARTICLES = {
+    'ạ', 'a', 'ah', 'à', 'ậ', 'nhé', 'nhe', 'nha', 'nhá', 'nhớ', 'với', 'vs',
+    'ơi', 'ợ', 'ý', 'ấy', 'đó', 'do', 'nè', 'ne', 'thôi', 'nhen', 'hen', 'hé',
+}
+
+# Câu hỏi bị bắt nhầm thành tên.
+NOT_A_NAME = {'gì', 'gi', 'chi', 'chị', 'j', 'sao', 'ai'}
+
 INTENT_CHOICES = (
     'mua_hang',
     'tu_van',
@@ -155,11 +164,65 @@ def _clean_name(raw):
         return ''
     if NAME_REJECT_RE.search(name):
         return ''
+    # Người Việt hay đệm tiểu từ cuối câu: "em tên là Nguyễn Thị Lan ạ".
+    # Không cắt thì tên lưu vào cơ sở dữ liệu kèm luôn chữ "ạ".
+    parts = name.split()
+    while parts and parts[-1].lower().strip('.,!?') in TRAILING_PARTICLES:
+        parts.pop()
+    name = ' '.join(parts)
+    if not name:
+        return ''
+
     # "tôi tên là gì" / "mình tên gì vậy" - câu hỏi, không phải tên.
-        # (giữ danh sách ngắn, chỉ chặn những trường hợp thấy thật)
-    if name.lower() in {'gì', 'gi', 'chi', 'chị', 'j'}:
+    if name.lower() in NOT_A_NAME:
         return ''
     return name
+
+
+# Khoá trong ``Conversation.metadata`` mang thông tin khách, theo thứ tự ưu tiên.
+# Kênh Facebook/Zalo đã ghi sẵn tên hiển thị của người nhắn vào ``user_name``
+# ngay từ lúc nhận tin đầu tiên; webhook Flowise ghi thêm các khoá tiếng Việt.
+METADATA_NAME_KEYS = ('ten_khach_hang', 'customer_name', 'ho_ten', 'user_name')
+METADATA_PHONE_KEYS = ('so_dien_thoai', 'customer_phone', 'phone', 'phone_number')
+METADATA_ADDRESS_KEYS = ('dia_chi', 'customer_address', 'address')
+METADATA_NEED_KEYS = ('nhu_cau_khach_hang',)
+
+
+def _first_metadata_value(metadata, keys):
+    for key in keys:
+        value = str(metadata.get(key) or '').strip()
+        if value:
+            return value
+    return ''
+
+
+def extract_from_metadata(conversation):
+    """
+    Thông tin đã nằm sẵn trong ``Conversation.metadata``.
+
+    Đây là nguồn rẻ nhất và thường đầy đủ nhất về *tên*: adapter Facebook và
+    Zalo ghi tên hiển thị của người nhắn vào ``user_name`` ngay từ tin đầu
+    tiên. Bỏ qua nó là lý do 318/320 hồ sơ của IRC không có tên trong khi
+    1.914/1.931 hội thoại đã biết tên từ lâu.
+    """
+    profile = empty_profile()
+    profile['backend'] = 'metadata'
+
+    metadata = getattr(conversation, 'metadata', None)
+    if not isinstance(metadata, dict):
+        return profile
+
+    profile['name'] = _clean_name(_first_metadata_value(metadata, METADATA_NAME_KEYS))
+    profile['phone'] = normalize_phone(
+        _first_metadata_value(metadata, METADATA_PHONE_KEYS)
+    )
+    profile['address'] = _first_metadata_value(metadata, METADATA_ADDRESS_KEYS)
+
+    need = _first_metadata_value(metadata, METADATA_NEED_KEYS)
+    if need:
+        profile['need_text'] = need
+
+    return profile
 
 
 def extract_with_rules(messages):
@@ -257,33 +320,59 @@ def extract_with_claude(transcript):
     return profile
 
 
+TEXT_FIELDS = ('name', 'phone', 'address', 'need_text', 'intent', 'urgency')
+
+
+def _layer(profile, source):
+    """
+    Chồng một nguồn yếu hơn lên hồ sơ: chỉ điền vào ô còn trống.
+
+    Nguồn mạnh hơn luôn được chồng sau, nên thứ tự gọi quyết định độ ưu tiên
+    chứ không phải phép gán.
+    """
+    for field in TEXT_FIELDS:
+        if not profile.get(field) and source.get(field):
+            profile[field] = source[field]
+    merged = list(profile.get('interests') or [])
+    for item in source.get('interests') or []:
+        if item and item not in merged:
+            merged.append(item)
+    profile['interests'] = merged
+    return profile
+
+
 def extract_profile(conversation):
     """
     Hồ sơ đọc được từ hội thoại này, hoặc ``None`` nếu không có gì dùng được.
 
-    Quy tắc chạy trước và luôn chạy; backend ``claude`` chỉ bổ sung những
-    trường quy tắc không đọc được. SĐT do quy tắc tìm ra được ưu tiên vì nó
-    khớp nguyên văn với tin nhắn, không phải kết quả suy đoán.
+    Ba nguồn, xếp theo độ tin cậy tăng dần và chồng lên nhau bằng
+    ``_layer()`` — nguồn sau chỉ lấp ô nguồn trước để trống:
+
+    1. ``metadata`` — tên hiển thị và SĐT kênh đã ghi sẵn. Rẻ, phủ rộng, nhưng
+       tên có thể là biệt danh Facebook.
+    2. ``rules``    — SĐT và tên khách tự khai trong tin nhắn. Khớp nguyên văn
+       nên đáng tin hơn metadata.
+    3. ``claude``   — nhu cầu, dịch vụ quan tâm, mức độ khẩn. Chỉ chạy khi
+       được cấu hình.
     """
     messages = conversation_messages(conversation)
+    metadata_profile = extract_from_metadata(conversation)
     if not messages:
-        return None
-
-    profile = extract_with_rules(messages)
-
-    backend = getattr(settings, 'PROFILE_EXTRACTION_BACKEND', 'rules')
-    if backend == 'claude':
-        enriched = extract_with_claude(build_transcript(messages))
-        if enriched is not None:
-            rule_phone = profile['phone']
-            profile.update(enriched)
-            if rule_phone:
-                profile['phone'] = rule_phone
-            if not profile['name']:
-                profile['name'] = extract_with_rules(messages)['name']
+        # Hội thoại chưa có tin nhắn nào đọc được vẫn có thể đã biết tên và
+        # SĐT từ metadata của kênh.
+        profile = metadata_profile
+    else:
+        profile = extract_with_rules(messages)
+        backend = getattr(settings, 'PROFILE_EXTRACTION_BACKEND', 'rules')
+        if backend == 'claude':
+            enriched = extract_with_claude(build_transcript(messages))
+            if enriched is not None:
+                profile = _layer(profile, enriched)
+                profile['backend'] = 'rules+claude'
+        profile = _layer(profile, metadata_profile)
 
     if not any(
-        profile[field]
+        profile.get(field)
         for field in ('phone', 'name', 'address', 'interests', 'need_text', 'intent')
     ):
         return None

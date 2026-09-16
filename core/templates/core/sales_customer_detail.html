@@ -1,5 +1,6 @@
 {% extends 'core/base.html' %}
 {% block title %}KH: {{ customer.name|default:customer.phone }}{% endblock %}
+{% block topbar_title %}Khách hàng{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -61,6 +62,16 @@
     }
     .sc-info-value { font-size: 0.82rem; font-weight: 660; color: #0f172a; overflow-wrap: anywhere; }
     .sc-info-value.null { color: #94a3b8; font-style: italic; font-weight: 500; }
+
+    /* Trường trống được giấu mặc định: một màn hình toàn dấu gạch ngang che mất
+       vài thông tin thật sự có. Nút bên dưới bật lại khi cần kiểm tra. */
+    .sc-info-grid.hide-empty .sc-info-card.is-empty { display: none; }
+    .sc-info-toolbar {
+        display: flex; align-items: center; justify-content: space-between;
+        gap: 0.75rem; flex-wrap: wrap; margin-bottom: 0.6rem;
+    }
+    .sc-info-summary { font-size: 0.72rem; color: #64748b; }
+    .sc-info-summary strong { color: #0f172a; font-size: 0.85rem; }
 
     /* Section */
     .sc-section {
@@ -512,16 +523,12 @@
     <div class="sc-action-panel" id="newLeadPanel">
         <label>Loại nhu cầu</label>
         <select id="newLeadNeed">
-            <option value="buy_new">Mua mới</option>
-            <option value="upgrade">Lên đời</option>
-            <option value="repair">Sửa chữa / Bảo hành</option>
-            <option value="accessory">Phụ kiện</option>
-            <option value="inquiry" selected>Hỏi giá / Tư vấn</option>
-            <option value="trade_in">Thu cũ đổi mới</option>
-            <option value="installment">Trả góp</option>
+            {% for value, label in lead_need_types %}
+            <option value="{{ value }}"{% if value == 'inquiry' %} selected{% endif %}>{{ label }}</option>
+            {% endfor %}
         </select>
-        <label>Sản phẩm quan tâm</label>
-        <input type="text" id="newLeadProduct" placeholder="VD: iPhone 16 Pro Max 256GB">
+        <label>{{ vocab.lead_product_label }}</label>
+        <input type="text" id="newLeadProduct" placeholder="{{ vocab.lead_product_placeholder }}">
         <label>Chi tiết nhu cầu</label>
         <textarea id="newLeadDetail" placeholder="Mô tả thêm..."></textarea>
         <label>Ưu tiên</label>
@@ -543,7 +550,7 @@
         <input type="text" id="editName" value="{{ customer.name }}">
         <label>Email</label>
         <input type="email" id="editEmail" value="{{ customer.email }}">
-        <label>Cửa hàng ưa thích</label>
+        <label>{{ vocab.branch_label }}</label>
         <input type="text" id="editStore" value="{{ customer.preferred_store }}">
         <label>Ghi chú</label>
         <textarea id="editNotes">{{ customer.notes }}</textarea>
@@ -554,28 +561,33 @@
     </div>
 
     <!-- Info grid -->
-    <div class="sc-info-grid">
-        <div class="sc-info-card">
-            <div class="sc-info-label">Họ tên</div>
-            <div class="sc-info-value">{{ customer.name|default:"—" }}</div>
+    {% comment %} Bộ trường theo ngành (core/sales_profile_fields.py). Trang này
+       từng đổ ra cả nhóm "cấu hình / dung lượng / giá theo ROM" cho mọi công ty;
+       với một cơ sở y tế thì chúng vừa vô nghĩa vừa luôn rỗng, và người dùng
+       phải lướt qua một bức tường dấu gạch ngang mới tới thông tin thật.
+    {% endcomment %}
+    <div class="sc-info-toolbar">
+        <div class="sc-info-summary">
+            <strong>{{ filled_count }}</strong>/{{ profile_fields|length }} trường đã có dữ liệu
         </div>
-        <div class="sc-info-card">
-            <div class="sc-info-label">Số điện thoại</div>
-            <div class="sc-info-value">{{ customer.phone }}</div>
+        {% if empty_count %}
+        <button type="button" class="sc-action-btn" id="toggleEmptyFields"
+                aria-expanded="false" onclick="toggleEmptyFields()">
+            Hiện {{ empty_count }} trường còn trống
+        </button>
+        {% endif %}
+    </div>
+
+    <div class="sc-info-grid hide-empty" id="scInfoGrid">
+        {% for field in profile_fields %}
+        <div class="sc-info-card{% if field.empty %} is-empty{% endif %}">
+            <div class="sc-info-label">{{ field.label }}</div>
+            <div class="sc-info-value{% if field.empty %} null{% endif %}">{{ field.value|default:"—" }}</div>
         </div>
-        <div class="sc-info-card">
-            <div class="sc-info-label">Email</div>
-            <div class="sc-info-value {% if not customer.email %}null{% endif %}">{{ customer.email|default:"—" }}</div>
-        </div>
-        <div class="sc-info-card">
-            <div class="sc-info-label">Nguồn</div>
-            <div class="sc-info-value">{{ customer.get_source_display }}</div>
-        </div>
-        <div class="sc-info-card">
-            <div class="sc-info-label">SP quan tâm mới nhất</div>
-            <div class="sc-info-value {% if not customer.product_interest_latest %}null{% endif %}">{{ customer.product_interest_latest|default:"—" }}</div>
-        </div>
-        <div class="sc-info-card" {% if product_spec %}style="grid-column:span 2;background:linear-gradient(135deg,#eff6ff,#f0f9ff);border-color:#bfdbfe;"{% endif %}>
+        {% endfor %}
+
+        {% if vocab.show_device_specs %}
+        <div class="sc-info-card{% if not product_spec and not customer.preferred_config %} is-empty{% endif %}" {% if product_spec %}style="grid-column:span 2;background:linear-gradient(135deg,#eff6ff,#f0f9ff);border-color:#bfdbfe;"{% endif %}>
             <div class="sc-info-label">📋 Cấu hình mong muốn</div>
             <div class="sc-info-value">
                 {% if product_spec %}
@@ -595,7 +607,7 @@
                 {% endif %}
             </div>
         </div>
-        <div class="sc-info-card" {% if ref_prices_for_customer %}style="background:linear-gradient(135deg,#f0fdf4,#ecfdf5);border-color:#bbf7d0;"{% endif %}>
+        <div class="sc-info-card{% if not ref_prices_for_customer %} is-empty{% endif %}" {% if ref_prices_for_customer %}style="background:linear-gradient(135deg,#f0fdf4,#ecfdf5);border-color:#bbf7d0;"{% endif %}>
             <div class="sc-info-label">💰 Giá tham khảo</div>
             <div class="sc-info-value">
                 {% if ref_prices_for_customer %}
@@ -617,46 +629,7 @@
                 {% endif %}
             </div>
         </div>
-        <div class="sc-info-card">
-            <div class="sc-info-label">Dung lượng mong muốn</div>
-            <div class="sc-info-value {% if not customer.preferred_storage %}null{% endif %}">{{ customer.preferred_storage|default:"—" }}</div>
-        </div>
-        <div class="sc-info-card">
-            <div class="sc-info-label">Budget min (Ngân sách tối thiểu)</div>
-            <div class="sc-info-value">
-                {% if customer.budget_min %}
-                <span style="color:#dc2626;font-weight:700;">{{ customer.budget_min|floatformat:0 }}đ</span>
-                {% else %}<span class="null">—</span>{% endif %}
-            </div>
-        </div>
-        <div class="sc-info-card">
-            <div class="sc-info-label">Budget max (Ngân sách tối đa)</div>
-            <div class="sc-info-value">
-                {% if customer.budget_max %}
-                <span style="color:#dc2626;font-weight:700;">{{ customer.budget_max|floatformat:0 }}đ</span>
-                {% else %}<span class="null">—</span>{% endif %}
-            </div>
-        </div>
-        <div class="sc-info-card">
-            <div class="sc-info-label">Intent mới nhất</div>
-            <div class="sc-info-value {% if not customer.intent_latest %}null{% endif %}">{{ customer.intent_latest|default:"—" }}</div>
-        </div>
-        <div class="sc-info-card">
-            <div class="sc-info-label">Nhu cầu mới nhất</div>
-            <div class="sc-info-value {% if not customer.need_type_latest %}null{% endif %}">{{ customer.need_type_latest|default:"—" }}</div>
-        </div>
-        <div class="sc-info-card">
-            <div class="sc-info-label">Cửa hàng ưa thích</div>
-            <div class="sc-info-value {% if not customer.preferred_store %}null{% endif %}">{{ customer.preferred_store|default:"—" }}</div>
-        </div>
-        <div class="sc-info-card">
-            <div class="sc-info-label">Liên hệ gần nhất</div>
-            <div class="sc-info-value {% if not customer.last_contact_at %}null{% endif %}">{{ customer.last_contact_at|date:"d/m/Y H:i"|default:"—" }}</div>
-        </div>
-        <div class="sc-info-card">
-            <div class="sc-info-label">Ghi chú</div>
-            <div class="sc-info-value {% if not customer.notes %}null{% endif %}">{{ customer.notes|default:"—" }}</div>
-        </div>
+        {% endif %}
     </div>
 
     <!-- SP quan tâm (linked Product/Config) -->
@@ -664,7 +637,7 @@
     <div class="sc-section">
         <div class="sc-section-header" style="justify-content:space-between;">
             <div style="display:flex;align-items:center;gap:0.5rem;">
-                <span>🛒</span> Sản phẩm quan tâm (chi tiết) ({{ product_interests|length }}{% if unmatched_interests %} + {{ unmatched_interests|length }} chưa liên kết{% endif %})
+                <span>🛒</span> {{ vocab.interest_section }} ({{ product_interests|length }}{% if unmatched_interests %} + {{ unmatched_interests|length }} chưa liên kết{% endif %})
             </div>
             <button class="sc-action-btn primary" style="font-size:0.62rem;padding:0.22rem 0.55rem;" onclick="autoLinkAllConfigs()" id="btnAutoLink">
                 ⚡ Tự động liên kết tất cả
@@ -688,7 +661,7 @@
                         <span>📅 {{ pi.last_asked_at|date:"d/m/Y" }}</span>
                         {% if pi.ask_count > 1 %}<span>🔁 Hỏi {{ pi.ask_count }} lần</span>{% endif %}
                     </div>
-                    {% if not pi.config %}
+                    {% if not pi.config and vocab.show_device_specs %}
                     <div style="margin-top:0.35rem;">
                         <button class="sc-action-btn" style="font-size:0.65rem;padding:0.25rem 0.5rem;" onclick="openConfigSearch('{{ pi.id }}')">🔗 Liên kết cấu hình</button>
                     </div>
@@ -754,7 +727,11 @@
     </div>
     {% endif %}
 
-    <!-- Tra cứu giá tham khảo -->
+    {% comment %} Tra cứu giá tham khảo — chỉ ngành bán thiết bị: ReferencePrice
+       là bảng giá máy theo từng mức ROM, ngành khác không có gì để tra.
+       Dùng {% templatetag openblock %} comment {% templatetag closeblock %} chứ
+       không phải comment HTML: comment HTML vẫn đi ra trang. {% endcomment %}
+    {% if vocab.show_device_specs %}
     <div class="sc-section">
         <div class="sc-section-header">
             <span>💰</span> Tra cứu giá tham khảo
@@ -782,6 +759,7 @@
             </div>
         </div>
     </div>
+    {% endif %}
 
     <!-- Lịch sử khách hàng -->
     {% if product_interest_list or intent_list %}
@@ -840,13 +818,14 @@
         </div>
         <div class="sc-section-body" style="padding:0;">
             <table class="conv-table">
+                <caption class="sr-only">Các hội thoại đã liên kết với khách hàng này</caption>
                 <thead>
                     <tr>
-                        <th>Kênh</th>
-                        <th>Session</th>
-                        <th>Chế độ</th>
-                        <th>Tin nhắn gần nhất</th>
-                        <th>Tạo lúc</th>
+                        <th scope="col">Kênh</th>
+                        <th scope="col">Session</th>
+                        <th scope="col">Chế độ</th>
+                        <th scope="col">Tin nhắn gần nhất</th>
+                        <th scope="col">Tạo lúc</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -993,6 +972,28 @@ function showCustToast(msg, isError) {
     setTimeout(() => t.className = 'sc-toast', 3000);
 }
 
+function escapeHtml(value) {
+    return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function jsLiteral(value) {
+    return escapeHtml(JSON.stringify(String(value ?? '')));
+}
+
+function toggleEmptyFields() {
+    const grid = document.getElementById('scInfoGrid');
+    const btn = document.getElementById('toggleEmptyFields');
+    const hidden = grid.classList.toggle('hide-empty');
+    btn.setAttribute('aria-expanded', hidden ? 'false' : 'true');
+    const count = grid.querySelectorAll('.sc-info-card.is-empty').length;
+    btn.textContent = hidden ? `Hiện ${count} trường còn trống` : 'Ẩn trường còn trống';
+}
+
 function toggleCustPanel(id) {
     const p = document.getElementById(id);
     document.querySelectorAll('.sc-action-panel').forEach(el => {
@@ -1073,12 +1074,12 @@ function searchConfig(query, interestId) {
         container.innerHTML = data.results.map(c => `
             <div style="padding:0.35rem 0.5rem;border-bottom:1px solid #f1f5f9;cursor:pointer;font-size:0.72rem;transition:background 0.15s;"
                  onmouseover="this.style.background='#f8fafc'" onmouseout="this.style.background='white'"
-                 onclick="linkConfig('${interestId}', '${c.id}')">
-                <div style="font-weight:660;color:#0f172a;">${c.ten_san_pham}</div>
+                 onclick="linkConfig(${jsLiteral(interestId)}, ${jsLiteral(c.id)})">
+                <div style="font-weight:660;color:#0f172a;">${escapeHtml(c.ten_san_pham)}</div>
                 <div style="font-size:0.62rem;color:#64748b;">
-                    ${c.product_name ? c.product_name + ' · ' : ''}
+                    ${c.product_name ? escapeHtml(c.product_name) + ' · ' : ''}
                     ${c.gia_ban ? new Intl.NumberFormat('vi-VN').format(c.gia_ban) + 'đ' : 'Liên hệ'}
-                    ${c.cau_hinh ? ' · ' + c.cau_hinh : ''}
+                    ${c.cau_hinh ? ' · ' + escapeHtml(c.cau_hinh) : ''}
                 </div>
             </div>
         `).join('');
@@ -1150,11 +1151,11 @@ function searchProduct(query, idx) {
         const card = document.getElementById('unmatched-' + idx);
         const origText = card ? card.querySelector('.pi-product-name').textContent.trim() : query;
         container.innerHTML = data.results.map(p => `
-            <div class="product-result-item" onclick="selectProductForInterest('${p.id}', '${origText.replace(/'/g, "\\'")}')"> 
-                <div style="font-weight:660;color:#0f172a;">${p.base_name}</div>
+            <div class="product-result-item" onclick="selectProductForInterest(${jsLiteral(p.id)}, ${jsLiteral(origText)})"> 
+                <div style="font-weight:660;color:#0f172a;">${escapeHtml(p.base_name)}</div>
                 <div style="font-size:0.62rem;color:#64748b;">
-                    ${p.brand ? p.brand + ' · ' : ''}
-                    ${p.configs_count} cấu hình
+                    ${p.brand ? escapeHtml(p.brand) + ' · ' : ''}
+                    ${escapeHtml(p.configs_count)} cấu hình
                 </div>
             </div>
         `).join('');
@@ -1221,8 +1222,8 @@ async function showProductSpecs(productId) {
             return;
         }
         
-        title.innerHTML = data.product_name + 
-            (data.brand ? `<span class="brand-badge">${data.brand}</span>` : '');
+        title.innerHTML = escapeHtml(data.product_name) +
+            (data.brand ? `<span class="brand-badge">${escapeHtml(data.brand)}</span>` : '');
         
         // Build specs grid
         const specs = data.specs || {};
@@ -1244,7 +1245,7 @@ async function showProductSpecs(productId) {
                 html += `
                     <div class="spec-item">
                         <div class="spec-label">${s.icon} ${s.label}</div>
-                        <div class="spec-value">${s.value}</div>
+                        <div class="spec-value">${escapeHtml(s.value)}</div>
                     </div>`;
             }
             html += '</div>';
@@ -1264,8 +1265,8 @@ async function showProductSpecs(productId) {
                 html += `
                     <div class="config-modal-item" onclick="closeSpecModal()">
                         <div>
-                            <div class="cfg-name">${c.ten_san_pham}</div>
-                            ${c.cau_hinh ? `<div style="font-size:0.6rem;color:#94a3b8;margin-top:0.15rem;">${c.cau_hinh}</div>` : ''}
+                            <div class="cfg-name">${escapeHtml(c.ten_san_pham)}</div>
+                            ${c.cau_hinh ? `<div style="font-size:0.6rem;color:#94a3b8;margin-top:0.15rem;">${escapeHtml(c.cau_hinh)}</div>` : ''}
                         </div>
                         <div class="cfg-price">${price}</div>
                     </div>`;
@@ -1276,7 +1277,7 @@ async function showProductSpecs(productId) {
         body.innerHTML = html;
         
     } catch (e) {
-        body.innerHTML = '<div style="color:#ef4444;padding:1rem;">Lỗi kết nối: ' + e.message + '</div>';
+        body.innerHTML = '<div style="color:#ef4444;padding:1rem;">Lỗi kết nối: ' + escapeHtml(e.message) + '</div>';
     }
 }
 
@@ -1330,38 +1331,39 @@ async function searchRefPrice() {
             grouped[r.model].configs.push(r);
         }
 
-        let html = '<table style="width:100%;border-collapse:collapse;font-size:0.72rem;">';
+        let html = '<table style="width:100%;border-collapse:collapse;font-size:0.72rem;">'
+            + '<caption class="sr-only">Thông số kỹ thuật sản phẩm</caption>';
         html += '<thead><tr style="background:#f8fafc;border-bottom:2px solid #e2e8f0;">';
-        html += '<th style="text-align:left;padding:0.4rem 0.5rem;color:#64748b;">Sản phẩm</th>';
-        html += '<th style="text-align:left;padding:0.4rem;color:#64748b;">Bộ nhớ</th>';
-        html += '<th style="text-align:right;padding:0.4rem 0.5rem;color:#64748b;">Giá</th>';
+        html += '<th scope="col" style="text-align:left;padding:0.4rem 0.5rem;color:#64748b;">Sản phẩm</th>';
+        html += '<th scope="col" style="text-align:left;padding:0.4rem;color:#64748b;">Bộ nhớ</th>';
+        html += '<th scope="col" style="text-align:right;padding:0.4rem 0.5rem;color:#64748b;">Giá</th>';
         html += '</tr></thead><tbody>';
 
         for (const [model, info] of Object.entries(grouped)) {
             const firstRow = info.configs[0];
             html += `<tr style="border-bottom:1px solid #f1f5f9;">`;
             html += `<td style="padding:0.35rem 0.5rem;font-weight:640;" rowspan="${info.configs.length}">`;
-            html += `<span style="color:#2b628f;font-size:0.58rem;font-weight:700;">${info.brand}</span><br>`;
-            html += `${model}</td>`;
-            html += `<td style="padding:0.35rem 0.4rem;">${firstRow.rom}</td>`;
-            html += `<td style="padding:0.35rem 0.5rem;text-align:right;font-weight:700;color:#059669;">${firstRow.price_display}</td>`;
+            html += `<span style="color:#2b628f;font-size:0.58rem;font-weight:700;">${escapeHtml(info.brand)}</span><br>`;
+            html += `${escapeHtml(model)}</td>`;
+            html += `<td style="padding:0.35rem 0.4rem;">${escapeHtml(firstRow.rom)}</td>`;
+            html += `<td style="padding:0.35rem 0.5rem;text-align:right;font-weight:700;color:#059669;">${escapeHtml(firstRow.price_display)}</td>`;
             html += `</tr>`;
 
             for (let i = 1; i < info.configs.length; i++) {
                 const r = info.configs[i];
                 html += `<tr style="border-bottom:1px solid #f1f5f9;">`;
-                html += `<td style="padding:0.35rem 0.4rem;">${r.rom}</td>`;
-                html += `<td style="padding:0.35rem 0.5rem;text-align:right;font-weight:700;color:#059669;">${r.price_display}</td>`;
+                html += `<td style="padding:0.35rem 0.4rem;">${escapeHtml(r.rom)}</td>`;
+                html += `<td style="padding:0.35rem 0.5rem;text-align:right;font-weight:700;color:#059669;">${escapeHtml(r.price_display)}</td>`;
                 html += `</tr>`;
             }
         }
 
         html += '</tbody></table>';
-        html += `<div style="color:#94a3b8;font-size:0.58rem;text-align:right;padding:0.3rem 0.5rem;">${data.count} kết quả</div>`;
+        html += `<div style="color:#94a3b8;font-size:0.58rem;text-align:right;padding:0.3rem 0.5rem;">${escapeHtml(data.count)} kết quả</div>`;
         container.innerHTML = html;
 
     } catch (e) {
-        container.innerHTML = `<div style="color:#ef4444;font-size:0.72rem;padding:0.5rem;">Lỗi: ${e.message}</div>`;
+        container.innerHTML = `<div style="color:#ef4444;font-size:0.72rem;padding:0.5rem;">Lỗi: ${escapeHtml(e.message)}</div>`;
     }
 }
 

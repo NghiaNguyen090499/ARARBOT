@@ -291,7 +291,11 @@ def sales_dashboard(request):
     conversion_rate = round((won_this_month / total_leads_month * 100), 1) if total_leads_month > 0 else 0
     revenue_month = month_stats['revenue_month'] or 0
 
+    # Từ vựng theo ngành: tiêu đề cột "SP quan tâm" vô nghĩa với một phòng khám.
+    from .sales_profile_fields import vocabulary_for
+
     context = {
+        'vocab': vocabulary_for(request.company),
         # Stats
         'total_customers': total_customers,
         'total_leads': total_leads,
@@ -351,6 +355,12 @@ def sales_customer_detail(request, customer_id):
         scope_queryset(SalesCustomer.objects.all(), request),
         id=customer_id,
     )
+
+    # Từ vựng hồ sơ theo ngành của công ty: một trung tâm phục hồi chấn thương
+    # không có "cấu hình mong muốn" hay "dung lượng", và gọi chi nhánh là cơ sở.
+    from .sales_profile_fields import profile_fields, vocabulary_for
+
+    vocab = vocabulary_for(customer.company)
 
     leads = SalesLead.objects.filter(
         customer=customer
@@ -446,9 +456,11 @@ def sales_customer_detail(request, customer_id):
             customer.save(update_fields=_sync_fields)
 
     # === REFERENCE PRICE for this customer's interest ===
+    # Bảng giá theo ROM và thông số máy chỉ có nghĩa với ngành bán thiết bị.
+    # Ngành khác bỏ qua luôn cả truy vấn, không chỉ ẩn ô hiển thị.
     ref_prices_for_customer = []
     interest_name = customer.product_interest_latest or ''
-    if interest_name:
+    if interest_name and vocab['show_device_specs']:
         normalized = _normalize_interest_text(interest_name)
         if normalized:
             # Try exact model match first (e.g. "iPhone 11" not "iPhone 11 Pro")
@@ -477,7 +489,7 @@ def sales_customer_detail(request, customer_id):
     # === PRODUCT SPEC for customer's interest ===
     from .product_models import ProductSpec
     product_spec = None
-    if interest_name:
+    if interest_name and vocab['show_device_specs']:
         # Try from linked product interest first
         if product_interests.exists():
             first_pi = product_interests.first()
@@ -491,8 +503,16 @@ def sales_customer_detail(request, customer_id):
                 product_spec = ProductSpec.objects.filter(product=product_match).first()
     # ProductSpec on the detail page is display-only; do not persist it into preferred_config.
 
+    fields = profile_fields(customer, vocab)
+    empty_count = sum(1 for field in fields if field['empty'])
+
     context = {
         'customer': customer,
+        'vocab': vocab,
+        'profile_fields': fields,
+        'filled_count': len(fields) - empty_count,
+        'empty_count': empty_count,
+        'lead_need_types': vocab['lead_need_types'] or SalesLead.NEED_TYPE_CHOICES,
         'leads': leads,
         'activities': activities,
         'quotes': quotes,

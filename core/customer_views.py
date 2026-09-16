@@ -109,8 +109,15 @@ def customer_list(request):
         page_number = request.GET.get('page')
         page_obj = paginator.get_page(page_number)
         
-        # Get unique sources for filter dropdown
-        sources = Customer.objects.values_list('source', flat=True).distinct()
+        # Danh sách nguồn cho bộ lọc, trong phạm vi công ty. Trước đây đọc
+        # Customer.objects.all() nên dropdown của một công ty liệt kê cả những
+        # nguồn chỉ tenant khác mới có.
+        sources = (
+            scope_queryset(Customer.objects.all(), request)
+            .exclude(source='')
+            .values_list('source', flat=True)
+            .distinct()
+        )
         
         # Prepare sort options for template (avoid string comparison in template)
         sort_options = [

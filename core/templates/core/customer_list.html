@@ -1,5 +1,5 @@
 {% extends "core/base.html" %}
-{% load static %}
+{% load static chat_filters %}
 
 {% block title %}Danh sách khách hàng - ARARBOTboard{% endblock %}
 {% block topbar_title %}Khách hàng{% endblock %}
@@ -37,7 +37,7 @@
                         <option value="">Tất cả nguồn</option>
                         {% for s in sources %}
                         {% if s %}
-                        <option value="{{ s }}" {% if s == current_source %}selected{% endif %}>{{ s }}</option>
+                        <option value="{{ s }}" {% if s == current_source %}selected{% endif %}>{{ s|customer_source_label }}</option>
                         {% endif %}
                         {% endfor %}
                     </select>
@@ -113,7 +113,7 @@
                                         {{ customer.name|default:"(Chưa có tên)" }}
                                     </a>
                                     {% if customer.source %}
-                                    <span class="source-pill">{{ customer.source }}</span>
+                                    <span class="source-pill">{{ customer.source|customer_source_label }}</span>
                                     {% endif %}
                                 </div>
                                 {% if customer.needs_latest %}
@@ -128,7 +128,7 @@
                                     </div>
                                     <div>
                                         <div class="contact-label">Địa chỉ</div>
-                                        <div class="contact-value">{{ customer.store|default:"-" }}</div>
+                                        <div class="contact-value">{{ customer.address|default:"-" }}</div>
                                     </div>
                                 </div>
                             </td>

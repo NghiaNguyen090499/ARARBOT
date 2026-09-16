@@ -700,10 +700,12 @@
             <h1 class="sales-title">Quản lý khách hàng & cơ hội bán hàng</h1>
             <p class="sales-subtitle">Theo dõi pipeline, leads, khách hàng — tất cả trên một màn hình.</p>
             <div class="sales-hero-actions">
+                {% if gsheet_master_url %}
                 <a href="{{ gsheet_master_url }}" target="_blank" rel="noopener"
                    class="export-btn export-btn--customers">
                     Google Sheet Master
                 </a>
+                {% endif %}
                 {% if gsheet_daily_url %}
                 <a href="{{ gsheet_daily_url }}" target="_blank" rel="noopener"
                    class="export-btn export-btn--leads">
@@ -713,7 +715,9 @@
                 <a href="{% url 'sales_export_csv' %}" class="export-btn">Export DB (.xlsx)</a>
                 <label class="export-btn export-btn--interactive" for="importCsvInput">Import CSV</label>
                 <input class="sr-only" type="file" id="importCsvInput" accept=".csv" onchange="importCsvFile(this)">
+                {% if gsheet_sync_enabled %}
                 <button type="button" class="export-btn export-btn--sync" data-action="sync-gsheet">Đồng bộ dữ liệu</button>
+                {% endif %}
                 <span id="importStatus" class="import-status" role="status" aria-live="polite"></span>
             </div>
         </div>

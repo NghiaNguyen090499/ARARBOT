@@ -10,6 +10,34 @@ register = template.Library()
 BOLD_PATTERN = re.compile(r"\*\*(.+?)\*\*")
 ATTACHMENT_PLACEHOLDERS = {'[Image]', '[Attachment]', '[No text]'}
 
+WORKSPACE_ROLE_LABELS = {
+    'admin': 'Chủ workspace',
+    'manager': 'Quản lý bot',
+    'agent': 'Nhân viên CSKH',
+    'viewer': 'Chỉ xem',
+}
+
+
+@register.filter(name='can_manage_workspace')
+def can_manage_workspace(user):
+    """Dùng cho điều hướng; quyền thật vẫn luôn được kiểm tra lại ở view/API."""
+    if not user or not getattr(user, 'is_authenticated', False):
+        return False
+    if getattr(user, 'is_superuser', False):
+        return True
+
+    from core.admin_models import get_user_company
+    from core.company_scope import can_manage_company
+
+    company = get_user_company(user)
+    return can_manage_company(user, company)
+
+
+@register.filter(name='workspace_role_label')
+def workspace_role_label(role):
+    role_key = getattr(role, 'role', role)
+    return WORKSPACE_ROLE_LABELS.get(str(role_key or ''), str(role_key or ''))
+
 
 def _format_basic_markdown(value: str) -> str:
     """Convert very simple markdown (**bold**) and newlines to HTML."""
@@ -133,3 +161,28 @@ def render_message_content(message):
         parts.append(str(render_message(text)))
 
     return mark_safe(''.join(parts))  # nosec
+
+
+# Nguồn của ``Customer`` là CharField tự do (không có choices) nên template
+# từng in thẳng mã ra trang: mỗi dòng trong /customers/ đeo một nhãn
+# "TRANSCRIPT_EXTRACTION". Người dùng không cần biết tên hàm nội bộ, họ cần
+# biết thông tin này từ đâu ra.
+CUSTOMER_SOURCE_LABELS = {
+    'transcript_extraction': 'Đọc từ hội thoại',
+    'flowise_webhook': 'Bot AI ghi nhận',
+    'manual': 'Nhập tay',
+    'import': 'Nhập từ file',
+    'widget': 'Widget website',
+    'facebook': 'Facebook',
+    'zalo': 'Zalo',
+    'web': 'Website',
+}
+
+
+@register.filter(name='customer_source_label')
+def customer_source_label(value):
+    """Nhãn tiếng Việt cho nguồn của một hồ sơ khách."""
+    code = str(value or '').strip().lower()
+    if not code:
+        return ''
+    return CUSTOMER_SOURCE_LABELS.get(code, code.replace('_', ' ').capitalize())

@@ -494,3 +494,66 @@ class CustomerDetailPageTests(IngestFixture):
 
         self.assertContains(response, 'trường đã có dữ liệu')
         self.assertContains(response, 'trường còn trống')
+
+
+class ListPageWordingTests(IngestFixture):
+    """Trang danh sách không được để lộ mã nội bộ hay trỏ sai dữ liệu."""
+
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.company_a.industry = 'healthcare'
+        cls.company_a.save(update_fields=['industry'])
+        cls.staff = User.objects.create_user(
+            username='list@test', email='list@test', password='pw-list-123456'
+        )
+        UserRole.objects.create(user=cls.staff, company=cls.company_a, role='manager')
+
+    def _client(self):
+        client = Client()
+        client.force_login(self.staff)
+        return client
+
+    def test_internal_source_code_is_not_shown_raw(self):
+        Customer.objects.create(
+            company=self.company_a,
+            conversation=self.conv_a,
+            name='Chị Lan',
+            source='transcript_extraction',
+        )
+
+        response = self._client().get(reverse('customer_list'))
+
+        self.assertContains(response, 'Đọc từ hội thoại')
+        # Mã vẫn được phép nằm trong value= của bộ lọc, nhưng không được hiện
+        # ra thành chữ cho người đọc.
+        self.assertNotContains(response, '>transcript_extraction<')
+
+    def test_address_column_shows_the_address_not_the_branch(self):
+        Customer.objects.create(
+            company=self.company_a,
+            conversation=self.conv_a,
+            name='Chị Lan',
+            address='12 Láng Hạ, Hà Nội',
+            store='chi-nhanh-1',
+        )
+
+        response = self._client().get(reverse('customer_list'))
+
+        self.assertContains(response, '12 Láng Hạ, Hà Nội')
+
+    def test_google_sheet_button_is_hidden_when_not_configured(self):
+        """
+        Nút này từng rơi về một spreadsheet cứng của bản triển khai gốc, nên
+        trên tenant khác nó mở đúng bảng tính của công ty khác.
+        """
+        response = self._client().get(reverse('sales_dashboard'))
+
+        self.assertNotContains(response, 'Google Sheet Master')
+        self.assertNotContains(response, 'docs.google.com/spreadsheets')
+
+    @override_settings(GSHEET_SPREADSHEET_URL='https://docs.google.com/spreadsheets/d/abc/edit')
+    def test_google_sheet_button_appears_once_configured(self):
+        response = self._client().get(reverse('sales_dashboard'))
+
+        self.assertContains(response, 'Google Sheet Master')

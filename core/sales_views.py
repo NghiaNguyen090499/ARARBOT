@@ -325,11 +325,13 @@ def sales_dashboard(request):
         'status_choices': SalesLead.STATUS_CHOICES,
         'need_choices': SalesLead.NEED_TYPE_CHOICES,
         'source_choices': SalesCustomer.SOURCE_CHOICES,
-        'gsheet_master_url': (
-            getattr(settings, 'GSHEET_SPREADSHEET_URL', '').strip()
-            or 'https://docs.google.com/spreadsheets/d/14iL3wz_8MpjMVY5rXUgBLAzFRGz1vUKTdR5fVzX_jeo/edit?gid=0#gid=0'
-        ),
+        # Không có URL mặc định cứng ở đây. Trước đây chỗ này rơi về một
+        # spreadsheet cụ thể của bản triển khai gốc, nên trên tenant khác nút
+        # "Google Sheet Master" mở đúng bảng tính của công ty khác.
+        'gsheet_master_url': getattr(settings, 'GSHEET_SPREADSHEET_URL', '').strip(),
         'gsheet_daily_url': getattr(settings, 'GSHEET_DAILY_SPREADSHEET_URL', '').strip(),
+        # Đồng bộ cần Apps Script endpoint; chưa cấu hình thì nút chỉ dẫn tới lỗi.
+        'gsheet_sync_enabled': bool(getattr(settings, 'GSHEET_WEBAPP_URL', '').strip()),
         'gsheet_sync_poll_timeout_ms': max(
             int(getattr(settings, 'GSHEET_SYNC_STATUS_POLL_TIMEOUT_SECONDS', 780)),
             60,

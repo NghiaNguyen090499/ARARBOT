@@ -32,6 +32,15 @@ class Command(BaseCommand):
             help='Dừng sau N hội thoại. Dùng để chạy thử trước khi quét cả kho.',
         )
         parser.add_argument(
+            '--create-contacts',
+            action='store_true',
+            help=(
+                'Mở hồ sơ cho cả khách chưa cho số điện thoại (định danh bằng '
+                'id kênh). Mặc định chỉ tạo mới khi đã có SĐT, nhưng hồ sơ đã '
+                'tồn tại thì luôn được cập nhật.'
+            ),
+        )
+        parser.add_argument(
             '--dry-run',
             action='store_true',
             help='Chỉ đọc và báo cáo, không ghi gì.',
@@ -41,7 +50,7 @@ class Command(BaseCommand):
         from datetime import timedelta
 
         from core.admin_models import Company
-        from core.customer_ingest import apply_profile
+        from core.customer_ingest import apply_profile, find_sales_customer
         from core.models import Conversation
         from core.profile_extraction import extract_profile
 
@@ -84,6 +93,7 @@ class Command(BaseCommand):
         with_phone = 0
         leads = 0
         failures = 0
+        skipped_no_phone = 0
 
         for conversation in conversations.iterator(chunk_size=200):
             scanned += 1
@@ -99,6 +109,18 @@ class Command(BaseCommand):
             found += 1
             if profile.get('phone'):
                 with_phone += 1
+
+            # Một cái tên hiển thị Facebook chưa phải khách hàng có thể chăm:
+            # sales không gọi được, không nhắn lại được ngoài kênh đó. Mặc định
+            # không biến mọi người từng nhắn tin thành một dòng trong /sales/;
+            # nhưng hồ sơ đã tồn tại thì vẫn được lấp thêm thông tin.
+            if not options['create_contacts'] and not profile.get('phone'):
+                existing = find_sales_customer(
+                    conversation.company, conversation=conversation
+                )
+                if existing is None:
+                    skipped_no_phone += 1
+                    continue
 
             if options['dry_run']:
                 continue
@@ -122,6 +144,11 @@ class Command(BaseCommand):
         self.stdout.write(f'Đã quét          {scanned}')
         self.stdout.write(f'Đọc ra hồ sơ     {found}')
         self.stdout.write(f'  trong đó có SĐT {with_phone}')
+        if skipped_no_phone:
+            self.stdout.write(
+                f'Bỏ qua (chưa có SĐT, chưa có hồ sơ) {skipped_no_phone}'
+                ' — dùng --create-contacts nếu muốn mở hồ sơ cho cả nhóm này'
+            )
         if options['dry_run']:
             self.stdout.write(self.style.WARNING('Chế độ thử — không ghi gì.'))
         else:

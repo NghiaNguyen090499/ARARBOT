@@ -14,6 +14,8 @@ from django.db.models import Q, Count, F, Sum
 from django.utils import timezone
 from datetime import timedelta
 
+from .company_scope import company_required, request_scope, scope_queryset
+from .permissions import require_sales_write
 from .sales_models import SalesCustomer, SalesLead, SalesActivity, PriceQuote, SalesProductInterest
 from .utils import format_local_datetime
 
@@ -92,6 +94,7 @@ def _customer_activity_range_filter(start=None, end=None):
 
 
 @login_required
+@company_required
 @require_http_methods(["GET"])
 def sales_dashboard(request):
     """
@@ -129,8 +132,13 @@ def sales_dashboard(request):
             pass
 
     # === STATS ===
-    customers_base = SalesCustomer.objects.all()
-    leads_base = SalesLead.objects.all()
+    # Tenant scoping: mọi truy vấn đi qua scope_queryset (fail-closed) thay vì
+    # Model.objects.all(), giống customer_views và các view vận hành khác.
+    customers_all = scope_queryset(SalesCustomer.objects.all(), request)
+    leads_all = scope_queryset(SalesLead.objects.all(), request)
+
+    customers_base = customers_all
+    leads_base = leads_all
 
     if filter_date_start or filter_date_end:
         customers_base = customers_base.filter(
@@ -141,30 +149,40 @@ def sales_dashboard(request):
     if filter_date_end:
         leads_base = leads_base.filter(created_at__lte=filter_date_end)
 
-    total_customers = customers_base.count()
-    total_leads = leads_base.count()
-    open_leads = leads_base.exclude(status__in=('won', 'lost', 'dormant')).count()
-    won_leads = leads_base.filter(status='won').count()
+    # Trang này từng chạy hơn 20 lệnh COUNT riêng lẻ (mỗi KPI một round-trip).
+    # Gộp về một aggregate cho mỗi gốc queryset: cùng con số, ít truy vấn hơn.
+    week_ago = timezone.now() - timedelta(days=7)
 
-    # Pipeline counts
-    pipeline = []
-    for status_code, status_label in SalesLead.STATUS_CHOICES:
-        count = leads_base.filter(status=status_code).count()
-        pipeline.append({
+    lead_stats = leads_base.aggregate(
+        total=Count('id'),
+        won=Count('id', filter=Q(status='won')),
+        open=Count('id', filter=~Q(status__in=SalesLead.CLOSED_STATUS_VALUES)),
+        revenue=Sum('deal_value', filter=Q(status='won', deal_value__isnull=False)),
+        **{
+            f'status_{code}': Count('id', filter=Q(status=code))
+            for code, _ in SalesLead.STATUS_CHOICES
+        },
+    )
+
+    total_leads = lead_stats['total'] or 0
+    won_leads = lead_stats['won'] or 0
+    open_leads = lead_stats['open'] or 0
+    total_revenue = lead_stats['revenue'] or 0
+
+    pipeline = [
+        {
             'code': status_code,
             'label': status_label,
-            'count': count,
-        })
+            'count': lead_stats.get(f'status_{status_code}') or 0,
+        }
+        for status_code, status_label in SalesLead.STATUS_CHOICES
+    ]
 
-    # Revenue
-    total_revenue = leads_base.filter(
-        status='won', deal_value__isnull=False
-    ).aggregate(total=Sum('deal_value'))['total'] or 0
-
-    # Recent 7 days
-    week_ago = timezone.now() - timedelta(days=7)
-    new_leads_7d = SalesLead.objects.filter(created_at__gte=week_ago).count()
-    new_customers_7d = SalesCustomer.objects.filter(created_at__gte=week_ago).count()
+    # new_leads_7d cố ý bỏ qua filter ngày của bộ lọc trang, nên tính trên gốc
+    # chưa filter (đã scope theo company).
+    new_leads_7d = leads_all.filter(created_at__gte=week_ago).count()
+    total_customers = customers_base.count()
+    new_customers_7d = customers_all.filter(created_at__gte=week_ago).count()
 
     # === CUSTOMERS LIST ===
     customers_qs = customers_base.annotate(
@@ -215,7 +233,7 @@ def sales_dashboard(request):
     today_end = today_start + timedelta(days=1)
     open_statuses = ('new', 'contacted', 'qualified', 'proposal', 'negotiation', 'deposit')
 
-    active_leads = SalesLead.objects.filter(
+    active_leads = leads_all.filter(
         status__in=open_statuses
     ).select_related('customer', 'assigned_to')
 
@@ -242,22 +260,36 @@ def sales_dashboard(request):
         key=lambda l: -l.lead_score
     )[:8]
 
+    # Ba lệnh COUNT trên cùng một gốc -> một aggregate.
+    task_counts = active_leads.aggregate(
+        overdue=Count('id', filter=Q(next_follow_up__lt=now)),
+        today_followups=Count(
+            'id',
+            filter=Q(next_follow_up__lt=today_end, next_follow_up__gte=now),
+        ),
+        uncontacted=Count('id', filter=Q(status='new')),
+    )
     workspace_counts = {
-        'today_followups': today_followups_qs.count(),
-        'overdue': overdue_leads_qs.count(),
-        'uncontacted': uncontacted_leads_qs.count(),
+        'today_followups': task_counts['today_followups'] or 0,
+        'overdue': task_counts['overdue'] or 0,
+        'uncontacted': task_counts['uncontacted'] or 0,
         'hot': len(hot_leads_list),
     }
 
     # === KPI ===
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-    leads_this_month = SalesLead.objects.filter(created_at__gte=month_start)
-    won_this_month = leads_this_month.filter(status='won').count()
-    total_leads_month = leads_this_month.count()
+    month_stats = leads_all.aggregate(
+        total_month=Count('id', filter=Q(created_at__gte=month_start)),
+        won_month=Count('id', filter=Q(created_at__gte=month_start, status='won')),
+        revenue_month=Sum(
+            'deal_value',
+            filter=Q(status='won', closed_at__gte=month_start, deal_value__isnull=False),
+        ),
+    )
+    won_this_month = month_stats['won_month'] or 0
+    total_leads_month = month_stats['total_month'] or 0
     conversion_rate = round((won_this_month / total_leads_month * 100), 1) if total_leads_month > 0 else 0
-    revenue_month = SalesLead.objects.filter(
-        status='won', closed_at__gte=month_start, deal_value__isnull=False
-    ).aggregate(total=Sum('deal_value'))['total'] or 0
+    revenue_month = month_stats['revenue_month'] or 0
 
     context = {
         # Stats
@@ -307,13 +339,18 @@ def sales_dashboard(request):
 
 
 @login_required
+@company_required
 @require_http_methods(["GET"])
 def sales_customer_detail(request, customer_id):
     """
     Chi tiết 1 KH Sales: info, leads, activities, quotes
     URL: /sales/customer/<uuid>/
     """
-    customer = get_object_or_404(SalesCustomer, id=customer_id)
+    # Lấy trong phạm vi công ty: một id thuộc tenant khác trả 404, không 200.
+    customer = get_object_or_404(
+        scope_queryset(SalesCustomer.objects.all(), request),
+        id=customer_id,
+    )
 
     leads = SalesLead.objects.filter(
         customer=customer
@@ -478,6 +515,7 @@ def sales_customer_detail(request, customer_id):
 
 
 @login_required
+@company_required
 @require_http_methods(["GET"])
 def sales_lead_detail(request, lead_id):
     """
@@ -485,7 +523,10 @@ def sales_lead_detail(request, lead_id):
     URL: /sales/lead/<uuid>/
     """
     lead = get_object_or_404(
-        SalesLead.objects.select_related('customer', 'product', 'assigned_to'),
+        scope_queryset(
+            SalesLead.objects.select_related('customer', 'product', 'assigned_to'),
+            request,
+        ),
         id=lead_id
     )
 
@@ -513,6 +554,7 @@ def sales_lead_detail(request, lead_id):
 # ==================================================================
 
 @login_required
+@company_required
 def sales_export_csv(request):
     """
     GET /sales/export-csv/
@@ -520,7 +562,7 @@ def sales_export_csv(request):
     """
     from django.http import HttpResponse
     from openpyxl import Workbook
-    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side, numbers
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
     from openpyxl.utils import get_column_letter
 
     wb = Workbook()
@@ -580,7 +622,7 @@ def sales_export_csv(request):
         ws.column_dimensions[get_column_letter(col_idx)].width = width
 
     # ── Data ──
-    customers = SalesCustomer.objects.all().order_by(
+    customers = scope_queryset(SalesCustomer.objects.all(), request).order_by(
         F('last_contact_at').desc(nulls_last=True),
         F('updated_at').desc(nulls_last=True),
     )
@@ -683,9 +725,14 @@ def sales_export_csv(request):
 
 
 @login_required
+@company_required
 @require_http_methods(["POST"])
 def sales_sync_gsheet(request):
     """POST /sales/sync-gsheet/ — Start async sync for master + daily workbook"""
+    denied = require_sales_write(request)
+    if denied is not None:
+        return denied
+
     from .gsheet_sync import start_sheet_targets_background
     try:
         result = start_sheet_targets_background()
@@ -699,9 +746,14 @@ def sales_sync_gsheet(request):
 
 
 @login_required
+@company_required
 @require_http_methods(["POST"])
 def sales_sync_gsheet_master(request):
     """POST /sales/sync-gsheet/master/ — Start async sync for the master workbook"""
+    denied = require_sales_write(request)
+    if denied is not None:
+        return denied
+
     from .gsheet_sync import start_master_sync_background
     try:
         result = start_master_sync_background()
@@ -715,9 +767,14 @@ def sales_sync_gsheet_master(request):
 
 
 @login_required
+@company_required
 @require_http_methods(["POST"])
 def sales_sync_gsheet_daily(request):
     """POST /sales/sync-gsheet/daily/ — Start async sync for the daily workbook"""
+    denied = require_sales_write(request)
+    if denied is not None:
+        return denied
+
     from .gsheet_sync import start_daily_sync_background
     try:
         result = start_daily_sync_background()
@@ -731,6 +788,7 @@ def sales_sync_gsheet_daily(request):
 
 
 @login_required
+@company_required
 @require_http_methods(["GET"])
 def sales_sync_gsheet_daily_status(request):
     """GET /sales/sync-gsheet/daily/status/ — Read async status for the daily workbook"""
@@ -747,6 +805,7 @@ def sales_sync_gsheet_daily_status(request):
 
 
 @login_required
+@company_required
 @require_http_methods(["GET"])
 def sales_sync_gsheet_status(request):
     """GET /sales/sync-gsheet/status/ — Read async status for the combined Google Sheet sync"""
@@ -763,6 +822,7 @@ def sales_sync_gsheet_status(request):
 
 
 @login_required
+@company_required
 @require_http_methods(["POST"])
 def sales_import_csv(request):
     """
@@ -772,6 +832,20 @@ def sales_import_csv(request):
     import csv
     import io
     from django.http import JsonResponse
+
+    denied = require_sales_write(request)
+    if denied is not None:
+        return denied
+
+    company, _sees_all = request_scope(request)
+    # Import là thao tác ghi, nên phải biết ghi vào workspace nào. Quản trị
+    # viên đang xem toàn hệ thống chưa chọn workspace thì không có câu trả lời,
+    # và đoán bừa sẽ sinh ra hồ sơ không thuộc về ai — vô hình với mọi nhân sự.
+    if company is None:
+        return JsonResponse({
+            'ok': False,
+            'error': 'Hãy chọn một workspace cụ thể ở thanh bên trước khi import.',
+        }, status=409)
 
     csv_file = request.FILES.get('csv_file')
     if not csv_file:
@@ -856,15 +930,22 @@ def sales_import_csv(request):
 
         try:
             if phone:
+                # Tra theo cả công ty lẫn SĐT. ``update_or_create(phone=...)``
+                # trần sẽ trúng hồ sơ cùng số của workspace khác rồi ghi đè lên
+                # đó — SĐT chỉ duy nhất trong phạm vi một công ty.
                 obj, is_created = SalesCustomer.objects.update_or_create(
+                    company=company,
                     phone=phone,
-                    defaults=data
+                    defaults=dict(data),
                 )
             else:
-                # No phone — create with a placeholder
+                # Không có SĐT thì để trống, định danh bổ sung sau khi khách
+                # cho số. Chỗ này từng sinh SĐT giả dạng "unknown_5_142233":
+                # rác vĩnh viễn trong dữ liệu và trong cả Google Sheet.
                 obj = SalesCustomer.objects.create(
-                    phone=f"unknown_{i}_{timezone.now().strftime('%H%M%S')}",
-                    **data
+                    company=company,
+                    phone='',
+                    **dict(data),
                 )
                 is_created = True
 

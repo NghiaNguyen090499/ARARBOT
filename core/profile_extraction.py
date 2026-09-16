@@ -1,0 +1,290 @@
+"""
+Đọc hồ sơ khách ra từ chính transcript hội thoại.
+
+Đây là nguồn dữ liệu thứ hai cho ``/customers/`` và ``/sales/``, đứng độc lập
+với webhook Flowise. Lý do cần nó: đường nạp cũ phụ thuộc vào việc agent Flowise
+của từng tenant có được cấu hình gọi ngược về ``/flowise/webhook/`` hay không -
+một thiết lập nằm ngoài repo. Bản triển khai nào quên thì hai trang đó trống
+rỗng dù hội thoại vẫn chảy về đều đặn.
+
+Hai backend:
+
+* ``rules``  - dò SĐT và tên bằng biểu thức chính quy trên lời khách. Không gọi
+  ra ngoài, không tốn gì, chạy được ngay. Bắt được phần lớn giá trị vì số điện
+  thoại thường xuất hiện nguyên văn trong tin nhắn.
+* ``claude`` - thêm một lượt gọi Claude với JSON schema để lấy nhu cầu, dịch vụ
+  quan tâm và mức độ khẩn - những thứ quy tắc không đọc được.
+
+Việc trích xuất cố ý **không** nằm trong đường trả lời khách: đường đó đã tốn
+15 giây mỗi lượt gọi Flowise và đang gặp 409 khi các lượt chồng nhau. Chậm vài
+phút không sao, mất dữ liệu mới là vấn đề.
+"""
+import json
+import logging
+import re
+
+from django.conf import settings
+
+from .lead_capture import normalize_phone
+
+logger = logging.getLogger(__name__)
+
+# Ứng viên số điện thoại trong văn bản tự do: cho phép dấu cách/chấm/gạch giữa
+# các chữ số vì khách hay gõ "09 12 34 56 78". normalize_phone() mới là nơi
+# quyết định nó có phải số Việt Nam hợp lệ hay không.
+PHONE_CANDIDATE_RE = re.compile(r'(?<![\d])(?:\+?84|0)[\d\s.\-]{8,14}(?![\d])')
+
+# Chỉ nhận tên khi khách tự xưng rõ ràng. Đoán tên từ câu bất kỳ sai nhiều hơn
+# đúng, và một cái tên sai còn tệ hơn ô trống: sales sẽ gọi khách bằng tên
+# người khác.
+NAME_PATTERNS = (
+    re.compile(
+        r'\b(?:t[êe]n\s+(?:t[ôo]i|m[ìi]nh|em|anh|ch[ịi])\s+l[àa]|'
+        r'(?:t[ôo]i|m[ìi]nh|em|anh|ch[ịi])\s+t[êe]n\s+(?:l[àa]\s+)?|'
+        r't[êe]n\s+l[àa])\s*([^\n,.!?;]{2,40})',
+        re.IGNORECASE,
+    ),
+)
+
+NAME_REJECT_RE = re.compile(r'[\d@/\\]')
+
+INTENT_CHOICES = (
+    'mua_hang',
+    'tu_van',
+    'hoi_gia',
+    'dat_lich',
+    'sua_chua',
+    'bao_hanh',
+    'khieu_nai',
+    'khac',
+)
+
+URGENCY_CHOICES = ('thap', 'trung_binh', 'cao')
+
+PROFILE_JSON_SCHEMA = {
+    'type': 'object',
+    'properties': {
+        'name': {
+            'type': 'string',
+            'description': 'Họ tên khách hàng. Chuỗi rỗng nếu khách chưa nói tên.',
+        },
+        'phone': {
+            'type': 'string',
+            'description': 'Số điện thoại khách cung cấp. Chuỗi rỗng nếu chưa có.',
+        },
+        'address': {
+            'type': 'string',
+            'description': 'Địa chỉ hoặc khu vực của khách. Chuỗi rỗng nếu chưa có.',
+        },
+        'interests': {
+            'type': 'array',
+            'items': {'type': 'string'},
+            'description': 'Sản phẩm hoặc dịch vụ khách đang quan tâm, theo lời khách.',
+        },
+        'need_text': {
+            'type': 'string',
+            'description': 'Một câu tóm tắt nhu cầu thực sự của khách.',
+        },
+        'intent': {
+            'type': 'string',
+            'enum': list(INTENT_CHOICES),
+            'description': 'Ý định chính của khách trong hội thoại này.',
+        },
+        'urgency': {
+            'type': 'string',
+            'enum': list(URGENCY_CHOICES),
+            'description': 'Mức độ khẩn thiết của khách.',
+        },
+    },
+    'required': ['name', 'phone', 'address', 'interests', 'need_text', 'intent', 'urgency'],
+    'additionalProperties': False,
+}
+
+EXTRACTION_SYSTEM_PROMPT = (
+    'Bạn đọc một đoạn hội thoại giữa khách hàng và nhân viên tư vấn, rồi rút ra '
+    'hồ sơ khách theo schema được yêu cầu.\n\n'
+    'Nguyên tắc:\n'
+    '- Chỉ ghi những gì khách thực sự nói. Không suy diễn, không điền hộ.\n'
+    '- Thông tin nào khách chưa cung cấp thì để chuỗi rỗng hoặc mảng rỗng.\n'
+    '- Lấy thông tin từ lời của KHÁCH, không lấy từ lời tư vấn viên.\n'
+    '- Khi khách đổi ý giữa chừng, lấy thông tin mới nhất.'
+)
+
+
+def empty_profile():
+    """Hồ sơ rỗng - hình dạng chuẩn mà mọi backend phải trả về."""
+    return {
+        'name': '',
+        'phone': '',
+        'address': '',
+        'interests': [],
+        'need_text': '',
+        'intent': '',
+        'urgency': '',
+        'backend': '',
+    }
+
+
+def conversation_messages(conversation, limit=None):
+    """Các tin nhắn gần nhất của hội thoại, theo thứ tự thời gian."""
+    from .models import Message
+
+    limit = limit or getattr(settings, 'PROFILE_EXTRACTION_MAX_MESSAGES', 40)
+    recent = list(
+        Message.objects.filter(session_id=conversation.session_id)
+        .order_by('-ts')
+        .values('direction', 'text')[:limit]
+    )
+    recent.reverse()
+    return [m for m in recent if (m.get('text') or '').strip()]
+
+
+def build_transcript(messages):
+    """Transcript dạng text để đưa cho mô hình."""
+    lines = []
+    for message in messages:
+        who = 'Khách' if message.get('direction') == 'in' else 'Tư vấn'
+        lines.append(f"{who}: {message['text'].strip()}")
+    return '\n'.join(lines)
+
+
+def _clean_name(raw):
+    """Chuẩn hoá tên bắt được từ quy tắc; trả '' nếu trông không giống tên."""
+    name = re.sub(r'\s+', ' ', str(raw or '')).strip(' -–—:,.')
+    if not name or len(name) < 2 or len(name) > 40:
+        return ''
+    if NAME_REJECT_RE.search(name):
+        return ''
+    # "tôi tên là gì" / "mình tên gì vậy" - câu hỏi, không phải tên.
+        # (giữ danh sách ngắn, chỉ chặn những trường hợp thấy thật)
+    if name.lower() in {'gì', 'gi', 'chi', 'chị', 'j'}:
+        return ''
+    return name
+
+
+def extract_with_rules(messages):
+    """
+    Dò SĐT và tên từ lời khách, không gọi ra ngoài.
+
+    Lấy giá trị **mới nhất**: khách đọc lại số vì gõ nhầm lần đầu là chuyện
+    thường, và lần sau mới là lần đúng.
+    """
+    profile = empty_profile()
+    profile['backend'] = 'rules'
+
+    inbound = [m for m in messages if m.get('direction') == 'in']
+    for message in inbound:
+        text = message['text']
+
+        for candidate in PHONE_CANDIDATE_RE.findall(text):
+            phone = normalize_phone(candidate)
+            if phone:
+                profile['phone'] = phone
+
+        for pattern in NAME_PATTERNS:
+            match = pattern.search(text)
+            if match:
+                name = _clean_name(match.group(1))
+                if name:
+                    profile['name'] = name
+
+    return profile
+
+
+def extract_with_claude(transcript):
+    """
+    Nhờ Claude đọc transcript và trả về hồ sơ đúng schema.
+
+    Dùng structured output nên JSON luôn hợp lệ, không phải gỡ chuỗi bằng tay.
+    Effort để ``low``: đây là tác vụ trích xuất đơn giản chạy nền cho từng hội
+    thoại, không cần suy luận sâu và không đáng trả giá của mức cao hơn.
+
+    Trả ``None`` khi chưa cấu hình hoặc khi gọi lỗi - nơi gọi sẽ dùng kết quả
+    quy tắc, chứ không để cả tác vụ chết theo.
+    """
+    api_key = getattr(settings, 'ANTHROPIC_API_KEY', '')
+    if not api_key:
+        logger.warning('PROFILE_EXTRACTION_BACKEND=claude nhưng thiếu ANTHROPIC_API_KEY')
+        return None
+
+    try:
+        import anthropic
+    except ImportError:
+        logger.warning('Thiếu gói anthropic; cài đặt hoặc đổi PROFILE_EXTRACTION_BACKEND=rules')
+        return None
+
+    client = anthropic.Anthropic(api_key=api_key)
+    try:
+        response = client.messages.create(
+            model=getattr(settings, 'PROFILE_EXTRACTION_MODEL', 'claude-opus-5'),
+            max_tokens=2000,
+            system=EXTRACTION_SYSTEM_PROMPT,
+            messages=[{'role': 'user', 'content': transcript}],
+            output_config={
+                'effort': 'low',
+                'format': {'type': 'json_schema', 'schema': PROFILE_JSON_SCHEMA},
+            },
+        )
+    except Exception:
+        logger.exception('Gọi Claude để trích xuất hồ sơ thất bại')
+        return None
+
+    if response.stop_reason == 'refusal':
+        logger.warning('Claude từ chối trích xuất hồ sơ: %s', response.stop_details)
+        return None
+
+    text = next((block.text for block in response.content if block.type == 'text'), '')
+    try:
+        data = json.loads(text)
+    except (TypeError, ValueError):
+        logger.warning('Claude trả về JSON không đọc được khi trích xuất hồ sơ')
+        return None
+
+    profile = empty_profile()
+    profile['backend'] = 'claude'
+    profile['name'] = str(data.get('name') or '').strip()
+    profile['phone'] = str(data.get('phone') or '').strip()
+    profile['address'] = str(data.get('address') or '').strip()
+    interests = data.get('interests') or []
+    profile['interests'] = [
+        str(item).strip() for item in interests if str(item or '').strip()
+    ][:10]
+    profile['need_text'] = str(data.get('need_text') or '').strip()
+    intent = str(data.get('intent') or '').strip()
+    profile['intent'] = intent if intent in INTENT_CHOICES else ''
+    urgency = str(data.get('urgency') or '').strip()
+    profile['urgency'] = urgency if urgency in URGENCY_CHOICES else ''
+    return profile
+
+
+def extract_profile(conversation):
+    """
+    Hồ sơ đọc được từ hội thoại này, hoặc ``None`` nếu không có gì dùng được.
+
+    Quy tắc chạy trước và luôn chạy; backend ``claude`` chỉ bổ sung những
+    trường quy tắc không đọc được. SĐT do quy tắc tìm ra được ưu tiên vì nó
+    khớp nguyên văn với tin nhắn, không phải kết quả suy đoán.
+    """
+    messages = conversation_messages(conversation)
+    if not messages:
+        return None
+
+    profile = extract_with_rules(messages)
+
+    backend = getattr(settings, 'PROFILE_EXTRACTION_BACKEND', 'rules')
+    if backend == 'claude':
+        enriched = extract_with_claude(build_transcript(messages))
+        if enriched is not None:
+            rule_phone = profile['phone']
+            profile.update(enriched)
+            if rule_phone:
+                profile['phone'] = rule_phone
+            if not profile['name']:
+                profile['name'] = extract_with_rules(messages)['name']
+
+    if not any(
+        profile[field]
+        for field in ('phone', 'name', 'address', 'interests', 'need_text', 'intent')
+    ):
+        return None
+    return profile

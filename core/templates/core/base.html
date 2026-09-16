@@ -68,6 +68,31 @@
                 </span>
             </a>
 
+            {% comment %} Phạm vi dữ liệu phải nhìn thấy được: trang trống vì chọn
+               nhầm workspace và trang trống vì chưa có dữ liệu trông y hệt nhau.
+            {% endcomment %}
+            <div class="app-ws" title="Phạm vi dữ liệu đang xem">
+                <span class="app-ws-eyebrow">Workspace</span>
+                {% if workspace_switchable %}
+                <form method="post" action="{% url 'workspace_switch' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <label class="sr-only" for="wsSelect">Chọn workspace đang xem</label>
+                    <select class="app-ws-select" id="wsSelect" name="company" onchange="this.form.submit()">
+                        {% if workspace_can_see_all %}
+                        <option value="__all__"{% if workspace_sees_all %} selected{% endif %}>Tất cả công ty</option>
+                        {% endif %}
+                        {% for ws in workspace_options %}
+                        <option value="{{ ws.id }}"{% if workspace_company.id == ws.id %} selected{% endif %}>{{ ws.name }}</option>
+                        {% endfor %}
+                    </select>
+                    <noscript><button class="app-ws-go" type="submit">Đổi</button></noscript>
+                </form>
+                {% else %}
+                <span class="app-ws-static{% if not workspace_company %} app-ws-static--none{% endif %}">{{ workspace_label }}</span>
+                {% endif %}
+            </div>
+
             <nav class="app-nav" aria-label="Điều hướng chính">
 
                 <div class="app-nav-group">

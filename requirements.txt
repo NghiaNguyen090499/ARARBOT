@@ -4,8 +4,15 @@ requests==2.33.0
 django-cors-headers==4.6.0
 channels==4.0.0
 channels-redis==4.1.0
+redis==5.0.8
 daphne==4.0.0
 gunicorn==22.0.0
 uvicorn[standard]==0.30.6
 psycopg[binary]==3.2.3
 celery==5.4.0
+openpyxl==3.1.5
+pypdf==5.7.0
+python-docx==1.2.0
+
+# Trích xuất hồ sơ khách từ transcript (PROFILE_EXTRACTION_BACKEND=claude).
+anthropic==1.6.0

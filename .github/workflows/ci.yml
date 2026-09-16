@@ -46,6 +46,9 @@ jobs:
           SECURE_SSL_REDIRECT: "True"
           SESSION_COOKIE_SECURE: "True"
           CSRF_COOKIE_SECURE: "True"
+          # Required by the ararbot.W003 check: canonical URLs must not depend
+          # on the incoming Host header in production.
+          SEO_CANONICAL_HOST: https://ci.example.com
         run: python manage.py check --deploy --fail-level WARNING
 
       - name: Unit tests
@@ -53,6 +56,48 @@ jobs:
           ENVIRONMENT: development
           DEBUG: "True"
         run: python manage.py test core.tests -v 2
+
+      # Runs separately from core.tests so a tenant-isolation regression is
+      # obvious in the job list rather than buried in a 3000-line test module.
+      - name: Sales tenant isolation tests
+        env:
+          ENVIRONMENT: development
+          DEBUG: "True"
+        run: python manage.py test core.test_sales -v 2
+
+      # Đường nạp hồ sơ khách: định danh, ranh giới tenant, trích xuất transcript.
+      - name: Customer ingest tests
+        env:
+          ENVIRONMENT: development
+          DEBUG: "True"
+        run: python manage.py test core.test_customer_ingest -v 2
+
+      # Phạm vi workspace: mặc định của quản trị viên và quyền đổi workspace.
+      - name: Workspace scope tests
+        env:
+          ENVIRONMENT: development
+          DEBUG: "True"
+        run: python manage.py test core.test_workspace_scope -v 2
+
+      - name: Migrations are in sync with models
+        env:
+          ENVIRONMENT: development
+          DEBUG: "True"
+        run: python manage.py makemigrations --check --dry-run
+
+      # Catches a missing static reference or a stray backup file before deploy.
+      # Backup/editor patterns are excluded by chatdash/staticfiles.py.
+      - name: Collect static
+        env:
+          ENVIRONMENT: development
+          DEBUG: "True"
+        run: |
+          python manage.py collectstatic --noinput
+          if find staticfiles -name '*.bak*' -o -name '*.orig' -o -name '*~' | grep -q .; then
+            echo "::error::backup files reached staticfiles/ - they would be served publicly"
+            find staticfiles -name '*.bak*' -o -name '*.orig' -o -name '*~'
+            exit 1
+          fi
 
       - name: SAST (Bandit)
         run: bandit -r chatdash core -x core/migrations,core/static,core/templates -ll

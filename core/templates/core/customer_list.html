@@ -1,7 +1,8 @@
 {% extends "core/base.html" %}
 {% load static %}
 
-{% block title %}Danh sách khách hàng - ChatDashboard{% endblock %}
+{% block title %}Danh sách khách hàng - ARARBOTboard{% endblock %}
+{% block topbar_title %}Khách hàng{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/customer.css' %}">
@@ -211,8 +212,16 @@
 
             {% else %}
             <div class="no-data">
-                <h3>Không tìm thấy khách hàng</h3>
+                {% if query or current_source or has_phone or has_interest or product_search %}
+                <h3>Không có khách hàng khớp bộ lọc</h3>
+                <p>Trong phạm vi <strong>{{ workspace_label }}</strong>.</p>
                 <a href="{% url 'customer_list' %}" class="btn btn-secondary">Xóa bộ lọc</a>
+                {% else %}
+                <h3>Chưa có khách hàng nào trong {{ workspace_label }}</h3>
+                <p>Hồ sơ khách được tạo tự động khi hệ thống đọc được tên, số điện thoại
+                   hoặc nhu cầu từ hội thoại.{% if workspace_switchable %} Nếu bạn đang tìm dữ liệu
+                   của đơn vị khác, hãy đổi workspace ở thanh bên.{% endif %}</p>
+                {% endif %}
             </div>
             {% endif %}
         </div>

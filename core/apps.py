@@ -6,9 +6,13 @@ class CoreConfig(AppConfig):
     name = 'core'
 
     def ready(self):
+        # Register project-specific deploy checks (manage.py check --deploy)
+        from . import checks  # noqa: F401
+
         # Register signals for daily activity history + Google Sheet sync
         from django.db.models.signals import post_save
         from django.db import transaction
+        from .models import Message
         from .sales_models import SalesCustomer, SalesLead
         from .gsheet_sync import GSHEET_WEBAPP_URL, record_customer_daily_activity_by_id
 
@@ -60,6 +64,41 @@ class CoreConfig(AppConfig):
                 weak=False,
                 dispatch_uid='core.saleslead.gsheet_sync',
             )
+
+        def inbound_message_signal(sender, instance, created, **kwargs):
+            """
+            Tin khách gửi vào là tín hiệu duy nhất chắc chắn có ở mọi kênh.
+
+            Treo đường nạp hồ sơ vào đây thay vì vào từng webhook: Facebook,
+            Zalo, widget và API đều đi qua Message, nên không kênh nào bị bỏ
+            sót khi thêm kênh mới. Tin do nhân viên/bot gửi ra không mang thông
+            tin khách nên không kích hoạt.
+            """
+            if not created or instance.direction != 'in':
+                return
+
+            def _enqueue():
+                try:
+                    from .tasks import schedule_profile_extraction
+
+                    schedule_profile_extraction(instance.session_id)
+                except Exception:
+                    import logging
+
+                    logging.getLogger(__name__).warning(
+                        'Không hẹn được lượt trích xuất hồ sơ: session_id=%s',
+                        instance.session_id,
+                        exc_info=True,
+                    )
+
+            transaction.on_commit(_enqueue)
+
+        post_save.connect(
+            inbound_message_signal,
+            sender=Message,
+            weak=False,
+            dispatch_uid='core.message.profile_extraction',
+        )
 
         post_save.connect(
             lead_created_signal,

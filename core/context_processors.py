@@ -1,0 +1,112 @@
+"""Template context shared by every page."""
+from django.conf import settings
+from django.templatetags.static import static
+
+
+def _absolute(url, canonical_host, request):
+    """
+    Biến một đường dẫn thành URL tuyệt đối.
+
+    ``og:image`` bắt buộc phải là URL tuyệt đối — Facebook và Zalo không giải
+    được đường dẫn tương đối, và im lặng bỏ qua thẻ đó chứ không báo lỗi. Nên
+    settings được phép khai đường dẫn static ngắn gọn, còn việc ghép host làm ở
+    đây, một chỗ duy nhất.
+    """
+    if not url:
+        return ""
+    if url.startswith(("http://", "https://", "//")):
+        return url
+    if not url.startswith("/"):
+        url = static(url)
+    if canonical_host:
+        return canonical_host.rstrip("/") + url
+    return request.build_absolute_uri(url)
+
+
+def seo(request):
+    """Defaults for the ``{% block meta %}`` section in core/base.html.
+
+    Per-page templates override the individual blocks; these are the fallbacks
+    so no page ever ships without a description or a canonical URL.
+    """
+    canonical_host = (getattr(settings, "SEO_CANONICAL_HOST", "") or "").strip()
+    if canonical_host and not canonical_host.startswith(("http://", "https://")):
+        canonical_host = f"https://{canonical_host}"
+
+    if canonical_host:
+        canonical_url = canonical_host.rstrip("/") + request.path
+    else:
+        canonical_url = request.build_absolute_uri(request.path)
+
+    image = _absolute(
+        (getattr(settings, "SEO_DEFAULT_OG_IMAGE", "") or "").strip(),
+        canonical_host,
+        request,
+    )
+    width = int(getattr(settings, "SEO_DEFAULT_OG_IMAGE_WIDTH", 0) or 0)
+    height = int(getattr(settings, "SEO_DEFAULT_OG_IMAGE_HEIGHT", 0) or 0)
+
+    # Chọn kiểu thẻ Twitter theo tỉ lệ ảnh thật, không theo việc "có ảnh hay
+    # không". Ảnh vuông đặt trong khung summary_large_image sẽ bị cắt hai đầu;
+    # khung summary vuông mới hiển thị đúng.
+    if image and width and height and width / height >= 1.5:
+        twitter_card = "summary_large_image"
+    elif image:
+        twitter_card = "summary"
+    else:
+        twitter_card = "summary"
+
+    return {
+        "seo_site_name": getattr(settings, "SEO_SITE_NAME", "ARARBOT"),
+        "seo_default_title": getattr(settings, "SEO_DEFAULT_TITLE", "Quản lý hội thoại đa kênh"),
+        "seo_default_description": getattr(settings, "SEO_DEFAULT_DESCRIPTION", ""),
+        "seo_canonical_url": canonical_url,
+        "seo_default_image": image,
+        "seo_default_image_width": width,
+        "seo_default_image_height": height,
+        "seo_twitter_card": twitter_card,
+        "seo_locale": getattr(settings, "SEO_LOCALE", "vi_VN"),
+        "seo_twitter_site": getattr(settings, "SEO_TWITTER_SITE", ""),
+        "google_site_verification": getattr(settings, "GOOGLE_SITE_VERIFICATION", ""),
+        "bing_site_verification": getattr(settings, "BING_SITE_VERIFICATION", ""),
+        "analytics_provider": getattr(settings, "ANALYTICS_PROVIDER", ""),
+        "ga4_measurement_id": getattr(settings, "GA4_MEASUREMENT_ID", ""),
+        "plausible_domain": getattr(settings, "PLAUSIBLE_DOMAIN", ""),
+        "plausible_src": getattr(settings, "PLAUSIBLE_SRC", ""),
+    }
+
+
+def workspace(request):
+    """
+    Workspace đang xem, cho bộ chọn trên thanh điều hướng.
+
+    Phạm vi dữ liệu trước đây hoàn toàn vô hình: tài khoản bị gán vào một
+    không gian rỗng sẽ thấy mọi trang trống mà không có manh mối nào về lý do.
+    Đưa nó lên giao diện để trạng thái này tự nói ra, và để người dùng đổi
+    được ngay tại chỗ.
+    """
+    user = getattr(request, "user", None)
+    if not user or not getattr(user, "is_authenticated", False):
+        return {}
+
+    from core.company_scope import request_scope, selectable_companies
+
+    company, sees_all = request_scope(request)
+    options = selectable_companies(user)
+
+    if company is not None:
+        label = company.name
+    elif sees_all:
+        label = "Tất cả công ty"
+    else:
+        label = "Chưa có workspace"
+
+    return {
+        "workspace_company": company,
+        "workspace_sees_all": bool(sees_all),
+        "workspace_label": label,
+        "workspace_options": options,
+        "workspace_can_see_all": bool(user.is_superuser),
+        # Không có gì để chọn thì không hiện bộ chọn: một dòng chữ tĩnh đủ rồi.
+        "workspace_switchable": bool(user.is_superuser or len(options) > 1),
+    }

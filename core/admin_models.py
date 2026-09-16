@@ -2,7 +2,9 @@
 Admin Console Models
 Quản lý công ty, phân quyền, và audit logs
 """
+import base64
 import uuid
+from urllib.parse import urljoin
 from django.db import models
 from django.utils import timezone
 from django.contrib.auth.models import User
@@ -29,6 +31,20 @@ class Company(models.Model):
     contact_phone = models.CharField(max_length=50, blank=True, help_text='Số điện thoại')
     address = models.TextField(blank=True, help_text='Địa chỉ')
     
+    # Lĩnh vực kinh doanh — quyết định bộ intent mẫu, persona bot và quick replies
+    industry = models.SlugField(
+        max_length=50,
+        blank=True,
+        db_index=True,
+        help_text="Slug lĩnh vực, khớp file trong core/industry_packs/ (ví dụ 'healthcare')",
+    )
+    onboarding_state = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text='Tiến độ thiết lập ban đầu: {"steps": {"industry": {"done_at": ...}}}',
+    )
+    onboarding_completed_at = models.DateTimeField(null=True, blank=True)
+
     # Trạng thái
     is_active = models.BooleanField(default=True, help_text='Công ty có đang hoạt động không')
     
@@ -243,6 +259,203 @@ class ChannelPermission(models.Model):
         return f"{self.user_role.user.username} - {self.get_channel_display()} ({self.user_role.company.name})"
 
 
+class ExternalIntegration(models.Model):
+    """
+    Generic external API configuration owned by a company.
+
+    Flowise is treated as one provider; other systems such as CRM, ERP,
+    inventory, order, payment, and webhook APIs use the same contract.
+    """
+    PROVIDER_CHOICES = [
+        ('flowise', 'Flowise'),
+        ('crm', 'CRM'),
+        ('erp', 'ERP'),
+        ('inventory', 'Inventory'),
+        ('order', 'Order'),
+        ('shipping', 'Shipping'),
+        ('payment', 'Payment'),
+        ('google_sheets', 'Google Sheets'),
+        ('webhook', 'Webhook'),
+        ('custom', 'Custom API'),
+    ]
+
+    PURPOSE_CHOICES = [
+        ('chatbot', 'Chatbot'),
+        ('customer_sync', 'Customer sync'),
+        ('order_lookup', 'Order lookup'),
+        ('inventory_lookup', 'Inventory lookup'),
+        ('lead_push', 'Lead push'),
+        ('notification', 'Notification'),
+        ('reporting', 'Reporting'),
+        ('custom', 'Custom'),
+    ]
+
+    AUTH_CHOICES = [
+        ('none', 'No authentication'),
+        ('bearer', 'Bearer token'),
+        ('api_key', 'API key header'),
+        ('basic', 'Basic authentication'),
+        ('custom_headers', 'Custom headers'),
+    ]
+
+    HEALTH_METHOD_CHOICES = [
+        ('GET', 'GET'),
+        ('POST', 'POST'),
+    ]
+
+    STATUS_CHOICES = [
+        ('unchecked', 'Unchecked'),
+        ('ok', 'OK'),
+        ('error', 'Error'),
+        ('disabled', 'Disabled'),
+    ]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(
+        Company,
+        on_delete=models.CASCADE,
+        related_name='external_integrations',
+        help_text='Company that owns this external API integration',
+    )
+
+    name = models.CharField(max_length=255, help_text='Display name')
+    provider = models.CharField(max_length=50, choices=PROVIDER_CHOICES, default='custom')
+    purpose = models.CharField(max_length=50, choices=PURPOSE_CHOICES, default='custom')
+    description = models.TextField(blank=True)
+
+    base_url = models.URLField(max_length=1024, help_text='Base API URL')
+    health_check_path = models.CharField(
+        max_length=512,
+        blank=True,
+        help_text='Optional path appended to base_url when testing this integration',
+    )
+    health_check_method = models.CharField(
+        max_length=10,
+        choices=HEALTH_METHOD_CHOICES,
+        default='GET',
+    )
+
+    auth_type = models.CharField(max_length=30, choices=AUTH_CHOICES, default='none')
+    auth_key_name = models.CharField(
+        max_length=255,
+        blank=True,
+        help_text='Header name for API key auth, or username for Basic auth',
+    )
+    auth_secret = models.TextField(blank=True, help_text='Token, API key, or Basic auth password')
+    extra_headers = models.JSONField(default=dict, blank=True)
+    config = models.JSONField(default=dict, blank=True)
+
+    is_active = models.BooleanField(default=True)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='unchecked')
+    last_checked_at = models.DateTimeField(null=True, blank=True)
+    last_status_code = models.PositiveIntegerField(null=True, blank=True)
+    last_error = models.TextField(blank=True)
+
+    created_by = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='created_external_integrations',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['provider', 'purpose', 'name']
+        verbose_name = 'External Integration'
+        verbose_name_plural = 'External Integrations'
+        indexes = [
+            models.Index(fields=['company', 'provider', 'purpose']),
+            models.Index(fields=['company', 'is_active']),
+            models.Index(fields=['status', '-updated_at']),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.get_provider_display()} - {self.company.name})"
+
+    def masked_secret(self):
+        secret = (self.auth_secret or '').strip()
+        if not secret:
+            return ''
+        if len(secret) <= 8:
+            return '********'
+        return f"{secret[:4]}...{secret[-4:]}"
+
+    def health_check_url(self):
+        base = (self.base_url or '').strip()
+        path = (self.health_check_path or '').strip()
+        if not path:
+            return base
+        return urljoin(base.rstrip('/') + '/', path.lstrip('/'))
+
+    def auth_headers(self):
+        headers = {}
+        extra_headers = self.extra_headers if isinstance(self.extra_headers, dict) else {}
+        headers.update({str(k): str(v) for k, v in extra_headers.items() if k and v is not None})
+
+        secret = (self.auth_secret or '').strip()
+        if self.auth_type == 'bearer' and secret:
+            headers['Authorization'] = f'Bearer {secret}'
+        elif self.auth_type == 'api_key' and self.auth_key_name and secret:
+            headers[self.auth_key_name] = secret
+        elif self.auth_type == 'basic' and self.auth_key_name and secret:
+            raw = f'{self.auth_key_name}:{secret}'.encode('utf-8')
+            headers['Authorization'] = f"Basic {base64.b64encode(raw).decode('ascii')}"
+
+        return headers
+
+    def flowise_config(self):
+        config = self.config if isinstance(self.config, dict) else {}
+
+        def _clean_string(value):
+            return str(value or '').strip()
+
+        def _parse_timeout(value):
+            if value in (None, ''):
+                return None
+            try:
+                parsed = int(value)
+                return parsed if parsed > 0 else None
+            except (TypeError, ValueError):
+                return None
+
+        def _parse_allowed_hosts(value):
+            if value is None:
+                return None
+            if isinstance(value, str):
+                return [item.strip() for item in value.split(',') if item.strip()]
+            if isinstance(value, (list, tuple, set)):
+                return [str(item).strip() for item in value if str(item).strip()]
+            return None
+
+        def _parse_optional_bool(value):
+            if value is None or value == '':
+                return None
+            if isinstance(value, bool):
+                return value
+            if isinstance(value, (int, float)):
+                return bool(value)
+            normalized = str(value).strip().lower()
+            if normalized in {'1', 'true', 'yes', 'y', 'on'}:
+                return True
+            if normalized in {'0', 'false', 'no', 'n', 'off'}:
+                return False
+            return None
+
+        return {
+            'api_base': _clean_string(self.base_url),
+            'flow_id': _clean_string(config.get('flow_id')),
+            'api_token': _clean_string(self.auth_secret),
+            'request_timeout': _parse_timeout(config.get('request_timeout')),
+            'allowed_hosts': _parse_allowed_hosts(config.get('allowed_hosts')),
+            'allow_private_hosts': _parse_optional_bool(config.get('allow_private_hosts')),
+            'has_overrides': True,
+            'source': 'company_external_integration',
+            'integration_id': str(self.id),
+        }
+
+
 class AuditLog(models.Model):
     """
     Log hành động của người dùng
@@ -354,13 +567,33 @@ def get_user_company(user):
         return None
 
     user_role = (
-        UserRole.objects.filter(user=user, is_active=True)
+        UserRole.objects.filter(user=user, is_active=True, company__is_active=True)
         .select_related('company')
         .first()
     )
     if user_role:
         return user_role.company
     return None
+
+
+DEFAULT_COMPANY_SLUG = 'mobilecity'
+
+
+def get_default_company():
+    """
+    Tìm công ty mặc định, KHÔNG tạo mới nếu không có.
+
+    "Mobile City" là công ty mặc định của bản triển khai gốc. Trên một
+    deployment khác (ví dụ ASA/IRC) slug đó không tồn tại, nên bản
+    ``get_or_create_*`` sẽ lặng lẽ đẻ ra một công ty lạ rồi ném dữ liệu khách
+    của tenant thật vào đấy. Ở những đường đi tự động (webhook, API token chưa
+    gán công ty) ta cần biết là "không xác định được" chứ không cần một câu trả
+    lời bịa ra.
+
+    Returns:
+        Company hoặc None.
+    """
+    return Company.objects.filter(slug=DEFAULT_COMPANY_SLUG, is_active=True).first()
 
 
 def get_or_create_default_company():
@@ -373,14 +606,14 @@ def get_or_create_default_company():
     """
     try:
         # Tìm company với slug 'mobilecity'
-        company = Company.objects.filter(slug='mobilecity').first()
+        company = Company.objects.filter(slug=DEFAULT_COMPANY_SLUG).first()
         
         if not company:
             # Tạo mới nếu chưa có
             company = Company.objects.create(
                 name='Mobile City',
                 code='MOBILECITY',
-                slug='mobilecity',
+                slug=DEFAULT_COMPANY_SLUG,
                 description='Công ty mặc định cho tất cả kết nối',
                 is_active=True,
                 metadata={
@@ -398,4 +631,3 @@ def get_or_create_default_company():
         logger = logging.getLogger(__name__)
         logger.error(f'❌ Error getting/creating default company: {str(e)}')
         return None
-

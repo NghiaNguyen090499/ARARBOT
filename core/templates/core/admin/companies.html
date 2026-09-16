@@ -2,6 +2,7 @@
 {% load static %}
 
 {% block title %}Admin Console - Danh sách công ty{% endblock %}
+{% block topbar_title %}Công ty &amp; API{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -91,13 +92,15 @@
         background: var(--primary);
         color: #fff;
         border: none;
-        padding: 0.9rem 1.5rem;
-        border-radius: 0.9rem;
+        padding: 0.7rem 1.2rem;
+        border-radius: 10px;
         font-weight: 600;
         cursor: pointer;
-        box-shadow: 0 12px 30px rgba(17, 68, 115, 0.25);
-        transition: transform 0.2s ease;
-        margin-top: 1rem;
+        transition: background 0.2s ease;
+        text-decoration: none;
+    }
+    .btn-primary:hover {
+        background: var(--primary-dark);
     }
     .pagination {
         display: flex;
@@ -117,14 +120,61 @@
         background: var(--primary);
         color: #fff;
     }
+    .company-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.55rem;
+        align-items: center;
+    }
+    .company-actions form {
+        margin: 0;
+    }
+    .workspace-scope {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        flex-wrap: wrap;
+        padding: 0.85rem 1rem;
+        margin-bottom: 1rem;
+        border-radius: 0.9rem;
+        background: #f1f5f9;
+        border: 1px solid rgba(15, 23, 42, 0.08);
+    }
+
+    .workspace-scope-label {
+        display: block;
+        font-size: 0.72rem;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--text-faint);
+    }
+
+    .active-workspace {
+        display: inline-flex;
+        padding: 0.45rem 0.75rem;
+        border-radius: 999px;
+        background: rgba(5, 150, 105, 0.12);
+        color: #047857;
+        font-size: 0.82rem;
+        font-weight: 700;
+    }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="page-header">
-    <h1>Danh sách công ty</h1>
-    <a class="btn-primary" href="{% url 'admin_dashboard' %}">⬅ Quay lại Dashboard</a>
-</div>
+<div class="pg-wrap">
+<header class="pg-header">
+    <div class="pg-header__main">
+        <span class="pg-eyebrow">Admin Console</span>
+        <h1 class="pg-title">Danh sách công ty</h1>
+        <p class="pg-sub">Quản lý tất cả công ty, kết nối kênh và cấu hình API trong hệ thống.</p>
+    </div>
+    <div class="pg-actions">
+        <a class="btn-primary" href="{% url 'admin_dashboard' %}">⬅ Tổng quan</a>
+    </div>
+</header>
 
 <div class="create-form">
     <h2 style="margin-bottom:1.2rem; font-size:1.2rem; font-weight:700;">Tạo công ty mới</h2>
@@ -149,14 +199,31 @@
             </div>
         </div>
         <div style="margin-top:1rem;">
-            <label for="description">Mô tả</label>
-            <textarea id="description" name="description" rows="3" placeholder="Giới thiệu ngắn về công ty"></textarea>
+            <label for="description" style="display:block;font-weight:600;margin-bottom:0.4rem;color:var(--text-light);">Mô tả</label>
+            <textarea id="description" name="description" rows="3" placeholder="Giới thiệu ngắn về công ty" style="width:100%;padding:0.85rem 1rem;border-radius:0.9rem;border:1px solid rgba(15,23,42,0.12);background:#f8fafc;font:inherit;"></textarea>
         </div>
-        <button type="submit" class="btn-primary">➕ Tạo công ty</button>
+        <button type="submit" class="btn-primary" style="margin-top:1.25rem;">➕ Tạo công ty</button>
     </form>
 </div>
 
 <div class="card-section">
+    {% comment %} Phạm vi đang xem phải hiện ở đây, không chỉ ở thanh bên: đây là
+       trang người ta vào để đổi nó. {% endcomment %}
+    <div class="workspace-scope">
+        <div>
+            <span class="workspace-scope-label">Đang xem</span>
+            <strong>{{ workspace_label }}</strong>
+        </div>
+        {% if not workspace_sees_all %}
+        <form method="post" action="{% url 'workspace_switch' %}">
+            {% csrf_token %}
+            <input type="hidden" name="company" value="__all__">
+            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <button class="btn-secondary" type="submit">Xem tất cả công ty</button>
+        </form>
+        {% endif %}
+    </div>
+
     <table class="company-table">
         <thead>
             <tr>
@@ -184,7 +251,20 @@
                 </td>
                 <td>{{ company.created_at|date:"d/m/Y" }}</td>
                 <td>
-                    <a class="btn-primary" style="padding:0.55rem 1.1rem; font-size:0.9rem;" href="{% url 'admin_company_detail' company.id %}">Chi tiết</a>
+                    <div class="company-actions">
+                        {% if company.is_active %}
+                            {% if active_company_id == company.id|stringformat:"s" %}
+                                <span class="active-workspace">Đang mở</span>
+                            {% else %}
+                                <form method="post" action="{% url 'admin_select_workspace' company.id %}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="{{ next_url|default:'/bot-ai/' }}">
+                                    <button class="btn-primary" type="submit" style="padding:0.55rem 1.1rem; font-size:0.9rem;">Mở workspace</button>
+                                </form>
+                            {% endif %}
+                        {% endif %}
+                        <a class="btn-primary" style="padding:0.55rem 1.1rem; font-size:0.9rem;" href="{% url 'admin_company_detail' company.id %}">Chi tiết</a>
+                    </div>
                 </td>
             </tr>
             {% empty %}
@@ -208,5 +288,6 @@
         {% endif %}
     </div>
     {% endif %}
+</div>
 </div>
 {% endblock %}

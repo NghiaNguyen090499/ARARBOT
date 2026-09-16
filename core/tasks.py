@@ -3,12 +3,83 @@
 import logging
 from datetime import timedelta
 from celery import shared_task
+import requests
+from django.conf import settings
 from django.db import close_old_connections
 from django.utils import timezone
 
 from .models import Customer
 
 logger = logging.getLogger(__name__)
+
+
+@shared_task(
+    bind=True,
+    autoretry_for=(requests.RequestException,),
+    retry_backoff=True,
+    retry_jitter=True,
+    retry_kwargs={"max_retries": 4},
+)
+def process_bot_document_task(self, document_id: str) -> dict:
+    """
+    Trích xuất nguồn tri thức ngoài request web.
+
+    Tác vụ idempotent: chạy lại chỉ thay nội dung/trạng thái của đúng document
+    hiện tại, không tạo thêm bản ghi. Lỗi mạng Google Docs được retry; lỗi định
+    dạng được ghi ``failed`` ngay để người dùng biết cần thay nguồn.
+    """
+    close_old_connections()
+
+    from .bot_context import process_bot_document
+    from .models import BotDocument
+
+    document = BotDocument.objects.filter(pk=document_id).first()
+    if document is None:
+        return {'status': 'missing', 'document_id': document_id}
+
+    try:
+        process_bot_document(document, raise_errors=True)
+    except requests.RequestException:
+        document.processing_status = 'pending'
+        document.save(update_fields=['processing_status', 'updated_at'])
+        raise
+    except Exception as exc:  # lỗi nội dung/định dạng đã được lưu bởi processor
+        logger.warning(
+            'Bot document processing failed document_id=%s error=%s',
+            document_id,
+            exc,
+        )
+        return {
+            'status': 'failed',
+            'document_id': document_id,
+            'error': str(exc)[:500],
+        }
+
+    return {
+        'status': 'ready',
+        'document_id': document_id,
+        'characters': len(document.extracted_text or ''),
+    }
+
+
+def enqueue_bot_document_processing(document_id: str) -> None:
+    """
+    Gửi task lên Celery; nếu broker tạm lỗi thì xử lý tại tiến trình web để
+    nguồn không bị kẹt vĩnh viễn ở trạng thái pending.
+    """
+    try:
+        process_bot_document_task.delay(str(document_id))
+    except Exception:
+        logger.exception(
+            'Could not enqueue bot document, falling back to synchronous processing: %s',
+            document_id,
+        )
+        from .bot_context import process_bot_document
+        from .models import BotDocument
+
+        document = BotDocument.objects.filter(pk=document_id).first()
+        if document is not None:
+            process_bot_document(document)
 
 
 @shared_task(
@@ -228,6 +299,14 @@ def process_facebook_image_batch_task(self, session_id: str, image_message_id: s
     """
     close_old_connections()
 
+    if not getattr(settings, 'FACEBOOK_BOT_ENABLED', True):
+        logger.info(
+            "Facebook image batch skipped by global kill switch: session_id=%s batch_id=%s",
+            session_id,
+            batch_id,
+        )
+        return {'status': 'bot_disabled'}
+
     from .facebook_views import (
         _build_flowise_question_from_message,
         _send_facebook_bot_reply_for_question,
@@ -270,6 +349,17 @@ def process_facebook_image_batch_task(self, session_id: str, image_message_id: s
         _clear_matching_pending_image_batch(conversation, batch_id)
         logger.warning("Image batch skipped, no active Facebook page: session_id=%s page_id=%s", session_id, page_id)
         return {'status': 'missing_page'}
+
+    from .facebook_views import _facebook_bot_enabled
+
+    if not _facebook_bot_enabled(page=page, conversation=conversation):
+        _clear_matching_pending_image_batch(conversation, batch_id)
+        logger.info(
+            "Facebook image batch skipped by scoped bot switch: session_id=%s page_id=%s",
+            session_id,
+            page_id,
+        )
+        return {'status': 'bot_disabled'}
 
     initial_messages = _collect_facebook_image_batch_messages(
         session_id,
@@ -347,4 +437,120 @@ def process_facebook_image_batch_task(self, session_id: str, image_message_id: s
         'status': 'sent' if sent else 'no_reply',
         'message_count': len(final_message_ids),
         'attachment_count': len(final_attachments),
+    }
+
+
+# ====== TRÍCH XUẤT HỒ SƠ KHÁCH TỪ HỘI THOẠI ======
+
+PROFILE_EXTRACTION_LOCK_PREFIX = 'profile_extract_pending:'
+
+
+def profile_extraction_debounce_seconds() -> int:
+    value = getattr(settings, 'PROFILE_EXTRACTION_DEBOUNCE_SECONDS', 180)
+    try:
+        return max(5, int(value))
+    except (TypeError, ValueError):
+        return 180
+
+
+def schedule_profile_extraction(session_id: str) -> bool:
+    """
+    Hẹn một lượt trích xuất hồ sơ cho hội thoại này.
+
+    Gộp nhiều tin nhắn liên tiếp vào một lần chạy: khách nhắn năm tin trong ba
+    mươi giây chỉ nên tốn một lượt, không phải năm. Khoá đặt trong cache bằng
+    ``add()`` nên hai worker cùng lúc cũng chỉ một bên đặt được.
+
+    Trả ``True`` nếu vừa hẹn mới, ``False`` nếu đã có lượt đang chờ hoặc tính
+    năng đang tắt.
+    """
+    if not getattr(settings, 'PROFILE_EXTRACTION_ENABLED', True):
+        return False
+    if not session_id:
+        return False
+
+    from django.core.cache import cache
+
+    delay = profile_extraction_debounce_seconds()
+    lock_key = f'{PROFILE_EXTRACTION_LOCK_PREFIX}{session_id}'
+    try:
+        # Khoá sống lâu hơn countdown một chút để tác vụ kịp chạy và tự gỡ khoá
+        # trước khi một lượt mới được hẹn.
+        if not cache.add(lock_key, '1', timeout=delay + 60):
+            return False
+    except Exception:
+        # Cache hỏng thì cứ chạy: trùng một lượt trích xuất vô hại (tác vụ
+        # idempotent), còn bỏ hẳn thì mất dữ liệu.
+        logger.warning('Không đặt được khoá gộp lượt trích xuất: %s', session_id, exc_info=True)
+
+    try:
+        extract_customer_profile_task.apply_async((session_id,), countdown=delay)
+    except Exception:
+        logger.warning(
+            'Không xếp được tác vụ trích xuất hồ sơ vào hàng đợi: session_id=%s',
+            session_id,
+            exc_info=True,
+        )
+        return False
+    return True
+
+
+@shared_task(bind=True, max_retries=2)
+def extract_customer_profile_task(self, session_id: str) -> dict:
+    """
+    Đọc transcript của một hội thoại và ghi hồ sơ khách rút ra được.
+
+    Idempotent: chạy lại trên cùng hội thoại chỉ lấp thêm những ô còn trống,
+    không nhân bản hồ sơ và không ghi đè dữ liệu người trực đã nhập.
+    """
+    close_old_connections()
+
+    from django.core.cache import cache
+
+    from .customer_ingest import apply_profile
+    from .models import Conversation
+    from .profile_extraction import extract_profile
+
+    try:
+        cache.delete(f'{PROFILE_EXTRACTION_LOCK_PREFIX}{session_id}')
+    except Exception:
+        pass
+
+    if not getattr(settings, 'PROFILE_EXTRACTION_ENABLED', True):
+        return {'status': 'disabled', 'session_id': session_id}
+
+    conversation = (
+        Conversation.objects.select_related('company')
+        .filter(session_id=session_id)
+        .first()
+    )
+    if conversation is None:
+        return {'status': 'missing', 'session_id': session_id}
+
+    if conversation.company_id is None:
+        logger.warning(
+            'Bỏ qua trích xuất hồ sơ: hội thoại chưa gắn công ty session_id=%s',
+            session_id,
+        )
+        return {'status': 'no_company', 'session_id': session_id}
+
+    profile = extract_profile(conversation)
+    if profile is None:
+        return {'status': 'nothing_found', 'session_id': session_id}
+
+    customer, sales_customer, lead = apply_profile(conversation, profile)
+    logger.info(
+        'Trích xuất hồ sơ xong session_id=%s backend=%s phone=%s lead=%s',
+        session_id,
+        profile.get('backend'),
+        profile.get('phone') or '(chưa có)',
+        getattr(lead, 'pk', None),
+    )
+    return {
+        'status': 'applied',
+        'session_id': session_id,
+        'backend': profile.get('backend'),
+        'customer_id': str(customer.pk) if customer else None,
+        'sales_customer_id': str(sales_customer.pk) if sales_customer else None,
+        'lead_id': str(lead.pk) if lead else None,
     }

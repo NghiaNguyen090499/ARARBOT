@@ -39,11 +39,13 @@ from .models import (
     Customer,
 )
 from .sales_models import SalesCustomer, SalesLead
+from .customer_ingest import IngestCompanyUnknown, resolve_sales_customer
 from .admin_models import AuditLog, UserRole
 
 from .decorators import rate_limit, require_bearer_token
 from .company_scope import (
     assert_company_object,
+    bind_conversation_company,
     can_manage_company,
     company_required,
     request_scope,
@@ -4768,16 +4770,41 @@ def flowise_webhook(request):
                     channel = parts[0]
                     user_id = parts[1] if len(parts) > 1 else chat_id
             
+            # Hội thoại mới bắt buộc phải biết chủ sở hữu. Ghi dữ liệu khách
+            # vào một tenant đoán bừa còn tệ hơn từ chối: nó vô hình với người
+            # cần nó và lẫn vào workspace của người khác.
+            ingest_company = resolve_ingest_company(request)
+            if ingest_company is None:
+                logger.warning(
+                    'Từ chối Flowise webhook: không xác định được công ty cho chat_id=%s',
+                    chat_id,
+                )
+                return JsonResponse(
+                    {
+                        'ok': False,
+                        'error': (
+                            'Không xác định được công ty sở hữu hội thoại này. '
+                            'Gắn công ty cho API token đang dùng rồi gửi lại.'
+                        ),
+                    },
+                    status=400,
+                )
+
             # Táº¡o conversation má»›i
             conversation = Conversation.objects.create(
                 session_id=chat_id,
                 channel=channel,
                 user_id=user_id,
                 mode='bot',
-                company=resolve_ingest_company(request),
+                company=ingest_company,
             )
             conversation_created = True
             print(f"âœ… Đã tạo conversation mới: {conversation.session_id} (channel: {channel})")
+        else:
+            # Hội thoại cũ tạo từ trước khi có scoping: điền công ty nếu suy
+            # được, nhưng không ghi đè công ty đã có.
+            if conversation.company_id is None:
+                bind_conversation_company(conversation, resolve_ingest_company(request))
         
         # Cáº­p nháº­t metadata cá»§a Conversation
         metadata = conversation.metadata or {}
@@ -5044,11 +5071,25 @@ def flowise_webhook(request):
         if not customer_phone and getattr(customer, 'phone', ''):
             customer_phone = customer.phone
         # ============================================================
-        # === UPSERT SalesCustomer + SalesLead (nếu có SĐT) ===
+        # === UPSERT SalesCustomer + SalesLead ===
         # ============================================================
+        # Trước đây khối này bị gác sau ``if sales_phone:`` — không có số thì
+        # không tạo gì cả. Với những ngành khách hiếm khi đưa số ở vài tin đầu
+        # (tư vấn y tế, dịch vụ), gần như toàn bộ hội thoại rơi mất. Giờ chỉ
+        # cần có *một* tín hiệu về khách là mở hồ sơ; định danh khi chưa có số
+        # nằm ở ``social_ids`` và sẽ được gộp lại khi số xuất hiện.
         sales_customer = None
         sales_phone = _clean_value(sdt) or _clean_value(customer_phone)
-        if sales_phone:
+        has_sales_signal = bool(
+            sales_phone
+            or customer_name
+            or customer_address
+            or products_in_event
+            or san_pham_quan_tam
+            or intent_khang_hang
+            or nhu_cau_khach_hang
+        )
+        if has_sales_signal:
             try:
                 sales_source = conversation.channel if conversation.channel in ['facebook', 'zalo', 'web'] else 'other'
 
@@ -5077,10 +5118,20 @@ def flowise_webhook(request):
                 elif conversation.channel == 'zalo':
                     sc_defaults['social_ids'] = {'zalo_user_id': conversation.user_id}
 
-                sales_customer, sc_created = SalesCustomer.objects.get_or_create(
+                # Định danh đi qua customer_ingest: tra trong đúng công ty,
+                # nhận cả hồ sơ mở theo id kênh, và gộp lại khi khách ẩn danh
+                # vừa cho số. ``get_or_create(phone=...)`` cũ không có company
+                # nên hai tenant cùng số sẽ dùng chung một hồ sơ.
+                sales_customer, sc_created = resolve_sales_customer(
+                    conversation,
                     phone=sales_phone,
+                    company=conversation.company,
                     defaults=sc_defaults,
                 )
+                if sales_customer is None:
+                    raise IngestCompanyUnknown(
+                        f'conversation={conversation.session_id} chưa gắn công ty'
+                    )
 
                 if not sc_created:
                     sc_update = []
@@ -5301,6 +5352,10 @@ def flowise_webhook(request):
                             source='flowise_webhook',
                         )
 
+            except IngestCompanyUnknown as exc:
+                # Không đoán tenant: hồ sơ gán sai công ty sẽ vô hình với chủ
+                # dữ liệu thật và lẫn vào workspace của người khác.
+                logger.warning('Bỏ qua hồ sơ Sales vì chưa xác định được công ty: %s', exc)
             except Exception as e:
                 import traceback
                 print(f"\u26a0\ufe0f Failed to upsert SalesCustomer/Lead: {e}")

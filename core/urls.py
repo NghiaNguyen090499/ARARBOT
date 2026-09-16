@@ -18,7 +18,9 @@ from . import bot_config_views
 from . import knowledge_views
 from . import chat_extras_views
 from . import draft_views
+from . import report_views
 from . import lead_capture
+from . import workspace_views
 
 urlpatterns = [
     # Authentication
@@ -46,6 +48,14 @@ urlpatterns = [
     path('', views.dashboard, name='home'),
     path('overview/', views.operations_overview, name='operations_overview'),
     path('queue/', views.operations_queue, name='operations_queue'),
+    # Báo cáo gửi ra ngoài: không cần đăng nhập nhưng bị chặn index. Phải khai
+    # trước route bắt slug công ty trong core/admin_urls.py, nếu không
+    # `bao_cao_2026_0907` sẽ bị hiểu là slug của một workspace. Khai cả bản có
+    # và không có dấu gạch chéo cuối để link đã gửi đi không bị redirect.
+    path('bao_cao_2026_0907_don_gian', report_views.bao_cao_2026_0907_don_gian, name='bao_cao_2026_0907_don_gian'),
+    path('bao_cao_2026_0907_don_gian/', report_views.bao_cao_2026_0907_don_gian, name='bao_cao_2026_0907_don_gian_slash'),
+    path('bao_cao_2026_0907', report_views.bao_cao_2026_0907, name='bao_cao_2026_0907'),
+    path('bao_cao_2026_0907/', report_views.bao_cao_2026_0907, name='bao_cao_2026_0907_slash'),
     # Duyệt tin: AI soạn sẵn, người bấm mới gửi cho khách
     path('duyet-tin/', draft_views.draft_review, name='draft_review'),
     path('api_dashboard/drafts/', draft_views.api_draft_list, name='api_draft_list'),
@@ -151,6 +161,8 @@ urlpatterns = [
     path('api_dashboard/automation/labels/create/', automation_views.api_label_save, name='api_label_create'),
     path('api_dashboard/automation/labels/<int:label_id>/update/', automation_views.api_label_save, name='api_label_update'),
     path('api_dashboard/automation/labels/<int:label_id>/delete/', automation_views.api_label_delete, name='api_label_delete'),
+    # Workspace scope
+    path('workspace/switch/', workspace_views.workspace_switch, name='workspace_switch'),
     # Flowise Webhook
     path('flowise/webhook/', views.flowise_webhook, name='flowise_webhook'),
     path('flowise/receive-posts/', views.ReceiveFlowiseWebhook, name='receive_flowise_webhook'),

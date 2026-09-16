@@ -73,11 +73,22 @@ class SalesCustomer(models.Model):
     }
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(
+        'Company',
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='sales_customers',
+        help_text='Công ty sở hữu hồ sơ. Dùng để tách dữ liệu giữa các tenant.',
+    )
 
     # === THÔNG TIN CƠ BẢN ===
     phone = models.CharField(
-        max_length=20, unique=True, db_index=True,
-        help_text='SĐT chính (0xxxxxxxxx) - dùng để định danh KH duy nhất'
+        max_length=20, blank=True, db_index=True,
+        help_text=(
+            'SĐT chính (0xxxxxxxxx) - định danh KH duy nhất TRONG một công ty. '
+            'Rỗng khi hội thoại chưa xin được số; lúc đó định danh nằm ở social_ids.'
+        ),
     )
     name = models.CharField(max_length=255, blank=True, help_text='Họ tên')
     email = models.EmailField(blank=True)
@@ -260,7 +271,69 @@ class SalesCustomer(models.Model):
             models.Index(fields=['-last_contact_at']),
             models.Index(fields=['source']),
             models.Index(fields=['name']),
+            models.Index(fields=['company', '-updated_at']),
+            models.Index(fields=['company', 'phone']),
         ]
+        constraints = [
+            # SĐT chỉ duy nhất TRONG một công ty. Khi nó unique toàn bảng, hai
+            # tenant cùng chăm một số sẽ dùng chung đúng một hồ sơ:
+            # ``get_or_create(phone=...)`` của tenant thứ hai trúng bản ghi của
+            # tenant thứ nhất rồi ghi đè lên, vượt qua toàn bộ scope_queryset.
+            #
+            # Loại trừ SĐT rỗng: hồ sơ mở từ hội thoại chưa xin được số được
+            # định danh bằng ``social_ids`` (xem core/customer_ingest.py), và
+            # một công ty có thể có nhiều hồ sơ như vậy cùng lúc.
+            models.UniqueConstraint(
+                fields=['company', 'phone'],
+                condition=~models.Q(phone=''),
+                name='uniq_sales_customer_phone_per_company',
+            ),
+            # Hồ sơ cũ chưa gán công ty: NULL không bằng NULL trong UNIQUE của
+            # Postgres nên constraint trên không chạm tới chúng. Giữ nguyên bảo
+            # đảm cũ cho nhóm này thay vì để chúng nhân bản tự do.
+            models.UniqueConstraint(
+                fields=['phone'],
+                condition=models.Q(company__isnull=True) & ~models.Q(phone=''),
+                name='uniq_sales_customer_phone_no_company',
+            ),
+        ]
+
+    def save(self, *args, **kwargs):
+        """Lưới an toàn tenant: suy company từ lead của chính khách này.
+
+        Hồ sơ KH không liên kết trực tiếp tới Conversation, nên nguồn đáng tin
+        duy nhất là lead của họ - lấy company trên lead, hoặc company của
+        Conversation mà lead đó gắn vào. Không ghi đè company đã có: một kênh
+        gán sai không được kéo hồ sơ sang tenant khác.
+
+        Lưới này chỉ chạy được khi đã có lead, mà lead luôn được tạo *sau* hồ
+        sơ - nên nơi tạo hồ sơ vẫn phải truyền ``company`` vào. Xem
+        ``core/customer_ingest.py``.
+        """
+        if self.company_id is None and self.pk:
+            self.company_id = self._infer_company_id()
+            update_fields = kwargs.get('update_fields')
+            if self.company_id is not None and update_fields is not None:
+                kwargs['update_fields'] = set(update_fields) | {'company'}
+        super().save(*args, **kwargs)
+
+    def _infer_company_id(self):
+        """Company suy được từ lead của khách này, hoặc None."""
+        company_id = (
+            SalesLead.objects.filter(customer_id=self.pk, company__isnull=False)
+            .values_list('company_id', flat=True)
+            .first()
+        )
+        if company_id is not None:
+            return company_id
+        return (
+            SalesLead.objects.filter(
+                customer_id=self.pk,
+                conversation__company__isnull=False,
+            )
+            .values_list('conversation__company_id', flat=True)
+            .first()
+        )
 
     def __str__(self):
         return f"{self.name or 'N/A'} - {self.phone}"
@@ -384,6 +457,14 @@ class SalesLead(models.Model):
     CLOSED_STATUS_VALUES = {'won', 'lost', 'dormant'}
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(
+        'Company',
+        on_delete=models.CASCADE,
+        null=True,
+        blank=True,
+        related_name='sales_leads_owned',
+        help_text='Công ty sở hữu lead. Denormalize từ Conversation/KH để lọc rẻ.',
+    )
 
     # === LIÊN KẾT ===
     customer = models.ForeignKey(
@@ -506,6 +587,8 @@ class SalesLead(models.Model):
         verbose_name = 'Cơ hội bán hàng'
         verbose_name_plural = 'Cơ hội bán hàng'
         indexes = [
+            models.Index(fields=['company', '-updated_at']),
+            models.Index(fields=['company', 'status', '-updated_at']),
             models.Index(fields=['status', '-updated_at']),
             models.Index(fields=['need_type', 'status']),
             models.Index(fields=['assigned_to', 'status']),
@@ -526,6 +609,28 @@ class SalesLead(models.Model):
     def save(self, *args, **kwargs):
         update_fields = kwargs.get('update_fields')
         extra_update_fields = []
+
+        # Lưới an toàn tenant: lấy company từ Conversation, nếu không có thì từ
+        # hồ sơ khách. Cùng cơ chế với Customer/Message trong core/models.py -
+        # một lead không có company sẽ vô hình với mọi user thường
+        # (scope_queryset fail-closed), nên phải tự điền khi biết được.
+        if self.company_id is None:
+            if self.conversation_id:
+                from .models import Conversation
+
+                self.company_id = (
+                    Conversation.objects.filter(pk=self.conversation_id)
+                    .values_list('company_id', flat=True)
+                    .first()
+                )
+            if self.company_id is None and self.customer_id:
+                self.company_id = (
+                    SalesCustomer.objects.filter(pk=self.customer_id)
+                    .values_list('company_id', flat=True)
+                    .first()
+                )
+            if self.company_id is not None:
+                extra_update_fields.append('company')
 
         # Keep KPI timestamps correct even when status is changed outside the
         # sales API, for example from Django admin/import tooling.

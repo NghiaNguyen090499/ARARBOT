@@ -262,6 +262,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "core.context_processors.seo",
+                "core.context_processors.workspace",
             ],
         },
     },
@@ -467,6 +468,26 @@ FACEBOOK_BOT_ENABLED = env_bool("FACEBOOK_BOT_ENABLED", default=True)
 DRAFT_REVIEW_MODE_DEFAULT = env_bool("DRAFT_REVIEW_MODE_DEFAULT", default=False)
 # Nháp để quá lâu thì ngữ cảnh đã đổi; quá hạn sẽ bị chặn gửi thay vì gửi mù.
 DRAFT_REVIEW_EXPIRY_MINUTES = int(os.getenv("DRAFT_REVIEW_EXPIRY_MINUTES", "30"))
+
+# === Trích xuất hồ sơ khách từ hội thoại ===
+# Hồ sơ khách từng chỉ được tạo khi agent Flowise chủ động gọi ngược về
+# /flowise/webhook/ - một cấu hình nằm ngoài repo mà không ai kiểm soát được.
+# Trên bản triển khai nào quên cấu hình nó, /customers/ và /sales/ trống rỗng
+# dù hội thoại vẫn chảy về đều. Tác vụ nền dưới đây đọc chính transcript đang
+# có, nên đường nạp thuộc về hệ thống chứ không thuộc về cấu hình từng agent.
+PROFILE_EXTRACTION_ENABLED = env_bool("PROFILE_EXTRACTION_ENABLED", default=True)
+# 'rules'  - chỉ dò SĐT/tên bằng quy tắc, không tốn gì, không gọi ra ngoài.
+# 'claude' - thêm một lượt gọi Claude với JSON schema để lấy nhu cầu, dịch vụ
+#            quan tâm và mức độ khẩn. Cần ANTHROPIC_API_KEY.
+PROFILE_EXTRACTION_BACKEND = os.getenv("PROFILE_EXTRACTION_BACKEND", "rules").strip().lower()
+PROFILE_EXTRACTION_MODEL = os.getenv("PROFILE_EXTRACTION_MODEL", "claude-opus-5").strip()
+# Số tin nhắn gần nhất đưa vào transcript. Đủ để nắm nhu cầu hiện tại mà không
+# kéo cả lịch sử nhiều tháng vào mỗi lần chạy.
+PROFILE_EXTRACTION_MAX_MESSAGES = int(os.getenv("PROFILE_EXTRACTION_MAX_MESSAGES", "40"))
+# Gộp nhiều tin nhắn liên tiếp vào một lần chạy. Khách nhắn 5 tin trong 30 giây
+# chỉ nên tốn một lượt trích xuất, không phải năm.
+PROFILE_EXTRACTION_DEBOUNCE_SECONDS = int(os.getenv("PROFILE_EXTRACTION_DEBOUNCE_SECONDS", "180"))
+ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "").strip()
 
 FLOWISE_API_BASE = os.getenv("FLOWISE_API_BASE", "")
 FLOWISE_FLOW_ID = os.getenv("FLOWISE_FLOW_ID", "")

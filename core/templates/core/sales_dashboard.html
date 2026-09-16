@@ -2,6 +2,7 @@
 {% load static %}
 
 {% block title %}Sales Dashboard{% endblock %}
+{% block topbar_title %}Bảng Sales{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -700,20 +701,20 @@
             <p class="sales-subtitle">Theo dõi pipeline, leads, khách hàng — tất cả trên một màn hình.</p>
             <div class="sales-hero-actions">
                 <a href="{{ gsheet_master_url }}" target="_blank" rel="noopener"
-                   class="export-btn" style="background:rgba(16,185,129,0.25);border-color:rgba(16,185,129,0.5);">
+                   class="export-btn export-btn--customers">
                     Google Sheet Master
                 </a>
                 {% if gsheet_daily_url %}
                 <a href="{{ gsheet_daily_url }}" target="_blank" rel="noopener"
-                   class="export-btn" style="background:rgba(56,189,248,0.22);border-color:rgba(56,189,248,0.5);">
+                   class="export-btn export-btn--leads">
                     Google Sheet Daily
                 </a>
                 {% endif %}
                 <a href="{% url 'sales_export_csv' %}" class="export-btn">Export DB (.xlsx)</a>
-                <label class="export-btn" style="cursor:pointer;" for="importCsvInput">Import CSV</label>
-                <input type="file" id="importCsvInput" accept=".csv" style="display:none;" onchange="importCsvFile(this)">
-                <button class="export-btn" style="background:rgba(245,158,11,0.25);border-color:rgba(245,158,11,0.5);cursor:pointer;" onclick="syncGSheet()">Đồng bộ dữ liệu</button>
-                <span id="importStatus" style="font-size:0.66rem;color:rgba(245,243,255,0.85);align-self:center;"></span>
+                <label class="export-btn export-btn--interactive" for="importCsvInput">Import CSV</label>
+                <input class="sr-only" type="file" id="importCsvInput" accept=".csv" onchange="importCsvFile(this)">
+                <button type="button" class="export-btn export-btn--sync" data-action="sync-gsheet">Đồng bộ dữ liệu</button>
+                <span id="importStatus" class="import-status" role="status" aria-live="polite"></span>
             </div>
         </div>
     </div>
@@ -950,7 +951,7 @@
             {% endfor %}
         </select>
         <button type="submit">Lọc</button>
-        <button type="button" onclick="filterToday()" style="background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; box-shadow: none;">Hôm nay</button>
+        <button type="button" data-action="filter-today" style="background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; box-shadow: none;">Hôm nay</button>
         {% if search_query or status_filter or need_filter or source_filter or date_from or date_to %}
         <a href="{% url 'sales_dashboard' %}" style="font-size:0.72rem;color:#114473;text-decoration:none;">Xoá bộ lọc</a>
         {% endif %}
@@ -959,27 +960,32 @@
     <!-- Tabs: Customers / Leads -->
     <div class="data-section">
         <div style="padding: 0 0.9rem;">
-            <div class="tab-bar">
-                <button class="tab-btn active" onclick="switchTab('customers')" id="tab-customers-btn">Khách hàng ({{ page_obj.paginator.count }})</button>
-                <button class="tab-btn" onclick="switchTab('leads')" id="tab-leads-btn">Cơ hội ({{ leads_page.paginator.count }})</button>
+            <div class="tab-bar" role="tablist" aria-label="Bảng dữ liệu Sales">
+                <button type="button" class="tab-btn active" role="tab"
+                        id="tab-customers-btn" data-tab="customers"
+                        aria-controls="tab-customers" aria-selected="true">Khách hàng ({{ page_obj.paginator.count }})</button>
+                <button type="button" class="tab-btn" role="tab"
+                        id="tab-leads-btn" data-tab="leads"
+                        aria-controls="tab-leads" aria-selected="false">Cơ hội ({{ leads_page.paginator.count }})</button>
             </div>
         </div>
 
         <!-- Customers Tab -->
-        <div class="tab-content active" id="tab-customers">
+        <div class="tab-content active" id="tab-customers" role="tabpanel" aria-labelledby="tab-customers-btn" tabindex="0">
             {% if page_obj.object_list %}
             <div class="table-scroll">
                 <table class="data-table">
+                    <caption class="sr-only">Danh sách khách hàng Sales, {{ page_obj.paginator.count }} bản ghi</caption>
                     <thead>
                         <tr>
-                            <th>#</th>
-                            <th>Khách hàng</th>
-                            <th>SĐT</th>
-                            <th>Nguồn</th>
-                            <th>SP quan tâm</th>
-                            <th>Intent</th>
-                            <th>Leads</th>
-                            <th>Liên hệ gần nhất</th>
+                            <th scope="col">#</th>
+                            <th scope="col">Khách hàng</th>
+                            <th scope="col">SĐT</th>
+                            <th scope="col">Nguồn</th>
+                            <th scope="col">SP quan tâm</th>
+                            <th scope="col">Ý định</th>
+                            <th scope="col">Leads</th>
+                            <th scope="col">Liên hệ gần nhất</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -1031,29 +1037,31 @@
 
             {% else %}
             <div class="empty-state">
-                <h3>Chưa có khách hàng</h3>
-                <p>Dữ liệu khách sẽ tự động tạo khi bot thu thập thông tin từ Flowise.</p>
+                <h3>Chưa có khách hàng trong {{ workspace_label }}</h3>
+                <p>Hồ sơ khách được tạo tự động khi hệ thống đọc được thông tin từ hội thoại.{% if workspace_switchable %}
+                   Đang tìm dữ liệu của đơn vị khác? Đổi workspace ở thanh bên.{% endif %}</p>
             </div>
             {% endif %}
         </div>
 
         <!-- Leads Tab -->
-        <div class="tab-content" id="tab-leads">
+        <div class="tab-content" id="tab-leads" role="tabpanel" aria-labelledby="tab-leads-btn" tabindex="0">
             {% if leads_page.object_list %}
             <div class="table-scroll">
                 <table class="data-table">
+                    <caption class="sr-only">Danh sách cơ hội bán hàng, {{ leads_page.paginator.count }} bản ghi</caption>
                     <thead>
                         <tr>
-                            <th>#</th>
-                            <th>Khách hàng</th>
-                            <th>Nhu cầu</th>
-                            <th>Sản phẩm</th>
-                            <th>Trạng thái</th>
-                            <th>Ưu tiên</th>
-                            <th>Phụ trách</th>
-                            <th>Follow-up</th>
-                            <th>Ngân sách</th>
-                            <th>Cập nhật</th>
+                            <th scope="col">#</th>
+                            <th scope="col">Khách hàng</th>
+                            <th scope="col">Nhu cầu</th>
+                            <th scope="col">Sản phẩm</th>
+                            <th scope="col">Trạng thái</th>
+                            <th scope="col">Ưu tiên</th>
+                            <th scope="col">Phụ trách</th>
+                            <th scope="col">Follow-up</th>
+                            <th scope="col">Ngân sách</th>
+                            <th scope="col">Cập nhật</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -1100,8 +1108,8 @@
 
             {% else %}
             <div class="empty-state">
-                <h3>Chưa có leads</h3>
-                <p>Leads sẽ tự động tạo khi bot phát hiện nhu cầu từ khách hàng.</p>
+                <h3>Chưa có lead trong {{ workspace_label }}</h3>
+                <p>Lead được tạo tự động khi hệ thống phát hiện nhu cầu của khách trong hội thoại.</p>
             </div>
             {% endif %}
         </div>
@@ -1123,10 +1131,44 @@
 
     function switchTab(tabName) {
         document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
-        document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(el => {
+            el.classList.remove('active');
+            el.setAttribute('aria-selected', 'false');
+        });
         document.getElementById('tab-' + tabName).classList.add('active');
-        document.getElementById('tab-' + tabName + '-btn').classList.add('active');
+        const btn = document.getElementById('tab-' + tabName + '-btn');
+        btn.classList.add('active');
+        btn.setAttribute('aria-selected', 'true');
     }
+
+    // Delegated handlers instead of inline onclick, so this page keeps working
+    // once script-src drops 'unsafe-inline' (SEC-01).
+    document.addEventListener('click', (ev) => {
+        const tabBtn = ev.target.closest('.tab-btn[data-tab]');
+        if (tabBtn) {
+            switchTab(tabBtn.dataset.tab);
+            return;
+        }
+        const actionEl = ev.target.closest('[data-action]');
+        if (!actionEl) return;
+        if (actionEl.dataset.action === 'filter-today') filterToday();
+        if (actionEl.dataset.action === 'sync-gsheet') syncGSheet();
+    });
+
+    // Arrow-key navigation between tabs, as role="tablist" implies.
+    document.querySelectorAll('.tab-bar[role="tablist"]').forEach((bar) => {
+        bar.addEventListener('keydown', (ev) => {
+            if (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft') return;
+            const tabs = [...bar.querySelectorAll('.tab-btn[data-tab]')];
+            const current = tabs.indexOf(document.activeElement);
+            if (current === -1) return;
+            const step = ev.key === 'ArrowRight' ? 1 : -1;
+            const next = tabs[(current + step + tabs.length) % tabs.length];
+            next.focus();
+            switchTab(next.dataset.tab);
+            ev.preventDefault();
+        });
+    });
 
     function importCsvFile(input) {
         const file = input.files[0];

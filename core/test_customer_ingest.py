@@ -662,3 +662,22 @@ class ContactCreationPolicyTests(IngestFixture):
         self.assertEqual(sales_customer.phone, '0912345678')
         self.assertEqual(sales_customer.need_type_latest, 'hoi_gia')
         self.assertEqual(lead.customer_need_detail, 'Hỏi giá gói phục hồi')
+
+
+class PlaceholderNameTests(TestCase):
+    """Tên chỗ trống của kênh không được lưu thành họ tên khách."""
+
+    def _name(self, raw):
+        from core.models import Conversation
+        from .profile_extraction import extract_from_metadata
+
+        conv = Conversation(session_id='facebook:x', channel='facebook', user_id='x')
+        conv.metadata = {'user_name': raw}
+        return extract_from_metadata(conv)['name']
+
+    def test_facebook_placeholder_is_rejected(self):
+        self.assertEqual(self._name('Người dùng Facebook'), '')
+        self.assertEqual(self._name('Messenger for Business'), '')
+
+    def test_a_real_name_is_kept(self):
+        self.assertEqual(self._name('Nguyễn Thị Lan'), 'Nguyễn Thị Lan')

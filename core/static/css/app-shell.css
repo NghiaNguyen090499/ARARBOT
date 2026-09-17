@@ -96,12 +96,15 @@
 }
 
 /* Bộ chọn workspace — phạm vi dữ liệu đang xem.
-   Đặt ngay dưới logo vì nó quyết định nội dung của mọi trang bên dưới. */
+   Đặt ngay dưới logo vì nó quyết định nội dung của mọi trang bên dưới. Căn
+   lề trùng với .app-nav (12px) để nó đọc như một phần của thanh điều hướng,
+   không phải một form lạc vào. */
 .app-ws {
-    display: flex;
-    flex-direction: column;
+    display: grid;
     gap: 4px;
-    padding: 0 18px 12px;
+    padding: 0 12px 12px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--sh-side-border);
 }
 
 .app-ws-eyebrow {
@@ -110,47 +113,89 @@
     letter-spacing: .09em;
     text-transform: uppercase;
     color: var(--sh-eyebrow);
+    padding-left: 10px;
 }
 
 .app-ws form {
     display: flex;
     gap: 6px;
     align-items: center;
+    min-width: 0;
+}
+
+/* Bọc select để vẽ mũi tên riêng: mũi tên mặc định của trình duyệt mỗi hệ
+   điều hành một kiểu và không ăn với phần còn lại của thanh bên. */
+.app-ws-control {
+    position: relative;
+    flex: 1;
+    min-width: 0;
+    display: flex;
+}
+
+.app-ws-control::after {
+    content: "";
+    position: absolute;
+    right: 11px;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    margin-top: -4px;
+    border-right: 1.6px solid var(--sh-icon);
+    border-bottom: 1.6px solid var(--sh-icon);
+    transform: rotate(45deg);
+    pointer-events: none;
 }
 
 .app-ws-select {
+    appearance: none;
+    -webkit-appearance: none;
     flex: 1;
     min-width: 0;
     font: inherit;
-    font-size: 12.5px;
+    font-size: 13px;
     font-weight: 600;
+    line-height: 1.3;
     color: var(--sh-text);
     background: var(--sh-link-hover-bg);
-    border: 1px solid var(--sh-side-border);
-    border-radius: 7px;
-    padding: 6px 8px;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    padding: 8px 28px 8px 10px;
     cursor: pointer;
+    /* Tên công ty dài phải cắt bằng dấu ba chấm, không được đẩy rộng sidebar. */
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow: hidden;
 }
 
 .app-ws-select:hover {
+    background: var(--sh-active-bg);
+    color: var(--sh-active-text);
+}
+
+.app-ws-select:focus-visible {
     border-color: var(--sh-active-bar);
+    outline: none;
 }
 
 .app-ws-go {
     font: inherit;
     font-size: 12px;
-    padding: 6px 9px;
-    border-radius: 7px;
+    padding: 7px 9px;
+    border-radius: 9px;
     border: 1px solid var(--sh-side-border);
     background: var(--sh-active-bg);
     color: var(--sh-active-text);
     cursor: pointer;
 }
 
+/* Chỉ thuộc một workspace thì không có gì để chọn: một dòng chữ là đủ. */
 .app-ws-static {
-    font-size: 12.5px;
-    font-weight: 600;
+    display: block;
+    font-size: 13px;
+    font-weight: 700;
     color: var(--sh-text);
+    padding: 6px 10px;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -160,6 +205,7 @@
 .app-ws-static--none {
     color: var(--sh-err);
 }
+
 
 .app-nav {
     flex: 1;

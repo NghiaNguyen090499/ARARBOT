@@ -43,7 +43,7 @@
     <link rel="stylesheet" href="{% static 'css/toast.css' %}?v=20260709-asa2">
     {% block extra_css %}{% endblock %}
     <link rel="stylesheet" href="{% static 'css/platform.css' %}?v=20260716-system1">
-    <link rel="stylesheet" href="{% static 'css/app-shell.css' %}?v=20260716-system1">
+    <link rel="stylesheet" href="{% static 'css/app-shell.css' %}?v=20260917-ws2">
     <link rel="stylesheet" href="{% static 'css/page-system.css' %}?v=20260716-system1">
     <link rel="stylesheet" href="{% static 'css/workflow-pages.css' %}?v=20260715-chatfix2">
     <link rel="stylesheet" href="{% static 'css/production-system.css' %}?v=20260717-3">
@@ -78,6 +78,7 @@
                     {% csrf_token %}
                     <input type="hidden" name="next" value="{{ request.get_full_path }}">
                     <label class="sr-only" for="wsSelect">Chọn workspace đang xem</label>
+                    <span class="app-ws-control">
                     <select class="app-ws-select" id="wsSelect" name="company" onchange="this.form.submit()">
                         {% if workspace_can_see_all %}
                         <option value="__all__"{% if workspace_sees_all %} selected{% endif %}>Tất cả công ty</option>
@@ -86,6 +87,7 @@
                         <option value="{{ ws.id }}"{% if workspace_company.id == ws.id %} selected{% endif %}>{{ ws.name }}</option>
                         {% endfor %}
                     </select>
+                    </span>
                     <noscript><button class="app-ws-go" type="submit">Đổi</button></noscript>
                 </form>
                 {% else %}

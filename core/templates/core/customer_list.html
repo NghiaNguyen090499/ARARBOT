@@ -5,7 +5,7 @@
 {% block topbar_title %}Khách hàng{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/customer.css' %}">
+<link rel="stylesheet" href="{% static 'css/customer.css' %}?v=20260917-cards5">
 {% endblock %}
 
 {% block content %}
@@ -107,7 +107,7 @@
                     <tbody>
                         {% for customer in page_obj %}
                         <tr class="customer-row" style="--row-index: {{ forloop.counter0 }};">
-                            <td>
+                            <td class="cell-identity">
                                 <div class="customer-main">
                                     <a href="{% url 'customer_detail' customer.id %}" class="customer-name-link">
                                         {{ customer.name|default:"(Chưa có tên)" }}
@@ -120,19 +120,22 @@
                                 <div class="subtext">Nhu cầu: {{ customer.needs_latest|truncatechars:40 }}</div>
                                 {% endif %}
                             </td>
-                            <td>
+                            {% comment %} Ô trống mang class is-blank để chế độ thẻ trên
+                               màn hẹp giấu hẳn đi, thay vì xếp chồng một cột dấu gạch
+                               ngang cao bằng nửa màn hình. {% endcomment %}
+                            <td data-label="Liên hệ"{% if not customer.phone and not customer.address %} class="is-blank"{% endif %}>
                                 <div class="contact-stack">
-                                    <div>
+                                    <div{% if not customer.phone %} class="is-blank"{% endif %}>
                                         <div class="contact-label">SĐT</div>
                                         <div class="contact-value">{{ customer.phone|default:"-" }}</div>
                                     </div>
-                                    <div>
+                                    <div{% if not customer.address %} class="is-blank"{% endif %}>
                                         <div class="contact-label">Địa chỉ</div>
                                         <div class="contact-value">{{ customer.address|default:"-" }}</div>
                                     </div>
                                 </div>
                             </td>
-                            <td>
+                            <td data-label="{{ vocab.interest_label }}"{% if not customer.product_interests.all and not customer.products_latest and not customer.products_list %} class="is-blank"{% endif %}>
                                 {% with interests=customer.product_interests.all %}
                                 {% if interests %}
                                 <div class="product-list">
@@ -166,13 +169,13 @@
                                 {% endif %}
                                 {% endwith %}
                             </td>
-                            <td>
+                            <td data-label="Cập nhật">
                                 <div>{{ customer.updated_at|date:"d/m/Y H:i" }}</div>
                                 {% if customer.chat_id %}
                                 <div class="updated-meta">Chat ID: {{ customer.chat_id|truncatechars:18 }}</div>
                                 {% endif %}
                             </td>
-                            <td>
+                            <td class="cell-actions">
                                 <a href="{% url 'customer_detail' customer.id %}" class="btn btn-ghost">Chi tiết</a>
                             </td>
                         </tr>

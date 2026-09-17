@@ -57,6 +57,16 @@ TRAILING_PARTICLES = {
 # Câu hỏi bị bắt nhầm thành tên.
 NOT_A_NAME = {'gì', 'gi', 'chi', 'chị', 'j', 'sao', 'ai'}
 
+# Tên chỗ trống do kênh trả về khi không đọc được hồ sơ thật của người nhắn.
+# Lưu chúng vào cột "Họ tên" thì danh sách khách đầy những dòng
+# "Người dùng Facebook" giống hệt nhau, tệ hơn là để trống.
+PLACEHOLDER_NAMES = {
+    'người dùng facebook', 'nguoi dung facebook', 'facebook user',
+    'messenger for business', 'người dùng messenger', 'khách hàng',
+    'khach hang', 'người dùng zalo', 'nguoi dung zalo', 'zalo user',
+    'user', 'guest', 'khách', 'khach', 'n/a', 'unknown',
+}
+
 INTENT_CHOICES = (
     'mua_hang',
     'tu_van',
@@ -173,8 +183,11 @@ def _clean_name(raw):
     if not name:
         return ''
 
+    lowered = name.lower()
     # "tôi tên là gì" / "mình tên gì vậy" - câu hỏi, không phải tên.
-    if name.lower() in NOT_A_NAME:
+    if lowered in NOT_A_NAME:
+        return ''
+    if lowered in PLACEHOLDER_NAMES:
         return ''
     return name
 

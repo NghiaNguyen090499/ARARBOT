@@ -254,7 +254,7 @@
         width: 100%;
         border-collapse: separate;
         border-spacing: 0;
-        min-width: 980px;
+        min-width: 900px;
     }
 
     .customer-list-page .customer-table th {
@@ -510,6 +510,93 @@
         }
     }
 
+    /* Dưới 1024px, bảng 5 cột rộng 980px chỉ còn cách cuộn ngang để đọc — cột
+       "Chi tiết" nằm hẳn ngoài màn hình. Đổi mỗi hàng thành một thẻ xếp dọc:
+       nhãn cột lấy từ data-label vì thead bị ẩn. */
+    @media (max-width: 1279.98px) {
+        .customer-list-page .table-wrap {
+            overflow-x: visible;
+        }
+
+        .customer-list-page .customer-table,
+        .customer-list-page .customer-table tbody,
+        .customer-list-page .customer-table tr,
+        .customer-list-page .customer-table td {
+            display: block;
+            width: 100%;
+            min-width: 0;
+        }
+
+        .customer-list-page .customer-table thead {
+            display: none;
+        }
+
+        .customer-list-page .customer-table tr {
+            border: 1px solid var(--line);
+            border-radius: 0.9rem;
+            padding: 0.9rem 1rem;
+            margin: 0 0 0.7rem;
+            background: var(--card, #fff);
+        }
+
+        .customer-list-page .customer-table tbody tr:hover {
+            background: var(--card, #fff);
+        }
+
+        .customer-list-page .customer-table td {
+            border-bottom: 0;
+            padding: 0.45rem 0 0;
+        }
+
+        /* Ô không có dữ liệu bị giấu hẳn trên màn hẹp: xếp dọc thì mỗi dấu
+           gạch ngang tốn một dòng, thẻ cao gấp đôi mà không thêm thông tin. */
+        .customer-list-page .customer-table td.is-blank,
+        .customer-list-page .contact-stack > .is-blank {
+            display: none;
+        }
+
+        .customer-list-page .customer-table td[data-label]::before {
+            content: attr(data-label);
+            display: block;
+            font-size: 0.6rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.07em;
+            color: var(--muted);
+            margin-bottom: 0.2rem;
+        }
+
+        /* Tên khách là tiêu đề thẻ, không cần nhãn. */
+        .customer-list-page .customer-table .cell-identity {
+            padding-top: 0;
+        }
+
+        /* Liên hệ nằm ngang cho đỡ cao; địa chỉ trống thì thu lại. */
+        .customer-list-page .contact-stack {
+            flex-direction: row;
+            flex-wrap: wrap;
+            gap: 0.25rem 1.5rem;
+        }
+
+        .customer-list-page .cell-actions {
+            padding-top: 0.7rem;
+        }
+
+        /* Nút hành động không chiếm cả bề ngang: tên khách phía trên đã là
+           liên kết chính tới hồ sơ. Tách khỏi phần dữ liệu bằng một đường kẻ. */
+        .customer-list-page .customer-table .cell-actions {
+            margin-top: 0.55rem;
+            padding-top: 0.6rem;
+            border-top: 1px solid var(--line);
+        }
+
+        /* Chat ID là thông tin tra cứu kỹ thuật, không đáng một dòng trên màn
+           hẹp; vẫn còn ở bảng desktop và ở trang chi tiết. */
+        .customer-list-page .updated-meta {
+            display: none;
+        }
+    }
+
     @media (max-width: 768px) {
         .customer-list-page .customer-hero {
             padding: 1.5rem;
@@ -524,9 +611,6 @@
             grid-column: span 12;
         }
 
-        .customer-list-page .customer-table {
-            min-width: 860px;
-        }
     }
 
     @media (prefers-reduced-motion: reduce) {

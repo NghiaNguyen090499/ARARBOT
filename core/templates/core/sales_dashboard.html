@@ -841,7 +841,7 @@
                             <div class="worklane-card-name">{{ l.customer.name|default:l.customer.phone }}</div>
                             <span class="worklane-status">{{ l.get_status_display }}</span>
                         </div>
-                        <div class="worklane-product">{{ l.product_interest_text|truncatechars:48|default:"Chưa rõ sản phẩm" }}</div>
+                        {% firstof l.product_interest_text l.customer_need_detail "Chưa rõ nhu cầu" as lane_need %}<div class="worklane-product">{{ lane_need|truncatechars:48 }}</div>
                         <div class="worklane-meta">
                             <span class="worklane-chip">{{ l.next_follow_up|date:"H:i" }}</span>
                             <span class="worklane-chip">{% if l.assigned_to %}{{ l.assigned_to }}{% else %}Chưa giao{% endif %}</span>
@@ -866,7 +866,7 @@
                             <div class="worklane-card-name">{{ l.customer.name|default:l.customer.phone }}</div>
                             <span class="worklane-status">{{ l.get_status_display }}</span>
                         </div>
-                        <div class="worklane-product">{{ l.product_interest_text|truncatechars:48|default:"Chưa rõ sản phẩm" }}</div>
+                        {% firstof l.product_interest_text l.customer_need_detail "Chưa rõ nhu cầu" as lane_need %}<div class="worklane-product">{{ lane_need|truncatechars:48 }}</div>
                         <div class="worklane-meta">
                             <span class="worklane-chip">{{ l.next_follow_up|date:"d/m H:i" }}</span>
                             <span class="worklane-chip">{% if l.assigned_to %}{{ l.assigned_to }}{% else %}Chưa giao{% endif %}</span>
@@ -891,7 +891,7 @@
                             <div class="worklane-card-name">{{ l.customer.name|default:l.customer.phone }}</div>
                             <span class="worklane-status">{{ l.get_need_type_display }}</span>
                         </div>
-                        <div class="worklane-product">{{ l.product_interest_text|truncatechars:48|default:"Chưa rõ sản phẩm" }}</div>
+                        {% firstof l.product_interest_text l.customer_need_detail "Chưa rõ nhu cầu" as lane_need %}<div class="worklane-product">{{ lane_need|truncatechars:48 }}</div>
                         <div class="worklane-meta">
                             <span class="worklane-chip">{{ l.created_at|date:"d/m H:i" }}</span>
                             <span class="worklane-chip">{% if l.assigned_to %}{{ l.assigned_to }}{% else %}Chưa giao{% endif %}</span>
@@ -916,7 +916,7 @@
                             <div class="worklane-card-name">{{ l.customer.name|default:l.customer.phone }}</div>
                             <span class="worklane-status">{{ l.lead_score }} điểm</span>
                         </div>
-                        <div class="worklane-product">{{ l.product_interest_text|truncatechars:48|default:"Chưa rõ sản phẩm" }}</div>
+                        {% firstof l.product_interest_text l.customer_need_detail "Chưa rõ nhu cầu" as lane_need %}<div class="worklane-product">{{ lane_need|truncatechars:48 }}</div>
                         <div class="worklane-meta">
                             <span class="worklane-chip">{{ l.get_status_display }}</span>
                             <span class="worklane-chip">{% if l.assigned_to %}{{ l.assigned_to }}{% else %}Chưa giao{% endif %}</span>

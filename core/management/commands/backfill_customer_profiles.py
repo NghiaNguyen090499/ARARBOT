@@ -16,6 +16,9 @@ from django.utils import timezone
 class Command(BaseCommand):
     help = 'Trích xuất hồ sơ khách từ các hội thoại đã có trong cơ sở dữ liệu.'
 
+    # Số hội thoại liên tiếp không gọi được mô hình trước khi dừng hẳn.
+    MODEL_FAILURE_LIMIT = 15
+
     def add_arguments(self, parser):
         parser.add_argument(
             '--company',
@@ -60,9 +63,13 @@ class Command(BaseCommand):
         from datetime import timedelta
 
         from core.admin_models import Company
-        from core.customer_ingest import apply_profile, find_sales_customer
+        from core.customer_ingest import (
+            apply_profile,
+            find_sales_customer,
+            profile_is_model_backed,
+        )
         from core.models import Conversation
-        from core.profile_extraction import extract_profile
+        from core.profile_extraction import extract_profile, resolve_backend
 
         conversations = (
             Conversation.objects.select_related('company')
@@ -111,6 +118,14 @@ class Command(BaseCommand):
                 '(/sales/ lấy dữ liệu từ Google Sheet do người nhập).'
             )
 
+        # Cầu dao. Khi nhà cung cấp hết credit nó trả 402 cho mọi lượt, và
+        # extract_profile lặng lẽ rơi về bảng từ khoá: lệnh vẫn chạy hết 2.500
+        # hội thoại, vẫn báo thành công, nhưng dữ liệu ghi ra là chất lượng
+        # bảng từ khoá chứ không phải chất lượng mô hình. Thà dừng và nói ra.
+        model_backend = resolve_backend()
+        expect_model = model_backend != 'rules'
+        consecutive_without_model = 0
+
         scanned = 0
         found = 0
         refreshed = 0
@@ -132,6 +147,21 @@ class Command(BaseCommand):
             if profile is None:
                 continue
             found += 1
+
+            if expect_model:
+                if profile_is_model_backed(profile):
+                    consecutive_without_model = 0
+                else:
+                    consecutive_without_model += 1
+                    if consecutive_without_model >= self.MODEL_FAILURE_LIMIT:
+                        raise CommandError(
+                            f'Dừng: {self.MODEL_FAILURE_LIMIT} hội thoại liên tiếp '
+                            f'không gọi được mô hình (backend={model_backend}). '
+                            'Xem log phía trên để biết lý do - thường là hết credit '
+                            '(402) hoặc sai khoá (401). Đã ghi được '
+                            f'{refreshed} hồ sơ; chạy lại sau khi khắc phục, lệnh '
+                            'này idempotent nên phần đã xong không bị làm lại hỏng.'
+                        )
             if profile.get('phone'):
                 with_phone += 1
 

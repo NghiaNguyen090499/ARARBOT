@@ -297,6 +297,21 @@ def _fill_blank(obj, field, value, changed):
 MACHINE_WRITTEN_SOURCES = frozenset({'transcript_extraction'})
 
 
+def profile_is_model_backed(profile):
+    """
+    Hồ sơ này có thật sự do mô hình đọc ra không.
+
+    ``extract_profile`` rơi về bảng từ khoá khi gọi mô hình lỗi, và hồ sơ trả
+    về trông y hệt - chỉ khác mỗi ``backend``. Không kiểm chỗ này thì một lần
+    chạy lại lúc nhà cung cấp trả 402/429 sẽ **ghi đè bản tóm tắt tốt của mô
+    hình bằng câu nguyên văn của bảng từ khoá**, tức là đi lùi mà không ai biết.
+    """
+    return any(
+        name in str(profile.get('backend') or '')
+        for name in ('openai', 'claude')
+    )
+
+
 def _refresh_field(obj, field, value, changed):
     """
     Ghi đè một trường **kể cả khi nó đang có dữ liệu**.
@@ -401,10 +416,11 @@ def apply_profile(conversation, profile, source='transcript_extraction', create_
     _fill_blank(customer, 'products_latest', interests[-1] if interests else '', customer_changed)
     _append_unique(customer, 'products_list', interests, customer_changed)
 
-    # Làm mới: chỉ nhu cầu và sản phẩm, chỉ trên hồ sơ do máy ghi.
+    # Làm mới: chỉ nhu cầu và sản phẩm, chỉ trên hồ sơ do máy ghi, và chỉ khi
+    # hồ sơ này thật sự do mô hình đọc ra (xem profile_is_model_backed).
     # ``need_text`` chứ không phải ``need_text or need_code``: thay một câu đọc
     # được bằng một mã ('hoi_gia') là đi lùi.
-    if refresh and customer.source in MACHINE_WRITTEN_SOURCES:
+    if refresh and customer.source in MACHINE_WRITTEN_SOURCES and profile_is_model_backed(profile):
         _refresh_field(customer, 'needs_latest', need_text, customer_changed)
         _refresh_field(
             customer, 'products_latest', interests[-1] if interests else '', customer_changed

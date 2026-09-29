@@ -1133,6 +1133,9 @@ class RefreshModeTests(IngestFixture):
 
     def _profile(self, **over):
         profile = {
+            # Làm mới chỉ chạy trên hồ sơ do mô hình đọc ra; hồ sơ 'rules' thuần
+            # bị chặn có chủ đích (xem RefreshNeverDowngradesTests).
+            'backend': 'rules+openai',
             'name': 'Tên mô hình đọc',
             'phone': '0988888888',
             'address': 'Địa chỉ mô hình đọc',
@@ -1234,3 +1237,125 @@ class RefreshModeTests(IngestFixture):
 
         customer = Customer.objects.get(conversation=self.conv_a)
         self.assertEqual(customer.needs_latest, '1. Địa chỉ của trung tâm ở đâu?')
+
+
+class RefreshNeverDowngradesTests(IngestFixture):
+    """
+    Làm mới chỉ được phép ghi khi mô hình thật sự đọc ra.
+
+    Lỗi này xuất hiện trong lần backfill thật đầu tiên: OpenRouter hết credit
+    và trả 402 cho mọi lượt, extract_profile lặng lẽ rơi về bảng từ khoá, và hồ
+    sơ trả về trông y hệt - chỉ khác mỗi ``backend``. Nếu chế độ làm mới không
+    phân biệt, lần chạy lại sẽ ghi đè bản tóm tắt tốt của mô hình bằng câu
+    nguyên văn của bảng từ khoá.
+    """
+
+    def _customer_with_a_model_summary(self):
+        return Customer.objects.create(
+            company=self.company_a,
+            conversation=self.conv_a,
+            needs_latest='Khách bị rách dây chằng, muốn đặt lịch phục hồi chức năng',
+            source='transcript_extraction',
+        )
+
+    def test_a_rules_only_profile_never_overwrites_a_model_summary(self):
+        self._customer_with_a_model_summary()
+
+        apply_profile(
+            self.conv_a,
+            {
+                'backend': 'rules',
+                'name': '', 'phone': '', 'address': '',
+                'interests': [],
+                'need_text': 'cho em hỏi chút ạ',
+                'intent': 'tu_van', 'urgency': '',
+            },
+            refresh=True,
+        )
+
+        customer = Customer.objects.get(conversation=self.conv_a)
+        self.assertEqual(
+            customer.needs_latest,
+            'Khách bị rách dây chằng, muốn đặt lịch phục hồi chức năng',
+        )
+
+    def test_a_model_backed_profile_still_refreshes(self):
+        self._customer_with_a_model_summary()
+
+        apply_profile(
+            self.conv_a,
+            {
+                'backend': 'rules+openai',
+                'name': '', 'phone': '', 'address': '',
+                'interests': [],
+                'need_text': 'Khách đã mổ xong, giờ hỏi lộ trình tập 10 buổi',
+                'intent': 'tu_van', 'urgency': '',
+            },
+            refresh=True,
+        )
+
+        customer = Customer.objects.get(conversation=self.conv_a)
+        self.assertEqual(
+            customer.needs_latest,
+            'Khách đã mổ xong, giờ hỏi lộ trình tập 10 buổi',
+        )
+
+    def test_backend_detection(self):
+        from .customer_ingest import profile_is_model_backed
+
+        self.assertTrue(profile_is_model_backed({'backend': 'rules+openai'}))
+        self.assertTrue(profile_is_model_backed({'backend': 'rules+claude'}))
+        self.assertFalse(profile_is_model_backed({'backend': 'rules'}))
+        self.assertFalse(profile_is_model_backed({'backend': 'metadata'}))
+        self.assertFalse(profile_is_model_backed({}))
+
+
+class BackfillCircuitBreakerTests(IngestFixture):
+    """
+    Lệnh backfill phải dừng khi mô hình liên tục không gọi được.
+
+    Không có cầu dao, lệnh vẫn chạy hết 2.500 hội thoại và vẫn báo thành công,
+    nhưng thứ ghi ra là chất lượng bảng từ khoá.
+    """
+
+    def test_it_stops_instead_of_silently_writing_keyword_quality_data(self):
+        from io import StringIO
+        from unittest.mock import patch
+
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+
+        from core.models import Conversation, Message
+
+        for i in range(40):
+            conv = Conversation.objects.create(
+                session_id=f'fb_breaker_{i}',
+                channel='facebook',
+                user_id=f'psid_breaker_{i}',
+                company=self.company_a,
+            )
+            Message.objects.create(
+                session_id=conv.session_id,
+                direction='in',
+                text='Em muốn hỏi giá gói phục hồi chức năng sau mổ ạ',
+            )
+
+        rules_only = {
+            'backend': 'rules',
+            'name': '', 'phone': '', 'address': '',
+            'interests': [], 'need_text': 'Em muốn hỏi giá',
+            'intent': 'hoi_gia', 'urgency': '',
+        }
+
+        with patch('core.profile_extraction.resolve_backend', return_value='openai'), \
+             patch(
+                 'core.management.commands.backfill_customer_profiles.'
+                 'Command.MODEL_FAILURE_LIMIT', 15
+             ), \
+             patch('core.profile_extraction.extract_profile', return_value=rules_only):
+            with self.assertRaises(CommandError) as ctx:
+                call_command(
+                    'backfill_customer_profiles', '--refresh', stdout=StringIO(),
+                )
+
+        self.assertIn('không gọi được mô hình', str(ctx.exception))

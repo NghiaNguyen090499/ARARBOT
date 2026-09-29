@@ -7,25 +7,47 @@ của từng tenant có được cấu hình gọi ngược về ``/flowise/webh
 một thiết lập nằm ngoài repo. Bản triển khai nào quên thì hai trang đó trống
 rỗng dù hội thoại vẫn chảy về đều đặn.
 
-Hai backend:
+Bốn backend, chọn bằng ``PROFILE_EXTRACTION_BACKEND``:
 
-* ``rules``  - dò SĐT và tên bằng biểu thức chính quy trên lời khách. Không gọi
-  ra ngoài, không tốn gì, chạy được ngay. Bắt được phần lớn giá trị vì số điện
-  thoại thường xuất hiện nguyên văn trong tin nhắn.
-* ``claude`` - thêm một lượt gọi Claude với JSON schema để lấy nhu cầu, dịch vụ
-  quan tâm và mức độ khẩn - những thứ quy tắc không đọc được.
+* ``rules``  - dò SĐT và tên bằng biểu thức chính quy trên lời khách, đoán ý
+  định bằng bảng từ khoá. Không gọi ra ngoài, không tốn gì, chạy được ngay.
+  Bắt được phần lớn *số điện thoại* vì chúng xuất hiện nguyên văn.
+* ``openai`` - một lượt gọi tới endpoint **OpenAI-compatible** bất kỳ, kèm JSON
+  schema, để lấy nhu cầu, sản phẩm/dịch vụ quan tâm và mức độ khẩn. Mặc định
+  trỏ OpenRouter với chính mô hình repo đã dùng để đọc ảnh.
+* ``claude`` - như trên nhưng qua Anthropic. Đắt hơn hẳn cho cùng một việc
+  đọc-và-điền-ô, nên nó không còn là mặc định.
+* ``auto``   - mặc định: có khoá OpenAI-compatible thì dùng, không thì thử
+  Anthropic, không nữa thì quy tắc.
+
+Vì sao endpoint OpenAI-compatible chứ không phải một SDK cụ thể: tác vụ này
+chạy cho *mọi* hội thoại, nên giá mỗi lượt quyết định chứ không phải chất lượng
+suy luận. Giữ nguyên hình dạng request chung khiến việc chuyển sang chỗ rẻ hơn -
+kể cả một mô hình tự dựng trong LAN - chỉ là đổi hai biến môi trường.
+
+Ba van chi phí đứng trước mỗi lượt gọi: gộp lượt (``PROFILE_EXTRACTION_DEBOUNCE_SECONDS``),
+bỏ qua hội thoại chưa có gì đáng đọc (``_worth_asking_a_model``), và trần độ dài
+transcript (``PROFILE_EXTRACTION_MAX_CHARS``).
+
+Vì sao mô hình chứ không phải từ khoá: bảng ``INTENT_KEYWORDS`` bên dưới chỉ
+khớp chuỗi con. Nó đọc đúng "giá bao nhiêu" nhưng đọc sai "chỗ mình có nhận
+tháo lắp không" (không có 'sửa'), và nó **không bao giờ** đọc ra được *sản phẩm
+hay dịch vụ khách hỏi* - cột "SP quan tâm" ở /sales/ trống rỗng chính vì thế.
+Bảng từ khoá vẫn nằm lại làm lưới đỡ khi chưa cấu hình khoá hoặc khi gọi lỗi.
 
 Việc trích xuất cố ý **không** nằm trong đường trả lời khách: đường đó đã tốn
 15 giây mỗi lượt gọi Flowise và đang gặp 409 khi các lượt chồng nhau. Chậm vài
 phút không sao, mất dữ liệu mới là vấn đề.
 """
-import json
 import logging
 import re
 
+import requests
 from django.conf import settings
 
 from .lead_capture import normalize_phone
+from .llm_json import parse_json_object
+from .network_security import validate_outbound_url
 
 logger = logging.getLogger(__name__)
 
@@ -159,12 +181,44 @@ def conversation_messages(conversation, limit=None):
 
 
 def build_transcript(messages):
-    """Transcript dạng text để đưa cho mô hình."""
+    """
+    Transcript dạng text để đưa cho mô hình, có trần độ dài.
+
+    Trần này là van chi phí: một hội thoại chăm sóc kéo dài vài tháng có thể dài
+    gấp hai mươi lần một hội thoại thường, và nhu cầu của khách thì nằm ở phần
+    *gần đây nhất*. Cắt từ đầu chứ không cắt từ cuối - phần cuối mới là phần
+    đang còn giá trị.
+    """
     lines = []
     for message in messages:
         who = 'Khách' if message.get('direction') == 'in' else 'Tư vấn'
         lines.append(f"{who}: {message['text'].strip()}")
-    return '\n'.join(lines)
+    transcript = '\n'.join(lines)
+
+    max_chars = int(getattr(settings, 'PROFILE_EXTRACTION_MAX_CHARS', 6000))
+    if max_chars > 0 and len(transcript) > max_chars:
+        transcript = transcript[-max_chars:]
+        # Cắt giữa chừng một dòng thì bỏ nốt dòng cụt đó.
+        newline = transcript.find('\n')
+        if newline != -1:
+            transcript = transcript[newline + 1:]
+    return transcript
+
+
+def _worth_asking_a_model(messages):
+    """
+    Hội thoại này có gì đáng để trả tiền đọc không.
+
+    Khách mới chỉ "alo shop", gửi một tấm ảnh, hoặc đọc mỗi số điện thoại thì
+    mô hình cũng không rút ra được gì hơn quy tắc - nhưng vẫn tính tiền đủ một
+    lượt. Trên một hàng đợi chạy cho *mọi* hội thoại, phần lớn lượt gọi bị
+    chặn ở đây chính là phần tiết kiệm lớn nhất.
+    """
+    return any(
+        not _is_noise(message.get('text') or '')
+        for message in messages
+        if message.get('direction') == 'in'
+    )
 
 
 def _clean_name(raw):
@@ -299,8 +353,10 @@ def classify_intent(texts):
     Mã ý định đoán từ lời khách, hoặc '' nếu không khớp nhóm nào.
 
     Đây là phép đoán bằng từ khoá, không phải hiểu ngôn ngữ: nó bắt được
-    "giá bao nhiêu" và "đặt lịch" chứ không bắt được ẩn ý. Đổi
-    PROFILE_EXTRACTION_BACKEND sang 'claude' nếu cần đọc đúng sắc thái.
+    "giá bao nhiêu" và "đặt lịch" chứ không bắt được ẩn ý, và không bao giờ
+    đọc ra được khách đang hỏi *sản phẩm/dịch vụ nào*. Từ khi backend mặc định
+    là 'auto', hàm này chỉ còn là lưới đỡ cho lúc chưa có ANTHROPIC_API_KEY
+    hoặc lúc gọi mô hình lỗi.
     """
     blob = ' '.join(texts).lower()
     if not blob.strip():
@@ -368,13 +424,76 @@ def extract_with_rules(messages):
     return profile
 
 
+# Mô hình nhận ``output_config.effort``. Haiku 4.5 **không** nhận - gửi kèm là
+# lỗi 400, nên tham số này phải theo model chứ không gắn cứng vào request.
+MODELS_WITH_EFFORT = ('claude-opus-', 'claude-sonnet-5', 'claude-fable-')
+
+# Mỗi backend có mô hình mặc định riêng, nên ``PROFILE_EXTRACTION_MODEL`` để
+# trống là hợp lệ: nó nghĩa là "lấy mặc định của backend đang chạy".
+DEFAULT_CLAUDE_MODEL = 'claude-haiku-4-5'
+# Chính mô hình repo này đã trả tiền để đọc ảnh khách gửi (xem
+# IMAGE_EXTRACTION_MODEL). Đọc một transcript vài trăm từ là việc nhẹ hơn hẳn.
+DEFAULT_OPENAI_MODEL = 'google/gemini-3.1-flash-lite-preview'
+
+
+def _supports_effort(model):
+    return any(model.startswith(prefix) for prefix in MODELS_WITH_EFFORT)
+
+
+def openai_api_key():
+    """
+    Khoá cho endpoint OpenAI-compatible.
+
+    Rơi về ``OPENROUTER_API_KEY`` khi chưa khai riêng: phần lớn bản triển khai
+    đã có sẵn khoá đó cho việc đọc ảnh, và bắt họ dán lại cùng một khoá dưới
+    một tên thứ hai chỉ tạo thêm một chỗ để quên.
+    """
+    return (
+        str(getattr(settings, 'PROFILE_EXTRACTION_API_KEY', '') or '').strip()
+        or str(getattr(settings, 'OPENROUTER_API_KEY', '') or '').strip()
+    )
+
+
+def claude_extraction_available():
+    """Có đủ điều kiện gọi Anthropic hay không (khoá + gói cài đặt)."""
+    if not getattr(settings, 'ANTHROPIC_API_KEY', ''):
+        return False
+    try:
+        import anthropic  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def resolve_backend():
+    """
+    Backend thực sự sẽ chạy, sau khi giải nghĩa ``auto``.
+
+    Tách riêng để view/trang cấu hình hỏi được "hệ thống đang đọc nhu cầu bằng
+    gì" mà không phải đoán lại logic này.
+
+    Ở chế độ ``auto``, endpoint OpenAI-compatible được ưu tiên hơn Anthropic:
+    đây là việc đọc-và-điền-ô chạy cho *mọi* hội thoại, nên giá mỗi lượt quan
+    trọng hơn chất lượng suy luận, và repo đã sẵn một khoá OpenRouter.
+    """
+    backend = str(getattr(settings, 'PROFILE_EXTRACTION_BACKEND', 'auto') or '').strip().lower()
+    if backend in ('rules', 'claude', 'openai'):
+        return backend
+    if openai_api_key():
+        return 'openai'
+    if claude_extraction_available():
+        return 'claude'
+    return 'rules'
+
+
 def extract_with_claude(transcript):
     """
-    Nhờ Claude đọc transcript và trả về hồ sơ đúng schema.
+    Nhờ một mô hình nhỏ đọc transcript và trả về hồ sơ đúng schema.
 
     Dùng structured output nên JSON luôn hợp lệ, không phải gỡ chuỗi bằng tay.
-    Effort để ``low``: đây là tác vụ trích xuất đơn giản chạy nền cho từng hội
-    thoại, không cần suy luận sâu và không đáng trả giá của mức cao hơn.
+    Mặc định chạy Haiku 4.5: đây là tác vụ đọc-và-điền-ô chạy nền cho từng hội
+    thoại, không cần suy luận sâu, và giá của nó (~$1/1M token vào) đủ rẻ để bật
+    cho mọi hội thoại thay vì chỉ vài hội thoại được chọn.
 
     Trả ``None`` khi chưa cấu hình hoặc khi gọi lỗi - nơi gọi sẽ dùng kết quả
     quy tắc, chứ không để cả tác vụ chết theo.
@@ -390,20 +509,24 @@ def extract_with_claude(transcript):
         logger.warning('Thiếu gói anthropic; cài đặt hoặc đổi PROFILE_EXTRACTION_BACKEND=rules')
         return None
 
-    client = anthropic.Anthropic(api_key=api_key)
+    model = str(getattr(settings, 'PROFILE_EXTRACTION_MODEL', '') or '').strip() or DEFAULT_CLAUDE_MODEL
+    output_config = {'format': {'type': 'json_schema', 'schema': PROFILE_JSON_SCHEMA}}
+    if _supports_effort(model):
+        output_config['effort'] = 'low'
+
+    # Tác vụ nền nhưng vẫn nằm trong một worker Celery: một lượt gọi treo sẽ giữ
+    # worker đó. Cắt ở 30 giây, thử lại một lần, rồi nhường chỗ cho quy tắc.
+    client = anthropic.Anthropic(api_key=api_key, timeout=30.0, max_retries=1)
     try:
         response = client.messages.create(
-            model=getattr(settings, 'PROFILE_EXTRACTION_MODEL', 'claude-opus-5'),
+            model=model,
             max_tokens=2000,
             system=EXTRACTION_SYSTEM_PROMPT,
             messages=[{'role': 'user', 'content': transcript}],
-            output_config={
-                'effort': 'low',
-                'format': {'type': 'json_schema', 'schema': PROFILE_JSON_SCHEMA},
-            },
+            output_config=output_config,
         )
     except Exception:
-        logger.exception('Gọi Claude để trích xuất hồ sơ thất bại')
+        logger.exception('Gọi mô hình để trích xuất hồ sơ thất bại (model=%s)', model)
         return None
 
     if response.stop_reason == 'refusal':
@@ -412,17 +535,27 @@ def extract_with_claude(transcript):
 
     text = next((block.text for block in response.content if block.type == 'text'), '')
     try:
-        data = json.loads(text)
+        data = parse_json_object(text)
     except (TypeError, ValueError):
         logger.warning('Claude trả về JSON không đọc được khi trích xuất hồ sơ')
         return None
 
+    if not isinstance(data, dict):
+        return None
+    return _profile_from_payload(data, 'claude')
+
+
+def _profile_from_payload(data, backend):
+    """Ép payload JSON của mô hình về đúng hình dạng hồ sơ chuẩn."""
     profile = empty_profile()
-    profile['backend'] = 'claude'
+    profile['backend'] = backend
     profile['name'] = str(data.get('name') or '').strip()
     profile['phone'] = str(data.get('phone') or '').strip()
     profile['address'] = str(data.get('address') or '').strip()
     interests = data.get('interests') or []
+    if isinstance(interests, str):
+        # Vài mô hình trả một chuỗi thay vì mảng dù schema đã khai rõ.
+        interests = [interests]
     profile['interests'] = [
         str(item).strip() for item in interests if str(item or '').strip()
     ][:10]
@@ -434,7 +567,120 @@ def extract_with_claude(transcript):
     return profile
 
 
+def extract_with_openai(transcript):
+    """
+    Đọc transcript qua một endpoint **OpenAI-compatible**.
+
+    Cố ý không buộc vào một nhà cung cấp nào: cùng một hình dạng request chạy
+    được với OpenRouter (mặc định), OpenAI, Groq, DeepSeek, endpoint tương thích
+    của Gemini, lẫn một máy chủ tự dựng (vLLM/Ollama) trong mạng nội bộ. Muốn
+    đổi sang chỗ rẻ hơn thì đổi ``PROFILE_EXTRACTION_API_URL`` +
+    ``PROFILE_EXTRACTION_MODEL``, không phải sửa code.
+
+    Dùng ``requests`` chứ không thêm SDK: repo đã gọi đúng endpoint này cho
+    việc đọc ảnh (``core/image_extraction.py``), và một phụ thuộc mới cho một
+    lượt POST là cái giá không đáng trả.
+
+    Trả ``None`` khi chưa cấu hình hoặc khi gọi lỗi - nơi gọi sẽ dùng kết quả
+    quy tắc, chứ không để cả tác vụ chết theo.
+    """
+    api_key = openai_api_key()
+    if not api_key:
+        logger.warning(
+            'PROFILE_EXTRACTION_BACKEND=openai nhưng thiếu PROFILE_EXTRACTION_API_KEY '
+            '(và cả OPENROUTER_API_KEY)'
+        )
+        return None
+
+    api_url = str(getattr(settings, 'PROFILE_EXTRACTION_API_URL', '') or '').strip()
+    model = str(getattr(settings, 'PROFILE_EXTRACTION_MODEL', '') or '').strip() or DEFAULT_OPENAI_MODEL
+    timeout = int(getattr(settings, 'PROFILE_EXTRACTION_TIMEOUT', 30))
+
+    # Cùng một hàng rào SSRF mà đường đọc ảnh đang đi qua: URL này đến từ biến
+    # môi trường, và một biến môi trường bị sửa không được phép biến worker
+    # thành công cụ quét mạng nội bộ.
+    allowed_hosts = list(getattr(settings, 'PROFILE_EXTRACTION_ALLOWED_HOSTS', []) or [])
+    ok_url, reason = validate_outbound_url(
+        api_url,
+        allowed_schemes=('https', 'http') if allowed_hosts else ('https',),
+        allowed_hosts=allowed_hosts or None,
+    )
+    if not ok_url:
+        logger.warning('Chặn URL trích xuất hồ sơ: %s (%s)', api_url, reason)
+        return None
+
+    payload = {
+        'model': model,
+        'messages': [
+            {'role': 'system', 'content': EXTRACTION_SYSTEM_PROMPT},
+            {'role': 'user', 'content': transcript},
+        ],
+        # Đây là việc đọc và chép lại, không phải viết. Nhiệt độ 0 để cùng một
+        # hội thoại chạy lại hai lần không ra hai hồ sơ khác nhau.
+        'temperature': 0,
+        'max_tokens': 800,
+        'response_format': {
+            'type': 'json_schema',
+            'json_schema': {
+                'name': 'customer_profile',
+                'strict': True,
+                'schema': PROFILE_JSON_SCHEMA,
+            },
+        },
+    }
+    headers = {
+        'Authorization': f'Bearer {api_key}',
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+    }
+
+    try:
+        response = requests.post(api_url, json=payload, headers=headers, timeout=timeout)
+    except requests.RequestException:
+        logger.warning('Không gọi được endpoint trích xuất hồ sơ (model=%s)', model, exc_info=True)
+        return None
+
+    if response.status_code >= 400:
+        logger.warning(
+            'Endpoint trích xuất hồ sơ trả %s (model=%s): %s',
+            response.status_code, model, response.text[:300],
+        )
+        return None
+
+    try:
+        body = response.json()
+        choices = body.get('choices') or []
+        content = choices[0]['message']['content']
+        if isinstance(content, list):
+            # Một số gateway trả content dạng mảng block thay vì chuỗi.
+            content = ''.join(
+                str(block.get('text', '')) for block in content if isinstance(block, dict)
+            )
+        data = parse_json_object(str(content or ''))
+    except (ValueError, KeyError, IndexError, TypeError):
+        logger.warning(
+            'Endpoint trích xuất hồ sơ trả nội dung không đọc được (model=%s)',
+            model, exc_info=True,
+        )
+        return None
+
+    if not isinstance(data, dict):
+        logger.warning('Hồ sơ trích xuất không phải JSON object (model=%s)', model)
+        return None
+
+    return _profile_from_payload(data, 'openai')
+
+
 TEXT_FIELDS = ('name', 'phone', 'address', 'need_text', 'intent', 'urgency')
+
+# Những trường mô hình đọc đúng hơn quy tắc, nên nó được ghi đè chứ không chỉ
+# lấp chỗ trống. Nếu không tách ra, ``_layer()`` sẽ giữ nguyên phán đoán từ
+# khoá (luôn có sẵn) và kết quả của mô hình không bao giờ được dùng - đúng cái
+# bẫy mà backend 'claude' mắc phải từ đầu.
+#
+# 'phone' và 'name' cố ý **không** nằm đây: quy tắc khớp nguyên văn chuỗi khách
+# gõ, còn mô hình có thể chuẩn hoá hoặc đọc nhầm số của cửa hàng thành số khách.
+MODEL_OWNED_FIELDS = ('intent', 'need_text', 'urgency')
 
 
 def _layer(profile, source):
@@ -459,15 +705,15 @@ def extract_profile(conversation):
     """
     Hồ sơ đọc được từ hội thoại này, hoặc ``None`` nếu không có gì dùng được.
 
-    Ba nguồn, xếp theo độ tin cậy tăng dần và chồng lên nhau bằng
-    ``_layer()`` — nguồn sau chỉ lấp ô nguồn trước để trống:
+    Ba nguồn, mỗi nguồn mạnh ở một phần khác nhau:
 
-    1. ``metadata`` — tên hiển thị và SĐT kênh đã ghi sẵn. Rẻ, phủ rộng, nhưng
-       tên có thể là biệt danh Facebook.
-    2. ``rules``    — SĐT và tên khách tự khai trong tin nhắn. Khớp nguyên văn
-       nên đáng tin hơn metadata.
-    3. ``claude``   — nhu cầu, dịch vụ quan tâm, mức độ khẩn. Chỉ chạy khi
-       được cấu hình.
+    1. ``rules``    — SĐT và tên khách tự khai trong tin nhắn. Khớp nguyên văn
+       nên đây là nguồn đáng tin nhất cho hai trường đó.
+    2. ``mô hình``  — nhu cầu, sản phẩm/dịch vụ quan tâm, mức độ khẩn. Những
+       trường này mô hình đọc đúng hơn hẳn nên nó **ghi đè** phán đoán từ khoá
+       (xem ``MODEL_OWNED_FIELDS``), phần còn lại chỉ lấp chỗ trống.
+    3. ``metadata`` — tên hiển thị và SĐT kênh đã ghi sẵn. Rẻ và phủ rộng nhưng
+       tên có thể chỉ là biệt danh Facebook, nên chồng cuối cùng.
     """
     messages = conversation_messages(conversation)
     metadata_profile = extract_from_metadata(conversation)
@@ -477,12 +723,19 @@ def extract_profile(conversation):
         profile = metadata_profile
     else:
         profile = extract_with_rules(messages)
-        backend = getattr(settings, 'PROFILE_EXTRACTION_BACKEND', 'rules')
-        if backend == 'claude':
-            enriched = extract_with_claude(build_transcript(messages))
+        backend = resolve_backend()
+        if backend in ('openai', 'claude') and _worth_asking_a_model(messages):
+            transcript = build_transcript(messages)
+            enriched = (
+                extract_with_openai(transcript) if backend == 'openai'
+                else extract_with_claude(transcript)
+            )
             if enriched is not None:
+                for field in MODEL_OWNED_FIELDS:
+                    if enriched.get(field):
+                        profile[field] = enriched[field]
                 profile = _layer(profile, enriched)
-                profile['backend'] = 'rules+claude'
+                profile['backend'] = f'rules+{backend}'
         profile = _layer(profile, metadata_profile)
 
     if not any(

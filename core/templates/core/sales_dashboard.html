@@ -1,5 +1,5 @@
 {% extends 'core/base.html' %}
-{% load static %}
+{% load static sales_extras %}
 
 {% block title %}Sales Dashboard{% endblock %}
 {% block topbar_title %}Bảng Sales{% endblock %}
@@ -601,7 +601,7 @@
     }
     .workspace-meta-grid {
         display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
         gap: 0.7rem;
         padding: 0.95rem 1.1rem 0;
     }
@@ -760,6 +760,102 @@
         .workspace-meta-grid,
         .workspace-grid { grid-template-columns: 1fr; }
     }
+
+    /* ===== Bổ sung cho bản review 2026-09-28 ===== */
+
+    /* Dòng phụ trong ô bảng: tuổi lead, chi tiết nhu cầu, "x tổng".
+       Trước đây những thứ này viết bằng style="" ngay trên <td>, nên mỗi ô một
+       kiểu và không đổi được ở một chỗ. */
+    .cell-note {
+        margin-top: 0.15rem;
+        font-size: 0.66rem;
+        line-height: 1.35;
+        color: #6f8193;
+    }
+    .data-table td.cell-meta {
+        font-size: 0.69rem;
+        color: #64748b;
+        white-space: nowrap;
+    }
+
+    .workspace-meta-card.is-warning {
+        border-color: rgba(194, 65, 59, 0.35);
+        background: #fff7f6;
+    }
+    .workspace-meta-card.is-warning .workspace-meta-count { color: #a33430; }
+
+    .pipeline-item.is-active {
+        background: #e7f3f1;
+        border-radius: 999px;
+        font-weight: 700;
+    }
+
+    .filter-bar .filter-secondary {
+        background: #f1f5f9;
+        color: #475569;
+        border: 1px solid #cbd5e1;
+        box-shadow: none;
+    }
+    .filter-bar .filter-clear {
+        align-self: center;
+        font-size: 0.72rem;
+        color: #114473;
+        text-decoration: underline;
+    }
+
+    /* Bộ lọc đang bật, nói thành chữ. Các ô select tự nhớ giá trị nhưng khi
+       cuộn xuống bảng thì không còn thấy, và người ta đọc một bảng đã lọc như
+       thể đó là toàn bộ dữ liệu. */
+    .active-filters {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.55rem 0.9rem;
+        border-radius: 0.7rem;
+        background: #f8fafc;
+        border: 1px solid rgba(148,163,184,0.3);
+        font-size: 0.72rem;
+        color: #475569;
+    }
+    .active-filters-label { font-weight: 700; color: #334155; }
+    .filter-chip {
+        padding: 0.12rem 0.5rem;
+        border-radius: 999px;
+        background: #e7f3f1;
+        color: #0f5150;
+        font-weight: 600;
+    }
+    .empty-state .empty-hint {
+        margin-top: 0.6rem;
+        font-size: 0.74rem;
+        line-height: 1.6;
+        color: #6f8193;
+        max-width: 64ch;
+    }
+    .empty-state .empty-hint code {
+        font-size: 0.72rem;
+        padding: 0.05rem 0.3rem;
+        border-radius: 4px;
+        background: #eef3f7;
+    }
+    .active-filters-note {
+        flex-basis: 100%;
+        color: #6f8193;
+        font-size: 0.68rem;
+    }
+
+    /* Mã nhu cầu của SalesCustomer khác mã của SalesLead, nên chúng cần bảng
+       màu riêng - nếu không mọi nhãn nhu cầu khách hàng đều xám như nhau. */
+    .s-badge.need-mua_hang { background: #dbeafe; color: #1e40af; }
+    .s-badge.need-hoi_gia { background: #e7f3f1; color: #16625d; }
+    .s-badge.need-sua_chua { background: #fee2e2; color: #991b1b; }
+    .s-badge.need-bao_hanh { background: #ffedd5; color: #9a3412; }
+    .s-badge.need-tra_gop,
+    .s-badge.need-dat_coc { background: #fef3c7; color: #92400e; }
+    .s-badge.need-tu_van { background: #ede9fe; color: #5b21b6; }
+    .s-badge.need-khong_ro { background: #f1f5f9; color: #475569; }
+
 </style>
 {% endblock %}
 
@@ -823,7 +919,12 @@
             <div class="workspace-meta-card">
                 <div class="workspace-meta-label">Lead nóng</div>
                 <div class="workspace-meta-count">{{ workspace_counts.hot }}</div>
-                <div class="workspace-meta-note">Điểm ưu tiên cao, cần chốt nhanh</div>
+                <div class="workspace-meta-note">Điểm ưu tiên cao, cần chốt nhanh{% if workspace_counts.hot_truncated %} — đếm trong {{ hot_lead_scan_limit }} lead mở gần nhất{% endif %}</div>
+            </div>
+            <div class="workspace-meta-card{% if workspace_counts.no_followup %} is-warning{% endif %}">
+                <div class="workspace-meta-label">Chưa hẹn gọi lại</div>
+                <div class="workspace-meta-count">{{ workspace_counts.no_followup }}</div>
+                <div class="workspace-meta-note">Lead mở không có lịch follow-up nên không nằm trong lane nào</div>
             </div>
         </div>
 
@@ -935,7 +1036,7 @@
         <div class="stat-card">
             <div class="stat-label">Tổng khách hàng</div>
             <div class="stat-value blue">{{ total_customers }}</div>
-            <div class="stat-sub">+{{ new_customers_7d }} tuần này</div>
+            <div class="stat-sub">+{{ new_customers_7d }} tuần này{% if customers_without_phone %} · <strong>{{ customers_without_phone }}</strong> chưa có SĐT{% endif %}</div>
         </div>
         <div class="stat-card">
             <div class="stat-label">Leads đang mở</div>
@@ -949,8 +1050,8 @@
         </div>
         <div class="stat-card">
             <div class="stat-label">Doanh thu chốt</div>
-            <div class="stat-value purple">{{ total_revenue|floatformat:0 }}đ</div>
-            <div class="stat-sub">Tổng deal_value (won)</div>
+            <div class="stat-value purple" title="{{ total_revenue|vnd_full }}">{{ total_revenue|vnd }}</div>
+            <div class="stat-sub">Tổng giá trị các lead đã chốt</div>
         </div>
     </div>
 
@@ -962,7 +1063,7 @@
         </div>
         <div class="kpi-card">
             <div class="kpi-label">Doanh thu tháng</div>
-            <div class="kpi-val purple">{{ revenue_month|floatformat:0 }}đ</div>
+            <div class="kpi-val purple" title="{{ revenue_month|vnd_full }}">{{ revenue_month|vnd }}</div>
         </div>
         <div class="kpi-card">
             <div class="kpi-label">Won / Total tháng</div>
@@ -994,7 +1095,7 @@
         {% endif %}
         <div class="pipeline-legend">
             {% for p in pipeline %}
-            <a href="?status={{ p.code }}&q={{ search_query }}" class="pipeline-item">
+            <a href="{% qs status=p.code page='' leads_page='' tab='leads' %}" class="pipeline-item{% if status_filter == p.code %} is-active{% endif %}">
                 <span class="pipeline-dot pipe-{{ p.code }}"></span>
                 {{ p.label }}
                 <span class="pipeline-count">{{ p.count }}</span>
@@ -1005,7 +1106,10 @@
 
     <!-- Filters -->
     <form method="get" class="filter-bar">
-        <input type="text" name="q" value="{{ search_query }}" placeholder="Tên, SĐT, sản phẩm...">
+        {% comment %} Tab đi theo form, nếu không thì mỗi lần bấm "Lọc" người dùng bị
+           ném về tab Khách hàng dù đang soi danh sách cơ hội. {% endcomment %}
+        <input type="hidden" name="tab" value="{{ active_tab }}">
+        <input type="text" name="q" value="{{ search_query }}" placeholder="Tên, SĐT, nhu cầu, sản phẩm..." aria-label="Tìm kiếm">
         <input type="date" name="date_from" value="{{ date_from }}" title="Từ ngày">
         <input type="date" name="date_to" value="{{ date_to }}" title="Đến ngày">
         <select name="status">
@@ -1027,27 +1131,41 @@
             {% endfor %}
         </select>
         <button type="submit">Lọc</button>
-        <button type="button" data-action="filter-today" style="background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; box-shadow: none;">Hôm nay</button>
-        {% if search_query or status_filter or need_filter or source_filter or date_from or date_to %}
-        <a href="{% url 'sales_dashboard' %}" style="font-size:0.72rem;color:#114473;text-decoration:none;">Xoá bộ lọc</a>
+        <button type="button" class="filter-secondary" data-action="filter-today">Hôm nay</button>
+        {% if has_active_filters %}
+        <a class="filter-clear" href="{% url 'sales_dashboard' %}">Xoá bộ lọc</a>
         {% endif %}
     </form>
+    {% if has_active_filters %}
+    {% comment %} Nói rõ bộ lọc đang bật là gì. Trước đây các ô select tự nhớ giá trị
+       nhưng khi cuộn xuống bảng thì không còn thấy, và người dùng đọc một bảng đã
+       lọc như thể đó là toàn bộ dữ liệu. {% endcomment %}
+    <div class="active-filters" role="status">
+        <span class="active-filters-label">Đang lọc:</span>
+        {% if search_query %}<span class="filter-chip">“{{ search_query }}”</span>{% endif %}
+        {% if status_filter %}<span class="filter-chip">Trạng thái: {{ status_filter_label }}</span>{% endif %}
+        {% if need_filter %}<span class="filter-chip">Nhu cầu: {{ need_filter_label }}</span>{% endif %}
+        {% if source_filter %}<span class="filter-chip">Nguồn: {{ source_filter_label }}</span>{% endif %}
+        {% if date_from or date_to %}<span class="filter-chip">{{ date_from|default:"…" }} → {{ date_to|default:"…" }}</span>{% endif %}
+        <span class="active-filters-note">Số liệu ở bảng bên dưới đã theo bộ lọc này; các lane công việc phía trên luôn hiển thị toàn bộ lead đang mở.</span>
+    </div>
+    {% endif %}
 
     <!-- Tabs: Customers / Leads -->
     <div class="data-section">
         <div style="padding: 0 0.9rem;">
             <div class="tab-bar" role="tablist" aria-label="Bảng dữ liệu Sales">
-                <button type="button" class="tab-btn active" role="tab"
+                <button type="button" class="tab-btn{% if active_tab == 'customers' %} active{% endif %}" role="tab"
                         id="tab-customers-btn" data-tab="customers"
-                        aria-controls="tab-customers" aria-selected="true">Khách hàng ({{ page_obj.paginator.count }})</button>
-                <button type="button" class="tab-btn" role="tab"
+                        aria-controls="tab-customers" aria-selected="{% if active_tab == 'customers' %}true{% else %}false{% endif %}">Khách hàng ({{ page_obj.paginator.count }})</button>
+                <button type="button" class="tab-btn{% if active_tab == 'leads' %} active{% endif %}" role="tab"
                         id="tab-leads-btn" data-tab="leads"
-                        aria-controls="tab-leads" aria-selected="false">Cơ hội ({{ leads_page.paginator.count }})</button>
+                        aria-controls="tab-leads" aria-selected="{% if active_tab == 'leads' %}true{% else %}false{% endif %}">Cơ hội ({{ leads_page.paginator.count }})</button>
             </div>
         </div>
 
         <!-- Customers Tab -->
-        <div class="tab-content active" id="tab-customers" role="tabpanel" aria-labelledby="tab-customers-btn" tabindex="0">
+        <div class="tab-content{% if active_tab == 'customers' %} active{% endif %}" id="tab-customers" role="tabpanel" aria-labelledby="tab-customers-btn" tabindex="0">
             {% if page_obj.object_list %}
             <div class="table-scroll">
                 <table class="data-table">
@@ -1059,8 +1177,8 @@
                             <th scope="col">SĐT</th>
                             <th scope="col">Nguồn</th>
                             <th scope="col">{{ vocab.interest_label }}</th>
-                            <th scope="col">Ý định</th>
-                            <th scope="col">Leads</th>
+                            <th scope="col">Nhu cầu</th>
+                            <th scope="col">Cơ hội</th>
                             <th scope="col">Liên hệ gần nhất</th>
                         </tr>
                     </thead>
@@ -1074,22 +1192,41 @@
                                 {% elif c.customer_tier == 'gold' %}<span class="s-badge tier-gold">Gold</span>
                                 {% endif %}
                             </td>
-                            <td data-label="SĐT"><span class="phone-val">{{ c.phone }}</span></td>
+                            <td data-label="SĐT">
+                                {% if c.phone %}<span class="phone-val">{{ c.phone }}</span>
+                                {% else %}<span class="s-badge dormant" title="Sales không gọi được khách này">Chưa có SĐT</span>{% endif %}
+                            </td>
                             <td data-label="Nguồn"><span class="s-badge source-{{ c.source }}">{{ c.get_source_display }}</span></td>
-                            <td data-label="{{ vocab.interest_label }}">{{ c.product_interest_latest|truncatechars:35|default:"—" }}</td>
-                            <td data-label="Ý định">
-                                {% if c.intent_latest %}
-                                <span class="s-badge {% if c.intent_latest == 'DICH_VU' %}new{% elif c.intent_latest == 'TU_VAN' %}qualified{% else %}dormant{% endif %}">{{ c.intent_latest }}</span>
+                            <td data-label="{{ vocab.interest_label }}">{{ c.product_interest_latest|truncatechars:35|blank_dash }}</td>
+                            {% comment %} Cột này từng in thẳng SalesCustomer.intent_latest - một mã
+                               thô kiểu "DICH_VU" mà chỉ webhook Flowise mới ghi. Hồ sơ do tác vụ
+                               trích xuất mở (đường nạp mặc định) không có trường đó, nên cột luôn
+                               trống. need_type_latest mới là trường có choices, có nhãn tiếng Việt,
+                               và là trường bộ lọc "Nhu cầu" phía trên đang lọc theo. {% endcomment %}
+                            <td data-label="Nhu cầu">
+                                {% if c.need_type_latest %}
+                                <span class="s-badge need-{{ c.need_type_latest }}">{{ c.get_need_type_latest_display }}</span>
+                                {% elif c.intent_latest %}
+                                <span class="s-badge dormant">{{ c.intent_latest }}</span>
                                 {% else %}—{% endif %}
-                            </td>
-                            <td data-label="Leads">
-                                {% if c.open_leads_count %}
-                                <span class="s-badge proposal">{{ c.open_leads_count }} mở</span>
+                                {% if c.intent_detail_latest %}
+                                <div class="cell-note">{{ c.intent_detail_latest|truncatechars:60 }}</div>
                                 {% endif %}
-                                {{ c.leads_count }}
                             </td>
-                            <td data-label="Liên hệ gần nhất" style="font-size:0.69rem;color:#64748b;">
-                                {% if c.last_contact_at %}{{ c.last_contact_at|date:"d/m H:i" }}{% else %}{{ c.updated_at|date:"d/m H:i" }}{% endif %}
+                            {% comment %} open_leads_total là annotate() có sẵn trong queryset.
+                               c.open_leads_count là property chạy thêm một COUNT cho mỗi dòng -
+                               20 truy vấn thừa mỗi lần mở trang. {% endcomment %}
+                            <td data-label="Cơ hội">
+                                {% if c.open_leads_total %}
+                                <span class="s-badge proposal">{{ c.open_leads_total }} mở</span>
+                                {% endif %}
+                                <span class="cell-note">{{ c.leads_count }} tổng</span>
+                            </td>
+                            <td data-label="Liên hệ gần nhất" class="cell-meta">
+                                {% if c.last_contact_at %}{{ c.last_contact_at|date:"d/m H:i" }}
+                                <div class="cell-note">{{ c.last_contact_at|timesince }} trước</div>
+                                {% else %}{{ c.updated_at|date:"d/m H:i" }}
+                                <div class="cell-note">chưa ghi nhận liên hệ</div>{% endif %}
                             </td>
                         </tr>
                         {% endfor %}
@@ -1097,16 +1234,18 @@
                 </table>
             </div>
 
+            {% comment %} Link phân trang dựng từ chính querystring hiện tại: ghép tay
+               như trước là mất status/need/tab khi sang trang 2. {% endcomment %}
             {% if page_obj.has_other_pages %}
-            <nav class="pagination">
+            <nav class="pagination" aria-label="Phân trang khách hàng">
                 {% if page_obj.has_previous %}
-                <a class="page-link" href="?page=1&q={{ search_query }}&source={{ source_filter }}&date_from={{ date_from }}&date_to={{ date_to }}">Đầu</a>
-                <a class="page-link" href="?page={{ page_obj.previous_page_number }}&q={{ search_query }}&source={{ source_filter }}&date_from={{ date_from }}&date_to={{ date_to }}">Trước</a>
+                <a class="page-link" href="{% qs page=1 tab='customers' %}">Đầu</a>
+                <a class="page-link" href="{% qs page=page_obj.previous_page_number tab='customers' %}">Trước</a>
                 {% endif %}
-                <span class="page-current">Trang {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+                <span class="page-current">Trang {{ page_obj.number }} / {{ page_obj.paginator.num_pages }} · {{ page_obj.paginator.count }} khách</span>
                 {% if page_obj.has_next %}
-                <a class="page-link" href="?page={{ page_obj.next_page_number }}&q={{ search_query }}&source={{ source_filter }}&date_from={{ date_from }}&date_to={{ date_to }}">Sau</a>
-                <a class="page-link" href="?page={{ page_obj.paginator.num_pages }}&q={{ search_query }}&source={{ source_filter }}&date_from={{ date_from }}&date_to={{ date_to }}">Cuối</a>
+                <a class="page-link" href="{% qs page=page_obj.next_page_number tab='customers' %}">Sau</a>
+                <a class="page-link" href="{% qs page=page_obj.paginator.num_pages tab='customers' %}">Cuối</a>
                 {% endif %}
             </nav>
             {% endif %}
@@ -1116,12 +1255,20 @@
                 <h3>Chưa có khách hàng trong {{ workspace_label }}</h3>
                 <p>Hồ sơ khách được tạo tự động khi hệ thống đọc được thông tin từ hội thoại.{% if workspace_switchable %}
                    Đang tìm dữ liệu của đơn vị khác? Đổi workspace ở thanh bên.{% endif %}</p>
+                {% if extraction_backend == 'rules' %}
+                {% comment %} Trang trống mà không nói vì sao là trang không sửa được. {% endcomment %}
+                <p class="empty-hint">Hệ thống đang đọc hội thoại bằng bảng từ khoá
+                   (<code>PROFILE_EXTRACTION_BACKEND=rules</code>). Ở chế độ này nó chỉ bắt được
+                   số điện thoại và tên khách tự khai — không đọc ra được nhu cầu hay sản phẩm.
+                   Cắm <code>OPENROUTER_API_KEY</code> (hoặc <code>PROFILE_EXTRACTION_API_KEY</code>)
+                   để chuyển sang đọc bằng mô hình.</p>
+                {% endif %}
             </div>
             {% endif %}
         </div>
 
         <!-- Leads Tab -->
-        <div class="tab-content" id="tab-leads" role="tabpanel" aria-labelledby="tab-leads-btn" tabindex="0">
+        <div class="tab-content{% if active_tab == 'leads' %} active{% endif %}" id="tab-leads" role="tabpanel" aria-labelledby="tab-leads-btn" tabindex="0">
             {% if leads_page.object_list %}
             <div class="table-scroll">
                 <table class="data-table">
@@ -1137,6 +1284,7 @@
                             <th scope="col">Phụ trách</th>
                             <th scope="col">Follow-up</th>
                             <th scope="col">Ngân sách</th>
+                            <th scope="col">Tuổi</th>
                             <th scope="col">Cập nhật</th>
                         </tr>
                     </thead>
@@ -1148,21 +1296,32 @@
                                 <a href="{% url 'sales_lead_detail' l.id %}">{{ l.customer.name|default:l.customer.phone }}</a>
                             </td>
                             <td data-label="Nhu cầu"><span class="s-badge need-{{ l.need_type }}">{{ l.get_need_type_display }}</span></td>
-                            <td data-label="{{ vocab.interest_label }}">{{ l.product_interest_text|truncatechars:30|default:"—" }}</td>
+                            <td data-label="{{ vocab.interest_label }}">
+                                {% firstof l.product_interest_text l.customer_need_detail as lead_need %}
+                                {{ lead_need|truncatechars:40|blank_dash }}
+                            </td>
                             <td data-label="Trạng thái"><span class="s-badge {{ l.status }}">{{ l.get_status_display }}</span></td>
                             <td data-label="Ưu tiên">
                                 {% if l.priority == 'urgent' %}<span class="s-badge lost">Gấp</span>
                                 {% elif l.priority == 'high' %}<span class="s-badge proposal">Cao</span>
                                 {% else %}{{ l.get_priority_display }}{% endif %}
                             </td>
-                            <td data-label="Phụ trách" style="font-size:0.69rem;color:#64748b;">{{ l.assigned_to|default:"—" }}</td>
-                            <td data-label="Follow-up" style="font-size:0.69rem;color:#64748b;">{{ l.next_follow_up|date:"d/m H:i"|default:"—" }}</td>
+                            <td data-label="Phụ trách" class="cell-meta">
+                                {% if l.assigned_to %}{{ l.assigned_to }}{% else %}<span class="s-badge dormant">Chưa giao</span>{% endif %}
+                            </td>
+                            <td data-label="Follow-up" class="cell-meta">
+                                {% if l.next_follow_up %}{{ l.next_follow_up|date:"d/m H:i" }}
+                                {% else %}<span class="s-badge lost" title="Lead mở nhưng không ai hẹn ngày gọi lại">Chưa hẹn</span>{% endif %}
+                            </td>
                             <td data-label="Ngân sách">
                                 {% if l.budget_max %}
-                                <span class="price-val">{{ l.budget_max|floatformat:0 }}đ</span>
+                                <span class="price-val" title="{{ l.budget_max|vnd_full }}">{{ l.budget_max|vnd }}</span>
                                 {% else %}—{% endif %}
                             </td>
-                            <td data-label="Cập nhật" style="font-size:0.69rem;color:#64748b;">{{ l.updated_at|date:"d/m H:i" }}</td>
+                            {% comment %} Tuổi lead là thứ nói lên pipeline có đang chảy hay không:
+                               một cơ hội "đang thương lượng" 40 ngày không phải đang thương lượng. {% endcomment %}
+                            <td data-label="Tuổi" class="cell-meta">{{ l.days_open }} ngày</td>
+                            <td data-label="Cập nhật" class="cell-meta">{{ l.updated_at|date:"d/m H:i" }}</td>
                         </tr>
                         {% endfor %}
                     </tbody>
@@ -1170,14 +1329,15 @@
             </div>
 
             {% if leads_page.has_other_pages %}
-            <nav class="pagination">
+            <nav class="pagination" aria-label="Phân trang cơ hội">
                 {% if leads_page.has_previous %}
-                <a class="page-link" href="?leads_page=1&q={{ search_query }}&status={{ status_filter }}&need={{ need_filter }}&date_from={{ date_from }}&date_to={{ date_to }}">Đầu</a>
-                <a class="page-link" href="?leads_page={{ leads_page.previous_page_number }}&q={{ search_query }}&status={{ status_filter }}&need={{ need_filter }}&date_from={{ date_from }}&date_to={{ date_to }}">Trước</a>
+                <a class="page-link" href="{% qs leads_page=1 tab='leads' %}">Đầu</a>
+                <a class="page-link" href="{% qs leads_page=leads_page.previous_page_number tab='leads' %}">Trước</a>
                 {% endif %}
-                <span class="page-current">Trang {{ leads_page.number }} / {{ leads_page.paginator.num_pages }}</span>
+                <span class="page-current">Trang {{ leads_page.number }} / {{ leads_page.paginator.num_pages }} · {{ leads_page.paginator.count }} cơ hội</span>
                 {% if leads_page.has_next %}
-                <a class="page-link" href="?leads_page={{ leads_page.next_page_number }}&q={{ search_query }}&status={{ status_filter }}&need={{ need_filter }}&date_from={{ date_from }}&date_to={{ date_to }}">Sau</a>
+                <a class="page-link" href="{% qs leads_page=leads_page.next_page_number tab='leads' %}">Sau</a>
+                <a class="page-link" href="{% qs leads_page=leads_page.paginator.num_pages tab='leads' %}">Cuối</a>
                 {% endif %}
             </nav>
             {% endif %}
@@ -1186,6 +1346,11 @@
             <div class="empty-state">
                 <h3>Chưa có lead trong {{ workspace_label }}</h3>
                 <p>Lead được tạo tự động khi hệ thống phát hiện nhu cầu của khách trong hội thoại.</p>
+                {% if extraction_backend == 'rules' %}
+                <p class="empty-hint">Đang phát hiện nhu cầu bằng bảng từ khoá, nên chỉ những câu
+                   chứa đúng từ ("giá", "đặt lịch", "bảo hành"…) mới mở được lead.
+                   Cắm <code>OPENROUTER_API_KEY</code> để đọc bằng mô hình.</p>
+                {% endif %}
             </div>
             {% endif %}
         </div>
@@ -1215,6 +1380,22 @@
         const btn = document.getElementById('tab-' + tabName + '-btn');
         btn.classList.add('active');
         btn.setAttribute('aria-selected', 'true');
+
+        // Ghi tab vào URL và vào form lọc. Nếu không, mọi link phân trang và
+        // mỗi lần bấm "Lọc" sau đó đều quay về tab mặc định của server.
+        const url = new URL(window.location.href);
+        url.searchParams.set('tab', tabName);
+        window.history.replaceState({}, '', url);
+        document.querySelectorAll('.filter-bar input[name="tab"]').forEach((el) => {
+            el.value = tabName;
+        });
+        document.querySelectorAll('.pagination a.page-link').forEach((link) => {
+            // Link phân trang của tab kia không cần đụng tới: mỗi nav chỉ trỏ
+            // tới tab của chính nó.
+            const href = new URL(link.href, window.location.origin);
+            if (!href.searchParams.has('tab')) href.searchParams.set('tab', tabName);
+            link.href = href.toString();
+        });
     }
 
     // Delegated handlers instead of inline onclick, so this page keeps working

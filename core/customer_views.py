@@ -93,6 +93,10 @@ def customer_list(request):
                 # Sort by similarity
                 product_matches.sort(key=lambda x: x['similarity'], reverse=True)
             
+        # select_related('conversation'): danh sách có link mở hội thoại gốc cho
+        # từng khách. Không lấy sẵn thì mỗi dòng là một truy vấn phụ.
+        customers = customers.select_related('conversation')
+
         # Prefetch product interests for list display
         customers = customers.prefetch_related(
             Prefetch(
@@ -130,10 +134,20 @@ def customer_list(request):
         ]
         
         # Từ vựng theo ngành: "Sản phẩm quan tâm" vô nghĩa với một phòng khám.
+        from .profile_extraction import resolve_backend
         from .sales_profile_fields import vocabulary_for
+
+        # Một chỗ duy nhất quyết định "có đang lọc hay không", để nút Xoá lọc,
+        # danh sách nhãn và trạng thái rỗng không lệch nhau. Trước đây ba chỗ
+        # tự liệt kê lấy và cả ba đều quên mất bộ lọc theo sản phẩm.
+        has_active_filters = bool(
+            query or source or has_phone or has_interest or product_search
+        )
 
         context = {
             'vocab': vocabulary_for(getattr(request, 'company', None)),
+            'has_active_filters': has_active_filters,
+            'extraction_backend': resolve_backend(),
             'page_obj': page_obj,
             'query': query,
             'current_source': source,

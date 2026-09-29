@@ -80,6 +80,12 @@ def _find_product_for_interest_name(interest_name):
     return sorted(normalized_matches, key=lambda p: (len(p.base_name), p.base_name))[0]
 
 
+# Cửa sổ quét lead nóng. Chấm điểm chạy trong Python nên không quét cả bảng
+# được; 300 lead mở cập nhật gần nhất phủ hết phần sales thực sự đang chăm.
+HOT_LEAD_SCAN_LIMIT = 300
+HOT_LEAD_SCORE_THRESHOLD = 50
+
+
 def _customer_activity_range_filter(start=None, end=None):
     """
     Filter customers by the day they were active, not only by creation day.
@@ -106,6 +112,13 @@ def sales_dashboard(request):
     status_filter = request.GET.get('status', '')
     need_filter = request.GET.get('need', '')
     source_filter = request.GET.get('source', '')
+    # Tab đang mở phải nằm trong URL. Khi nó chỉ sống trong JavaScript, mọi link
+    # phân trang và mọi lần bấm "Lọc" đều ném người dùng về tab Khách hàng -
+    # trang 2 của danh sách cơ hội gần như không mở được.
+    active_tab = request.GET.get('tab', '')
+    if active_tab not in ('customers', 'leads'):
+        # Lọc theo trạng thái/nhu cầu là lọc của cơ hội: mở thẳng tab đó.
+        active_tab = 'leads' if (status_filter or need_filter) else 'customers'
     date_from = request.GET.get('date_from', '').strip()
     date_to = request.GET.get('date_to', '').strip()
 
@@ -199,11 +212,30 @@ def sales_dashboard(request):
         customers_qs = customers_qs.filter(
             Q(name__icontains=search_query) |
             Q(phone__icontains=search_query) |
-            Q(product_interest_latest__icontains=search_query)
+            Q(product_interest_latest__icontains=search_query) |
+            Q(need_type_latest__icontains=search_query)
         )
 
     if source_filter:
         customers_qs = customers_qs.filter(source=source_filter)
+
+    # Trạng thái và nhu cầu trước đây chỉ chạm tới tab Cơ hội, nhưng thanh lọc
+    # nằm chung phía trên cả hai tab: chọn "Đang thương lượng" rồi nhìn sang tab
+    # Khách hàng thấy y nguyên danh sách cũ, trông như bộ lọc hỏng. Ở đây chúng
+    # lọc ra những khách *có* một cơ hội khớp, đúng nghĩa câu hỏi người dùng hỏi.
+    #
+    # Lọc bằng subquery chứ không phải filter(leads__status=...): queryset này
+    # đã annotate Count('leads'), và thêm một filter join lên cùng quan hệ sẽ
+    # nhân đôi dòng, khiến cột "Cơ hội" đếm sai. distinct() dedupe được dòng
+    # nhưng không dedupe được số đếm.
+    if status_filter:
+        customers_qs = customers_qs.filter(
+            id__in=leads_base.filter(status=status_filter).values('customer_id')
+        )
+    if need_filter:
+        customers_qs = customers_qs.filter(
+            id__in=leads_base.filter(need_type=need_filter).values('customer_id')
+        )
 
     paginator = Paginator(customers_qs, 20)
     page_number = request.GET.get('page', 1)
@@ -216,6 +248,8 @@ def sales_dashboard(request):
         leads_qs = leads_qs.filter(status=status_filter)
     if need_filter:
         leads_qs = leads_qs.filter(need_type=need_filter)
+    if source_filter:
+        leads_qs = leads_qs.filter(customer__source=source_filter)
     if search_query:
         leads_qs = leads_qs.filter(
             Q(customer__name__icontains=search_query) |
@@ -253,12 +287,18 @@ def sales_dashboard(request):
     ).order_by('-created_at')
     uncontacted_leads = uncontacted_leads_qs[:8]
 
-    # Hot leads (need to compute in Python due to property-based scoring)
-    open_lead_objs = list(active_leads.order_by('-updated_at')[:80])
-    hot_leads_list = sorted(
-        [l for l in open_lead_objs if l.lead_score >= 50],
-        key=lambda l: -l.lead_score
-    )[:8]
+    # Lead nóng phải chấm điểm trong Python vì lead_score là property (nó đọc cả
+    # tên/SĐT của khách lẫn tuổi lead). Không quét được toàn bộ, nên quét một
+    # cửa sổ có giới hạn rõ ràng và nói thẳng ra trong giao diện - trước đây thẻ
+    # "Lead nóng" hiện len() của danh sách đã cắt còn 8, tức là nó vĩnh viễn
+    # không bao giờ vượt quá 8 dù thực tế có bao nhiêu.
+    hot_scan = list(active_leads.order_by('-updated_at')[:HOT_LEAD_SCAN_LIMIT])
+    hot_scored = sorted(
+        [l for l in hot_scan if l.lead_score >= HOT_LEAD_SCORE_THRESHOLD],
+        key=lambda l: -l.lead_score,
+    )
+    hot_leads_list = hot_scored[:8]
+    hot_scan_truncated = len(hot_scan) >= HOT_LEAD_SCAN_LIMIT
 
     # Ba lệnh COUNT trên cùng một gốc -> một aggregate.
     task_counts = active_leads.aggregate(
@@ -268,13 +308,22 @@ def sales_dashboard(request):
             filter=Q(next_follow_up__lt=today_end, next_follow_up__gte=now),
         ),
         uncontacted=Count('id', filter=Q(status='new')),
+        no_followup=Count('id', filter=Q(next_follow_up__isnull=True)),
     )
     workspace_counts = {
         'today_followups': task_counts['today_followups'] or 0,
         'overdue': task_counts['overdue'] or 0,
         'uncontacted': task_counts['uncontacted'] or 0,
-        'hot': len(hot_leads_list),
+        'hot': len(hot_scored),
+        'hot_truncated': hot_scan_truncated,
+        # Lead mở mà không ai hẹn ngày gọi lại: không quá hạn, không mới, nên
+        # không rơi vào lane nào - đúng nhóm âm thầm chết trong pipeline.
+        'no_followup': task_counts['no_followup'] or 0,
     }
+
+    # Khách chưa có số là khách sales không gọi được. Đây là con số quyết định
+    # chất lượng cả bảng, nhưng trang cũ không hiện ở đâu cả.
+    customers_without_phone = customers_base.filter(phone='').count()
 
     # === KPI ===
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
@@ -292,12 +341,15 @@ def sales_dashboard(request):
     revenue_month = month_stats['revenue_month'] or 0
 
     # Từ vựng theo ngành: tiêu đề cột "SP quan tâm" vô nghĩa với một phòng khám.
+    from .profile_extraction import resolve_backend
     from .sales_profile_fields import vocabulary_for
 
     context = {
         'vocab': vocabulary_for(request.company),
         # Stats
         'total_customers': total_customers,
+        'customers_without_phone': customers_without_phone,
+        'hot_lead_scan_limit': HOT_LEAD_SCAN_LIMIT,
         'total_leads': total_leads,
         'open_leads': open_leads,
         'won_leads': won_leads,
@@ -316,6 +368,20 @@ def sales_dashboard(request):
         'revenue_month': revenue_month,
         'won_this_month': won_this_month,
         'total_leads_month': total_leads_month,
+        # Trang trống mà không nói vì sao là trang không sửa được. Ở chế độ
+        # 'rules' thì cột sản phẩm/dịch vụ quan tâm luôn trống - bảng từ khoá
+        # không đọc ra được tên sản phẩm - nên trạng thái rỗng phải nói ra.
+        'extraction_backend': resolve_backend(),
+        'active_tab': active_tab,
+        # Nhãn tiếng Việt cho dải "Đang lọc". Hiện thẳng mã ('negotiation',
+        # 'buy_new') là đúng cái lỗi vừa sửa ở cột Ý định, chỉ đổi chỗ.
+        'status_filter_label': dict(SalesLead.STATUS_CHOICES).get(status_filter, status_filter),
+        'need_filter_label': dict(SalesLead.NEED_TYPE_CHOICES).get(need_filter, need_filter),
+        'source_filter_label': dict(SalesCustomer.SOURCE_CHOICES).get(source_filter, source_filter),
+        'has_active_filters': bool(
+            search_query or status_filter or need_filter or source_filter
+            or date_from or date_to
+        ),
         'search_query': search_query,
         'status_filter': status_filter,
         'need_filter': need_filter,

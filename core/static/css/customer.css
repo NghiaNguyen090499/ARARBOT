@@ -159,11 +159,17 @@
         outline: none;
     }
 
+    /* Hàng lọc có thêm ô "sản phẩm/dịch vụ": 3 + 2 + 3 + 2 + 2 = 12 cột, vẫn
+       gọn trong một hàng. */
     .customer-list-page .filter-group.search {
-        grid-column: span 5;
+        grid-column: span 3;
     }
 
     .customer-list-page .filter-group.source {
+        grid-column: span 2;
+    }
+
+    .customer-list-page .filter-group.product {
         grid-column: span 3;
     }
 
@@ -496,6 +502,10 @@
 
     @media (max-width: 1024px) {
         .customer-list-page .filter-group.search {
+            grid-column: span 12;
+        }
+
+        .customer-list-page .filter-group.product {
             grid-column: span 12;
         }
 
@@ -1087,3 +1097,68 @@
             animation: none;
         }
     }
+
+/* ===== Bổ sung cho bản review 2026-09-28 ===== */
+
+/* Nhu cầu khách: cột riêng chứ không còn là dòng phụ xám dưới tên. Đây là lý do
+   khách nhắn tới, thứ sales đọc trước cả tên. */
+.customer-list-page .need-text {
+    font-size: 0.86rem;
+    line-height: 1.45;
+    color: var(--ink, #152337);
+    max-width: 42ch;
+}
+
+/* Tìm theo sản phẩm chạy fuzzy match, nên phải nói ra nó đã khớp vào đâu. */
+.customer-list-page .product-matches {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    margin-top: 0.75rem;
+    position: relative;
+    z-index: 1;
+}
+
+.customer-list-page .product-matches-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--muted, #627187);
+}
+
+.customer-list-page .product-match {
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    background: #ffffff;
+    border: 1px solid var(--line, #dce4eb);
+    font-size: 0.74rem;
+    color: var(--ink, #152337);
+}
+
+.customer-list-page .product-match b {
+    color: var(--muted, #627187);
+    font-weight: 600;
+}
+
+/* Hai nút trong ô thao tác cuối hàng. */
+.customer-list-page .cell-actions {
+    display: flex;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.customer-list-page .no-data .empty-hint {
+    margin-top: 0.75rem;
+    font-size: 0.8rem;
+    line-height: 1.6;
+    color: var(--muted, #627187);
+    max-width: 64ch;
+}
+
+.customer-list-page .no-data .empty-hint code {
+    font-size: 0.78rem;
+    padding: 0.05rem 0.35rem;
+    border-radius: 4px;
+    background: var(--surface-muted, #eef3f7);
+}

@@ -476,11 +476,40 @@ DRAFT_REVIEW_EXPIRY_MINUTES = int(os.getenv("DRAFT_REVIEW_EXPIRY_MINUTES", "30")
 # dù hội thoại vẫn chảy về đều. Tác vụ nền dưới đây đọc chính transcript đang
 # có, nên đường nạp thuộc về hệ thống chứ không thuộc về cấu hình từng agent.
 PROFILE_EXTRACTION_ENABLED = env_bool("PROFILE_EXTRACTION_ENABLED", default=True)
-# 'rules'  - chỉ dò SĐT/tên bằng quy tắc, không tốn gì, không gọi ra ngoài.
-# 'claude' - thêm một lượt gọi Claude với JSON schema để lấy nhu cầu, dịch vụ
-#            quan tâm và mức độ khẩn. Cần ANTHROPIC_API_KEY.
-PROFILE_EXTRACTION_BACKEND = os.getenv("PROFILE_EXTRACTION_BACKEND", "rules").strip().lower()
-PROFILE_EXTRACTION_MODEL = os.getenv("PROFILE_EXTRACTION_MODEL", "claude-opus-5").strip()
+# 'auto'   - mặc định: có khoá OpenAI-compatible (hoặc OPENROUTER_API_KEY) thì
+#            dùng nó; không có thì thử Anthropic; không có nữa thì quy tắc.
+# 'openai' - gọi một endpoint OpenAI-compatible bất kỳ: OpenRouter (mặc định),
+#            OpenAI, Groq, DeepSeek, endpoint tương thích của Gemini, hoặc một
+#            máy chủ tự dựng (vLLM/Ollama). Đổi nhà cung cấp = đổi URL + model.
+# 'rules'  - chỉ dò SĐT/tên bằng quy tắc + bảng từ khoá, không gọi ra ngoài.
+#            Bảng từ khoá không bao giờ đọc ra được *sản phẩm/dịch vụ* khách
+#            hỏi, nên cột "SP quan tâm" ở /sales/ sẽ trống ở chế độ này.
+# 'claude' - gọi Anthropic. Đắt hơn hẳn các lựa chọn trên cho cùng một việc
+#            đọc-và-điền-ô, nên không còn là mặc định.
+PROFILE_EXTRACTION_BACKEND = os.getenv("PROFILE_EXTRACTION_BACKEND", "auto").strip().lower()
+# Để trống = lấy mặc định của backend đang chạy (xem core/profile_extraction.py:
+# DEFAULT_OPENAI_MODEL / DEFAULT_CLAUDE_MODEL). Khai tên mô hình của backend này
+# rồi đổi backend sang backend kia là lỗi cấu hình hay gặp nhất ở đây.
+PROFILE_EXTRACTION_MODEL = os.getenv("PROFILE_EXTRACTION_MODEL", "").strip()
+# Endpoint OpenAI-compatible. Mặc định trỏ OpenRouter vì repo đã dùng đúng chỗ
+# đó cho việc đọc ảnh, nên phần lớn bản triển khai đã có sẵn khoá.
+PROFILE_EXTRACTION_API_URL = os.getenv(
+    "PROFILE_EXTRACTION_API_URL",
+    "https://openrouter.ai/api/v1/chat/completions",
+).strip()
+# Để trống thì dùng lại OPENROUTER_API_KEY - khỏi phải dán cùng một khoá hai lần.
+PROFILE_EXTRACTION_API_KEY = os.getenv("PROFILE_EXTRACTION_API_KEY", "").strip()
+# Hàng rào SSRF cho URL trên: worker không được biến thành công cụ quét mạng
+# nội bộ chỉ vì một biến môi trường bị sửa. Muốn trỏ vào máy chủ mô hình tự
+# dựng trong LAN thì khai host đó ở đây.
+PROFILE_EXTRACTION_ALLOWED_HOSTS = env_list(
+    "PROFILE_EXTRACTION_ALLOWED_HOSTS", default=["openrouter.ai"]
+)
+PROFILE_EXTRACTION_TIMEOUT = int(os.getenv("PROFILE_EXTRACTION_TIMEOUT", "30"))
+# Trần độ dài transcript gửi đi, tính bằng ký tự. Van chi phí: một hội thoại
+# chăm sóc kéo dài vài tháng không được phép tốn gấp hai mươi lần một hội thoại
+# thường, trong khi nhu cầu của khách nằm ở phần gần đây nhất.
+PROFILE_EXTRACTION_MAX_CHARS = int(os.getenv("PROFILE_EXTRACTION_MAX_CHARS", "6000"))
 # Số tin nhắn gần nhất đưa vào transcript. Đủ để nắm nhu cầu hiện tại mà không
 # kéo cả lịch sử nhiều tháng vào mỗi lần chạy.
 PROFILE_EXTRACTION_MAX_MESSAGES = int(os.getenv("PROFILE_EXTRACTION_MAX_MESSAGES", "40"))

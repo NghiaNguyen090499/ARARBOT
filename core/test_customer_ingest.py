@@ -558,6 +558,63 @@ class ListPageWordingTests(IngestFixture):
 
         self.assertContains(response, 'Google Sheet Master')
 
+    def test_need_has_its_own_column_instead_of_a_grey_sub_line(self):
+        """
+        Nhu cầu là lý do khách nhắn tới. Khi nó là dòng phụ dưới tên và bị cắt
+        còn 40 ký tự, chế độ thẻ dưới 1280px giấu luôn - đúng những màn hình
+        sales dùng nhiều nhất.
+        """
+        Customer.objects.create(
+            company=self.company_a,
+            conversation=self.conv_a,
+            name='Chị Lan',
+            needs_latest='Nhà mình bị gãy hở mắt cá ngoài, đã phẫu thuật xuyên kim, giờ muốn hỏi gói phục hồi',
+        )
+
+        response = self._client().get(reverse('customer_list'))
+
+        self.assertContains(response, 'data-label="Nhu cầu"')
+        self.assertContains(response, 'gãy hở mắt cá ngoài')
+
+    def test_the_product_filter_has_an_input_of_its_own(self):
+        """Bộ lọc theo sản phẩm có sẵn trong view nhưng chưa từng có ô nhập nào."""
+        response = self._client().get(reverse('customer_list'))
+
+        self.assertContains(response, 'name="product"')
+
+    def test_pagination_keeps_the_product_filter(self):
+        for index in range(25):
+            conversation = Conversation.objects.create(
+                session_id=f'fb_page_{index}',
+                channel='facebook',
+                user_id=f'psid_page_{index}',
+                company=self.company_a,
+            )
+            Customer.objects.create(
+                company=self.company_a,
+                conversation=conversation,
+                name=f'Khách {index}',
+            )
+
+        response = self._client().get(reverse('customer_list'), {'q': 'Khách'})
+
+        self.assertContains(response, 'q=Kh')
+        self.assertContains(response, 'page=2')
+
+    def test_chat_id_is_replaced_by_a_link_to_the_conversation(self):
+        """"Chat ID: 8f3a…" không ai tra bằng mắt; mở hội thoại thì có."""
+        Customer.objects.create(
+            company=self.company_a,
+            conversation=self.conv_a,
+            name='Chị Lan',
+            chat_id=self.conv_a.session_id,
+        )
+
+        response = self._client().get(reverse('customer_list'))
+
+        self.assertNotContains(response, 'Chat ID:')
+        self.assertContains(response, reverse('conversation_detail', args=[self.conv_a.session_id]))
+
 
 class NeedExtractionTests(TestCase):
     """
@@ -681,3 +738,382 @@ class PlaceholderNameTests(TestCase):
 
     def test_a_real_name_is_kept(self):
         self.assertEqual(self._name('Nguyễn Thị Lan'), 'Nguyễn Thị Lan')
+
+
+class ExtractionBackendTests(TestCase):
+    """
+    Chọn backend và thứ tự ưu tiên giữa quy tắc và mô hình.
+
+    Hai lỗi thật mà nhóm test này khoá lại:
+
+    * Backend mặc định là ``rules``, nên bản triển khai đã có khoá vẫn chạy bằng
+      bảng từ khoá mà không ai biết.
+    * Khi bật mô hình, kết quả được chồng bằng ``_layer()`` - vốn chỉ lấp ô
+      trống. Quy tắc luôn đoán sẵn một ``intent``, nên phán đoán của mô hình
+      **không bao giờ** được dùng tới.
+    """
+
+    def test_auto_falls_back_to_rules_without_any_key(self):
+        from .profile_extraction import resolve_backend
+
+        with override_settings(
+            PROFILE_EXTRACTION_BACKEND='auto',
+            PROFILE_EXTRACTION_API_KEY='',
+            OPENROUTER_API_KEY='',
+            ANTHROPIC_API_KEY='',
+        ):
+            self.assertEqual(resolve_backend(), 'rules')
+
+    def test_auto_prefers_the_openai_compatible_endpoint(self):
+        """
+        Việc này chạy cho *mọi* hội thoại, nên giá mỗi lượt quyết định chứ không
+        phải chất lượng suy luận. Có cả hai khoá thì chọn đường rẻ.
+        """
+        from .profile_extraction import resolve_backend
+
+        with override_settings(
+            PROFILE_EXTRACTION_BACKEND='auto',
+            PROFILE_EXTRACTION_API_KEY='',
+            OPENROUTER_API_KEY='sk-or-test',
+            ANTHROPIC_API_KEY='sk-ant-test',
+        ):
+            self.assertEqual(resolve_backend(), 'openai')
+
+    def test_auto_reuses_the_openrouter_key_already_in_the_deployment(self):
+        """Khoá đọc ảnh và khoá đọc hồ sơ là cùng một khoá; đừng bắt dán hai lần."""
+        from .profile_extraction import openai_api_key
+
+        with override_settings(PROFILE_EXTRACTION_API_KEY='', OPENROUTER_API_KEY='sk-or-test'):
+            self.assertEqual(openai_api_key(), 'sk-or-test')
+
+        with override_settings(PROFILE_EXTRACTION_API_KEY='sk-own', OPENROUTER_API_KEY='sk-or-test'):
+            self.assertEqual(openai_api_key(), 'sk-own')
+
+    def test_rules_stays_offline_even_with_a_key(self):
+        from .profile_extraction import resolve_backend
+
+        with override_settings(
+            PROFILE_EXTRACTION_BACKEND='rules',
+            OPENROUTER_API_KEY='sk-or-test',
+            ANTHROPIC_API_KEY='sk-ant-test',
+        ):
+            self.assertEqual(resolve_backend(), 'rules')
+
+    def test_effort_is_only_sent_to_models_that_accept_it(self):
+        """Haiku 4.5 trả 400 nếu nhận output_config.effort."""
+        from .profile_extraction import _supports_effort
+
+        self.assertFalse(_supports_effort('claude-haiku-4-5'))
+        self.assertTrue(_supports_effort('claude-opus-5'))
+        self.assertTrue(_supports_effort('claude-sonnet-5'))
+
+    def _conversation(self, session_id, *texts):
+        conversation = Conversation.objects.create(
+            session_id=session_id, channel='facebook', user_id='psid_' + session_id,
+        )
+        for text in texts:
+            Message.objects.create(
+                session_id=conversation.session_id, direction='in', text=text,
+            )
+        return conversation
+
+    def test_model_overrides_the_keyword_guess(self):
+        from unittest.mock import patch
+
+        from . import profile_extraction
+
+        conversation = self._conversation(
+            'x1', 'Bên mình có nhận tháo lắp lại cái máy cũ này không ạ',
+        )
+
+        model_reply = profile_extraction.empty_profile()
+        model_reply.update({
+            'backend': 'openai',
+            'intent': 'sua_chua',
+            'need_text': 'Khách hỏi dịch vụ tháo lắp lại thiết bị cũ',
+            'interests': ['tháo lắp thiết bị'],
+        })
+
+        with override_settings(PROFILE_EXTRACTION_BACKEND='openai', OPENROUTER_API_KEY='sk-or-test'):
+            with patch.object(profile_extraction, 'extract_with_openai', return_value=model_reply):
+                profile = profile_extraction.extract_profile(conversation)
+
+        # Bảng từ khoá không có chữ nào khớp câu này nên nó rơi về 'tu_van'.
+        self.assertEqual(profile['intent'], 'sua_chua')
+        self.assertEqual(profile['need_text'], 'Khách hỏi dịch vụ tháo lắp lại thiết bị cũ')
+        self.assertIn('tháo lắp thiết bị', profile['interests'])
+        self.assertEqual(profile['backend'], 'rules+openai')
+
+    def test_the_model_never_overwrites_a_phone_the_rules_read(self):
+        """SĐT khớp nguyên văn vẫn thắng: mô hình có thể đọc nhầm số cửa hàng."""
+        from unittest.mock import patch
+
+        from . import profile_extraction
+
+        conversation = self._conversation('x2', 'Số em là 0912345678, tư vấn giúp em gói phục hồi')
+
+        model_reply = profile_extraction.empty_profile()
+        model_reply.update({'backend': 'openai', 'phone': '0900000000'})
+
+        with override_settings(PROFILE_EXTRACTION_BACKEND='openai', OPENROUTER_API_KEY='sk-or-test'):
+            with patch.object(profile_extraction, 'extract_with_openai', return_value=model_reply):
+                profile = profile_extraction.extract_profile(conversation)
+
+        self.assertEqual(profile['phone'], '0912345678')
+
+
+class ExtractionCostGuardTests(TestCase):
+    """
+    Ba van đứng trước mỗi lượt gọi. Trên hàng đợi chạy cho *mọi* hội thoại,
+    đây là phần quyết định hoá đơn cuối tháng.
+    """
+
+    def test_a_conversation_with_nothing_to_read_is_not_sent_to_the_model(self):
+        """"alo shop" + một tấm ảnh + một số điện thoại: mô hình không thêm được gì."""
+        from unittest.mock import patch
+
+        from . import profile_extraction
+
+        conversation = Conversation.objects.create(
+            session_id='cheap_1', channel='facebook', user_id='psid_cheap_1',
+        )
+        for text in ('alo', '[Attachment]', '0912345678', 'ok ạ'):
+            Message.objects.create(
+                session_id=conversation.session_id, direction='in', text=text,
+            )
+
+        with override_settings(PROFILE_EXTRACTION_BACKEND='openai', OPENROUTER_API_KEY='sk-or-test'):
+            with patch.object(profile_extraction, 'extract_with_openai') as call:
+                profile_extraction.extract_profile(conversation)
+
+        call.assert_not_called()
+
+    def test_one_real_question_is_enough_to_pay_for_a_call(self):
+        from unittest.mock import patch
+
+        from . import profile_extraction
+
+        conversation = Conversation.objects.create(
+            session_id='cheap_2', channel='facebook', user_id='psid_cheap_2',
+        )
+        for text in ('alo', 'Trung tâm có điều trị đứt dây chằng chéo trước không ạ'):
+            Message.objects.create(
+                session_id=conversation.session_id, direction='in', text=text,
+            )
+
+        with override_settings(PROFILE_EXTRACTION_BACKEND='openai', OPENROUTER_API_KEY='sk-or-test'):
+            with patch.object(profile_extraction, 'extract_with_openai', return_value=None) as call:
+                profile_extraction.extract_profile(conversation)
+
+        call.assert_called_once()
+
+    def test_a_long_history_is_capped_and_keeps_the_recent_end(self):
+        from .profile_extraction import build_transcript
+
+        messages = (
+            [{'direction': 'in', 'text': 'Chuyện cũ từ ba tháng trước ' + str(i)} for i in range(200)]
+            + [{'direction': 'in', 'text': 'Giờ em muốn đặt lịch khám thứ Bảy'}]
+        )
+
+        with override_settings(PROFILE_EXTRACTION_MAX_CHARS=400):
+            transcript = build_transcript(messages)
+
+        self.assertLessEqual(len(transcript), 400)
+        self.assertIn('đặt lịch khám thứ Bảy', transcript)
+        # Không để lại một dòng bị cắt cụt ở đầu.
+        self.assertTrue(transcript.startswith('Khách: '))
+
+
+class OpenAICompatibleExtractionTests(TestCase):
+    """
+    Lượt gọi HTTP tới endpoint OpenAI-compatible.
+
+    Không gắn vào một nhà cung cấp nào: cùng hình dạng request này chạy với
+    OpenRouter, OpenAI, Groq, DeepSeek hay một máy chủ tự dựng.
+    """
+
+    def _reply(self, payload_json):
+        from unittest.mock import Mock
+
+        response = Mock()
+        response.status_code = 200
+        response.json.return_value = {
+            'choices': [{'message': {'content': payload_json}}]
+        }
+        return response
+
+    def test_a_json_reply_becomes_a_profile(self):
+        from unittest.mock import patch
+
+        from . import profile_extraction
+
+        reply = self._reply(
+            '{"name": "Chị Lan", "phone": "", "address": "Hà Nội", '
+            '"interests": ["gói phục hồi 10 buổi"], '
+            '"need_text": "Khách hỏi gói phục hồi sau mổ dây chằng", '
+            '"intent": "tu_van", "urgency": "trung_binh"}'
+        )
+
+        with override_settings(
+            OPENROUTER_API_KEY='sk-or-test',
+            PROFILE_EXTRACTION_API_URL='https://openrouter.ai/api/v1/chat/completions',
+            PROFILE_EXTRACTION_ALLOWED_HOSTS=['openrouter.ai'],
+        ):
+            with patch.object(profile_extraction.requests, 'post', return_value=reply) as post:
+                profile = profile_extraction.extract_with_openai('Khách: ...')
+
+        self.assertEqual(profile['name'], 'Chị Lan')
+        self.assertEqual(profile['intent'], 'tu_van')
+        self.assertEqual(profile['interests'], ['gói phục hồi 10 buổi'])
+        self.assertEqual(profile['backend'], 'openai')
+
+        sent = post.call_args.kwargs['json']
+        self.assertEqual(sent['response_format']['type'], 'json_schema')
+        # Nhiệt độ 0: chạy lại cùng một hội thoại không được ra hai hồ sơ khác nhau.
+        self.assertEqual(sent['temperature'], 0)
+        self.assertEqual(
+            post.call_args.kwargs['headers']['Authorization'], 'Bearer sk-or-test'
+        )
+
+    def test_a_reply_wrapped_in_a_code_fence_is_still_read(self):
+        """Khai json_schema không đảm bảo mọi nhà cung cấp trả JSON trần."""
+        from unittest.mock import patch
+
+        from . import profile_extraction
+
+        reply = self._reply(
+            '```json\n{"name": "", "phone": "0912345678", "address": "", '
+            '"interests": [], "need_text": "", "intent": "hoi_gia", '
+            '"urgency": "thap"}\n```'
+        )
+
+        with override_settings(
+            OPENROUTER_API_KEY='sk-or-test',
+            PROFILE_EXTRACTION_API_URL='https://openrouter.ai/api/v1/chat/completions',
+            PROFILE_EXTRACTION_ALLOWED_HOSTS=['openrouter.ai'],
+        ):
+            with patch.object(profile_extraction.requests, 'post', return_value=reply):
+                profile = profile_extraction.extract_with_openai('Khách: ...')
+
+        self.assertEqual(profile['intent'], 'hoi_gia')
+
+    def test_an_endpoint_outside_the_allowlist_is_never_called(self):
+        """
+        URL này đến từ biến môi trường. Một biến bị sửa không được phép biến
+        worker thành công cụ gọi vào mạng nội bộ.
+        """
+        from unittest.mock import patch
+
+        from . import profile_extraction
+
+        with override_settings(
+            OPENROUTER_API_KEY='sk-or-test',
+            PROFILE_EXTRACTION_API_URL='http://169.254.169.254/latest/meta-data/',
+            PROFILE_EXTRACTION_ALLOWED_HOSTS=['openrouter.ai'],
+        ):
+            with patch.object(profile_extraction.requests, 'post') as post:
+                profile = profile_extraction.extract_with_openai('Khách: ...')
+
+        self.assertIsNone(profile)
+        post.assert_not_called()
+
+    def test_an_http_error_falls_back_instead_of_crashing_the_task(self):
+        from unittest.mock import Mock, patch
+
+        from . import profile_extraction
+
+        response = Mock()
+        response.status_code = 429
+        response.text = 'rate limited'
+
+        with override_settings(
+            OPENROUTER_API_KEY='sk-or-test',
+            PROFILE_EXTRACTION_API_URL='https://openrouter.ai/api/v1/chat/completions',
+            PROFILE_EXTRACTION_ALLOWED_HOSTS=['openrouter.ai'],
+        ):
+            with patch.object(profile_extraction.requests, 'post', return_value=response):
+                self.assertIsNone(profile_extraction.extract_with_openai('Khách: ...'))
+
+    def test_a_network_failure_falls_back_instead_of_crashing_the_task(self):
+        from unittest.mock import patch
+
+        import requests as requests_lib
+
+        from . import profile_extraction
+
+        with override_settings(
+            OPENROUTER_API_KEY='sk-or-test',
+            PROFILE_EXTRACTION_API_URL='https://openrouter.ai/api/v1/chat/completions',
+            PROFILE_EXTRACTION_ALLOWED_HOSTS=['openrouter.ai'],
+        ):
+            with patch.object(
+                profile_extraction.requests, 'post',
+                side_effect=requests_lib.Timeout('too slow'),
+            ):
+                self.assertIsNone(profile_extraction.extract_with_openai('Khách: ...'))
+
+    def test_the_model_default_follows_the_backend(self):
+        from unittest.mock import patch
+
+        from . import profile_extraction
+
+        reply = self._reply(
+            '{"name": "", "phone": "", "address": "", "interests": [], '
+            '"need_text": "", "intent": "", "urgency": ""}'
+        )
+
+        with override_settings(
+            OPENROUTER_API_KEY='sk-or-test',
+            PROFILE_EXTRACTION_MODEL='',
+            PROFILE_EXTRACTION_API_URL='https://openrouter.ai/api/v1/chat/completions',
+            PROFILE_EXTRACTION_ALLOWED_HOSTS=['openrouter.ai'],
+        ):
+            with patch.object(profile_extraction.requests, 'post', return_value=reply) as post:
+                profile_extraction.extract_with_openai('Khách: ...')
+
+        self.assertEqual(
+            post.call_args.kwargs['json']['model'],
+            profile_extraction.DEFAULT_OPENAI_MODEL,
+        )
+
+
+class LlmJsonTests(TestCase):
+    """
+    Gỡ JSON khỏi câu trả lời của mô hình.
+
+    Helper này giờ dùng chung cho cả đọc ảnh lẫn đọc hồ sơ, nên nó phải chịu
+    được cả ba kiểu trả lời hay gặp - không nơi gọi nào được tự viết lại.
+    """
+
+    def test_a_bare_json_object(self):
+        from .llm_json import parse_json_object
+
+        self.assertEqual(parse_json_object('{"a": 1}'), {'a': 1})
+
+    def test_a_fenced_json_object(self):
+        from .llm_json import parse_json_object
+
+        self.assertEqual(parse_json_object('```json\n{"a": 1}\n```'), {'a': 1})
+
+    def test_prose_before_the_json(self):
+        from .llm_json import parse_json_object
+
+        self.assertEqual(
+            parse_json_object('Đây là kết quả:\n{"a": 1}\nHy vọng giúp được bạn.'),
+            {'a': 1},
+        )
+
+    def test_nothing_parseable_raises(self):
+        import json
+
+        from .llm_json import parse_json_object
+
+        with self.assertRaises(json.JSONDecodeError):
+            parse_json_object('xin lỗi, tôi không đọc được ảnh này')
+
+    def test_image_extraction_still_reaches_the_same_parser(self):
+        """Refactor không được đổi hành vi của đường đọc ảnh."""
+        from .image_extraction import _parse_json_response
+
+        self.assertEqual(_parse_json_response('```\n{"image_type": "product"}\n```'),
+                         {'image_type': 'product'})

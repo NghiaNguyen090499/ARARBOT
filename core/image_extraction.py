@@ -11,6 +11,7 @@ from urllib.parse import urlparse
 import requests
 from django.conf import settings
 
+from .llm_json import parse_json_object
 from .network_security import validate_outbound_url
 
 logger = logging.getLogger(__name__)
@@ -85,7 +86,8 @@ def _detect_mime(content_type, content):
 
 
 def _download_image_as_data_url(url):
-    ok_url, reason = validate_outbound_url(url, allowed_schemes=("https", "http"))
+    allowed_schemes = tuple(getattr(settings, "IMAGE_EXTRACTION_ALLOWED_SCHEMES", ("https",)))
+    ok_url, reason = validate_outbound_url(url, allowed_schemes=allowed_schemes)
     if not ok_url:
         raise ValueError(f"Blocked image URL: {reason}")
 
@@ -96,7 +98,7 @@ def _download_image_as_data_url(url):
         final_url = getattr(response, "url", url)
         ok_final_url, final_reason = validate_outbound_url(
             final_url,
-            allowed_schemes=("https", "http"),
+            allowed_schemes=allowed_schemes,
         )
         if not ok_final_url:
             raise ValueError(f"Blocked redirected image URL: {final_reason}")
@@ -127,23 +129,8 @@ def _download_image_as_data_url(url):
 
 
 def _parse_json_response(content):
-    text = (content or "").strip()
-    if text.startswith("```"):
-        lines = text.splitlines()
-        if lines and lines[0].startswith("```"):
-            lines = lines[1:]
-        if lines and lines[-1].startswith("```"):
-            lines = lines[:-1]
-        text = "\n".join(lines).strip()
-
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        start = text.find("{")
-        end = text.rfind("}")
-        if start != -1 and end != -1 and end > start:
-            return json.loads(text[start : end + 1])
-        raise
+    """Giữ tên cũ cho các nơi gọi; phần thân đã chuyển về core.llm_json."""
+    return parse_json_object(content)
 
 
 def _call_openrouter_image_extraction(data_url, user_text):

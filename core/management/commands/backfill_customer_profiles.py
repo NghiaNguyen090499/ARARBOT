@@ -54,6 +54,17 @@ class Command(BaseCommand):
             ),
         )
         parser.add_argument(
+            '--sleep',
+            type=float,
+            default=0.0,
+            help=(
+                'Nghỉ N giây giữa hai hội thoại. Dùng khi nhà cung cấp giới hạn '
+                'tải bền (OpenRouter trả 402 in_flight_budget_exhausted sau vài '
+                'trăm lượt liên tiếp). Mã đã tự thử lại; cờ này để chạy êm hơn '
+                'nữa mà không phải chờ backoff.'
+            ),
+        )
+        parser.add_argument(
             '--dry-run',
             action='store_true',
             help='Chỉ đọc và báo cáo, không ghi gì.',
@@ -135,7 +146,13 @@ class Command(BaseCommand):
         failures = 0
         skipped_no_phone = 0
 
+        import time
+
+        pace = max(0.0, float(options['sleep'] or 0.0))
+
         for conversation in conversations.iterator(chunk_size=200):
+            if pace and scanned:
+                time.sleep(pace)
             scanned += 1
             try:
                 profile = extract_profile(conversation)

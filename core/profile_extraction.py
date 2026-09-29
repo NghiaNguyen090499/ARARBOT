@@ -567,6 +567,60 @@ def _profile_from_payload(data, backend):
     return profile
 
 
+# Mã lỗi đáng thử lại. 402 nằm trong này vì OpenRouter dùng nó cho
+# ``in_flight_budget_exhausted``: ngân sách request đang bay bị cạn khi chạy
+# hàng loạt, và nó **tự hồi** khi các request trước settle - chính thông điệp
+# lỗi nói "Retry after in-flight requests settle". Coi nó là lỗi chết người thì
+# một lệnh backfill 2.500 hội thoại sẽ chết ở khoảng thứ 200 dù tài khoản hoàn
+# toàn dùng được; đo thực tế cho thấy chỉ cần chờ là chạy tiếp bình thường.
+RETRYABLE_STATUS = (402, 408, 409, 429, 500, 502, 503, 504)
+
+# Chờ tăng dần giữa các lần thử. Tổng tối đa ~46 giây, đủ để ngân sách in-flight
+# settle mà không giữ một worker Celery quá lâu.
+RETRY_BACKOFF_SECONDS = (4, 12, 30)
+
+
+def _post_with_retry(api_url, payload, headers, timeout, model):
+    """POST kèm thử lại cho những lỗi tự hết theo thời gian. ``None`` nếu bỏ cuộc."""
+    import time
+
+    attempts = int(getattr(settings, 'PROFILE_EXTRACTION_RETRY_ATTEMPTS', 3))
+    attempts = max(0, min(attempts, len(RETRY_BACKOFF_SECONDS)))
+
+    for attempt in range(attempts + 1):
+        try:
+            response = requests.post(api_url, json=payload, headers=headers, timeout=timeout)
+        except requests.RequestException:
+            logger.warning(
+                'Không gọi được endpoint trích xuất hồ sơ (model=%s, lần %s)',
+                model, attempt + 1, exc_info=True,
+            )
+            response = None
+        else:
+            if response.status_code < 400:
+                return response
+            if response.status_code not in RETRYABLE_STATUS:
+                logger.warning(
+                    'Endpoint trích xuất hồ sơ trả %s (model=%s): %s',
+                    response.status_code, model, response.text[:300],
+                )
+                return None
+
+        if attempt >= attempts:
+            break
+        delay = RETRY_BACKOFF_SECONDS[attempt]
+        logger.info(
+            'Trích xuất hồ sơ: chờ %ss rồi thử lại (model=%s, lần %s/%s)',
+            delay, model, attempt + 1, attempts,
+        )
+        time.sleep(delay)
+
+    logger.warning(
+        'Bỏ qua trích xuất sau %s lần thử (model=%s)', attempts + 1, model,
+    )
+    return None
+
+
 def extract_with_openai(transcript):
     """
     Đọc transcript qua một endpoint **OpenAI-compatible**.
@@ -634,17 +688,8 @@ def extract_with_openai(transcript):
         'Accept': 'application/json',
     }
 
-    try:
-        response = requests.post(api_url, json=payload, headers=headers, timeout=timeout)
-    except requests.RequestException:
-        logger.warning('Không gọi được endpoint trích xuất hồ sơ (model=%s)', model, exc_info=True)
-        return None
-
-    if response.status_code >= 400:
-        logger.warning(
-            'Endpoint trích xuất hồ sơ trả %s (model=%s): %s',
-            response.status_code, model, response.text[:300],
-        )
+    response = _post_with_retry(api_url, payload, headers, timeout, model)
+    if response is None:
         return None
 
     try:

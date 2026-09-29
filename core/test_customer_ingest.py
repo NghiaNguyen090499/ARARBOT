@@ -1026,10 +1026,13 @@ class OpenAICompatibleExtractionTests(TestCase):
         response.status_code = 429
         response.text = 'rate limited'
 
+        # Tắt thử lại: test này nói về "rơi về quy tắc chứ không chết", còn
+        # nhánh thử lại có nhóm test riêng. Không tắt thì nó ngủ thật 46 giây.
         with override_settings(
             OPENROUTER_API_KEY='sk-or-test',
             PROFILE_EXTRACTION_API_URL='https://openrouter.ai/api/v1/chat/completions',
             PROFILE_EXTRACTION_ALLOWED_HOSTS=['openrouter.ai'],
+            PROFILE_EXTRACTION_RETRY_ATTEMPTS=0,
         ):
             with patch.object(profile_extraction.requests, 'post', return_value=response):
                 self.assertIsNone(profile_extraction.extract_with_openai('Khách: ...'))
@@ -1045,6 +1048,7 @@ class OpenAICompatibleExtractionTests(TestCase):
             OPENROUTER_API_KEY='sk-or-test',
             PROFILE_EXTRACTION_API_URL='https://openrouter.ai/api/v1/chat/completions',
             PROFILE_EXTRACTION_ALLOWED_HOSTS=['openrouter.ai'],
+            PROFILE_EXTRACTION_RETRY_ATTEMPTS=0,
         ):
             with patch.object(
                 profile_extraction.requests, 'post',
@@ -1359,3 +1363,90 @@ class BackfillCircuitBreakerTests(IngestFixture):
                 )
 
         self.assertIn('không gọi được mô hình', str(ctx.exception))
+
+
+class TransientProviderErrorTests(TestCase):
+    """
+    402 ``in_flight_budget_exhausted`` là lỗi tự hết, không phải lỗi chết người.
+
+    OpenRouter dùng 402 cho cả "hết tiền" lẫn "ngân sách request đang bay bị
+    cạn". Vế thứ hai tự hồi khi các request trước settle - đo thực tế cho thấy
+    cùng một khoá, cùng một phút, gọi cách ra là thành công. Coi mọi 402 là
+    hỏng hẳn khiến lệnh backfill 2.500 hội thoại chết ở khoảng thứ 200 dù tài
+    khoản vẫn dùng được.
+    """
+
+    def _resp(self, status, body=None):
+        from unittest.mock import Mock
+
+        r = Mock()
+        r.status_code = status
+        r.text = 'in_flight_budget_exhausted'
+        r.json.return_value = body or {
+            'choices': [{'message': {'content':
+                '{"name":"","phone":"","address":"","interests":[],'
+                '"need_text":"","intent":"","urgency":""}'}}]
+        }
+        return r
+
+    def _settings(self):
+        return override_settings(
+            OPENROUTER_API_KEY='sk-or-test',
+            PROFILE_EXTRACTION_API_URL='https://openrouter.ai/api/v1/chat/completions',
+            PROFILE_EXTRACTION_ALLOWED_HOSTS=['openrouter.ai'],
+            PROFILE_EXTRACTION_RETRY_ATTEMPTS=3,
+        )
+
+    def test_a_402_is_retried_and_can_succeed(self):
+        from unittest.mock import patch
+
+        from . import profile_extraction
+
+        replies = [self._resp(402), self._resp(402), self._resp(200)]
+
+        with self._settings():
+            with patch.object(profile_extraction.requests, 'post', side_effect=replies) as post:
+                with patch('time.sleep'):  # không chờ thật trong test
+                    profile = profile_extraction.extract_with_openai('Khách: ...')
+
+        self.assertIsNotNone(profile)
+        self.assertEqual(post.call_count, 3)
+
+    def test_a_400_is_not_retried(self):
+        """Sai schema hay sai model thì thử lại bao nhiêu lần cũng thế."""
+        from unittest.mock import patch
+
+        from . import profile_extraction
+
+        with self._settings():
+            with patch.object(profile_extraction.requests, 'post', return_value=self._resp(400)) as post:
+                with patch('time.sleep'):
+                    profile = profile_extraction.extract_with_openai('Khách: ...')
+
+        self.assertIsNone(profile)
+        self.assertEqual(post.call_count, 1)
+
+    def test_retries_are_bounded(self):
+        from unittest.mock import patch
+
+        from . import profile_extraction
+
+        with self._settings():
+            with patch.object(profile_extraction.requests, 'post', return_value=self._resp(402)) as post:
+                with patch('time.sleep'):
+                    profile = profile_extraction.extract_with_openai('Khách: ...')
+
+        self.assertIsNone(profile)
+        self.assertEqual(post.call_count, 4)  # 1 lần đầu + 3 lần thử lại
+
+    def test_retries_can_be_turned_off(self):
+        from unittest.mock import patch
+
+        from . import profile_extraction
+
+        with self._settings(), override_settings(PROFILE_EXTRACTION_RETRY_ATTEMPTS=0):
+            with patch.object(profile_extraction.requests, 'post', return_value=self._resp(402)) as post:
+                with patch('time.sleep'):
+                    profile_extraction.extract_with_openai('Khách: ...')
+
+        self.assertEqual(post.call_count, 1)

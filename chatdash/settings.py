@@ -506,6 +506,9 @@ PROFILE_EXTRACTION_ALLOWED_HOSTS = env_list(
     "PROFILE_EXTRACTION_ALLOWED_HOSTS", default=["openrouter.ai"]
 )
 PROFILE_EXTRACTION_TIMEOUT = int(os.getenv("PROFILE_EXTRACTION_TIMEOUT", "30"))
+# Số lần thử lại cho những lỗi tự hết theo thời gian (402 in-flight budget, 429,
+# 5xx). Tối đa 3; đặt 0 để tắt hẳn. Xem core/profile_extraction.RETRYABLE_STATUS.
+PROFILE_EXTRACTION_RETRY_ATTEMPTS = int(os.getenv("PROFILE_EXTRACTION_RETRY_ATTEMPTS", "3"))
 # Trần độ dài transcript gửi đi, tính bằng ký tự. Van chi phí: một hội thoại
 # chăm sóc kéo dài vài tháng không được phép tốn gấp hai mươi lần một hội thoại
 # thường, trong khi nhu cầu của khách nằm ở phần gần đây nhất.

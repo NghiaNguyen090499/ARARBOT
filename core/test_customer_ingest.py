@@ -1117,3 +1117,120 @@ class LlmJsonTests(TestCase):
 
         self.assertEqual(_parse_json_response('```\n{"image_type": "product"}\n```'),
                          {'image_type': 'product'})
+
+
+class RefreshModeTests(IngestFixture):
+    """
+    Chế độ làm mới của lệnh backfill.
+
+    Nó tồn tại vì một hệ quả thật trên asa.arar.vn: quy tắc chỉ-lấp-ô-trống bảo
+    vệ dữ liệu người trực, nhưng bảo vệ luôn cả những giá trị dở mà bảng từ khoá
+    cũ để lại. 2.423/2.521 hồ sơ có ``needs_latest`` kiểu "1. Địa chỉ của trung
+    tâm ở đâu?" và sẽ giữ nguyên câu đó mãi dù mô hình đã đọc đúng nhu cầu.
+
+    Ranh giới của nó là phần quan trọng nhất, nên mỗi ranh giới có một test.
+    """
+
+    def _profile(self, **over):
+        profile = {
+            'name': 'Tên mô hình đọc',
+            'phone': '0988888888',
+            'address': 'Địa chỉ mô hình đọc',
+            'interests': ['gói phục hồi 10 buổi'],
+            'need_text': 'Khách bị rách dây chằng, muốn đặt lịch phục hồi chức năng',
+            'intent': 'dat_lich',
+            'urgency': 'trung_binh',
+        }
+        profile.update(over)
+        return profile
+
+    def _existing_customer(self, source='transcript_extraction'):
+        return Customer.objects.create(
+            company=self.company_a,
+            conversation=self.conv_a,
+            name='Tên cũ',
+            phone='0911111111',
+            address='Địa chỉ cũ',
+            needs_latest='1. Địa chỉ của trung tâm ở đâu?',
+            source=source,
+        )
+
+    def test_without_refresh_the_old_value_survives(self):
+        """Hành vi mặc định không được đổi: tác vụ nền vẫn chỉ lấp ô trống."""
+        self._existing_customer()
+
+        apply_profile(self.conv_a, self._profile())
+
+        customer = Customer.objects.get(conversation=self.conv_a)
+        self.assertEqual(customer.needs_latest, '1. Địa chỉ của trung tâm ở đâu?')
+
+    def test_refresh_replaces_a_machine_written_need(self):
+        self._existing_customer()
+
+        apply_profile(self.conv_a, self._profile(), refresh=True)
+
+        customer = Customer.objects.get(conversation=self.conv_a)
+        self.assertEqual(
+            customer.needs_latest,
+            'Khách bị rách dây chằng, muốn đặt lịch phục hồi chức năng',
+        )
+
+    def test_refresh_fills_the_product_column_too(self):
+        self._existing_customer()
+
+        apply_profile(self.conv_a, self._profile(), refresh=True)
+
+        customer = Customer.objects.get(conversation=self.conv_a)
+        self.assertEqual(customer.products_latest, 'gói phục hồi 10 buổi')
+
+    def test_refresh_leaves_a_record_it_did_not_write_alone(self):
+        """Hồ sơ đến từ nguồn khác (import, webhook) không phải của máy đọc."""
+        self._existing_customer(source='gsheet_import')
+
+        apply_profile(self.conv_a, self._profile(), refresh=True)
+
+        customer = Customer.objects.get(conversation=self.conv_a)
+        self.assertEqual(customer.needs_latest, '1. Địa chỉ của trung tâm ở đâu?')
+
+    def test_refresh_never_touches_name_phone_or_address(self):
+        """
+        Ba trường này không đọc lại được từ đâu khác. Một lần mô hình đọc nhầm
+        là mất số điện thoại đúng, nên chúng đứng ngoài chế độ làm mới.
+        """
+        self._existing_customer()
+
+        apply_profile(self.conv_a, self._profile(), refresh=True)
+
+        customer = Customer.objects.get(conversation=self.conv_a)
+        self.assertEqual(customer.name, 'Tên cũ')
+        self.assertEqual(customer.phone, '0911111111')
+        self.assertEqual(customer.address, 'Địa chỉ cũ')
+
+    def test_refresh_never_touches_the_sales_table(self):
+        """
+        Trên asa.arar.vn toàn bộ hồ sơ Sales đến từ Google Sheet do người nhập.
+        Ghi đè lên đó là xoá việc của sales, không phải sửa dữ liệu máy đọc sai.
+        """
+        sales_customer = SalesCustomer.objects.create(
+            company=self.company_a,
+            phone='0911111111',
+            name='Khách nhập tay',
+            need_type_latest='mua_hang',
+            product_interest_latest='Gói do sales nhập',
+            social_ids={'facebook_psid': 'aaa111'},
+        )
+
+        apply_profile(self.conv_a, self._profile(phone='0911111111'), refresh=True)
+
+        sales_customer.refresh_from_db()
+        self.assertEqual(sales_customer.need_type_latest, 'mua_hang')
+        self.assertEqual(sales_customer.product_interest_latest, 'Gói do sales nhập')
+
+    def test_refresh_does_not_downgrade_a_sentence_into_a_code(self):
+        """Không có need_text thì giữ nguyên câu cũ, đừng thay bằng mã ý định."""
+        self._existing_customer()
+
+        apply_profile(self.conv_a, self._profile(need_text=''), refresh=True)
+
+        customer = Customer.objects.get(conversation=self.conv_a)
+        self.assertEqual(customer.needs_latest, '1. Địa chỉ của trung tâm ở đâu?')

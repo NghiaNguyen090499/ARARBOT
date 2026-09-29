@@ -286,6 +286,34 @@ def _fill_blank(obj, field, value, changed):
     changed.append(field)
 
 
+# Nguồn do máy ghi. Chỉ hồ sơ mang một trong các nguồn này mới được phép làm
+# mới, vì chỉ khi đó mới chắc chắn không đè lên chữ của người trực.
+#
+# ``SalesCustomer`` cố ý **không** có cơ chế tương đương và không bao giờ được
+# làm mới: trên asa.arar.vn toàn bộ 432 hồ sơ Sales đến từ Google Sheet
+# (``SalesCustomerDailyActivity.row_snapshot`` có dữ liệu thật, và chỉ
+# ``gsheet_sync`` tạo ra chúng), tức là người nhập. Ghi đè lên đó là xoá công
+# việc của sales, không phải sửa dữ liệu máy đọc sai.
+MACHINE_WRITTEN_SOURCES = frozenset({'transcript_extraction'})
+
+
+def _refresh_field(obj, field, value, changed):
+    """
+    Ghi đè một trường **kể cả khi nó đang có dữ liệu**.
+
+    Chỉ dùng trong chế độ làm mới, và chỉ cho những trường máy tự đọc ra được
+    từ transcript. Tên, SĐT và địa chỉ không bao giờ đi qua đây: một lần đọc
+    nhầm sẽ xoá mất số điện thoại đúng, mà số thì không đọc lại được từ đâu.
+    """
+    if not value:
+        return
+    if getattr(obj, field, '') == value:
+        return
+    setattr(obj, field, value)
+    if field not in changed:
+        changed.append(field)
+
+
 def _append_unique(obj, field, values, changed):
     """Thêm giá trị mới vào một trường JSON dạng list, giữ nguyên thứ tự cũ."""
     if not values:
@@ -302,7 +330,7 @@ def _append_unique(obj, field, values, changed):
         changed.append(field)
 
 
-def apply_profile(conversation, profile, source='transcript_extraction', create_contacts=None):
+def apply_profile(conversation, profile, source='transcript_extraction', create_contacts=None, refresh=False):
     """
     Ghi hồ sơ đọc được từ hội thoại vào ``Customer`` và ``SalesCustomer``.
 
@@ -314,6 +342,13 @@ def apply_profile(conversation, profile, source='transcript_extraction', create_
     hay không; mặc định lấy từ ``PROFILE_EXTRACTION_CREATE_CONTACTS``. Tắt thì
     hồ sơ hội thoại (``Customer``) vẫn được ghi, chỉ không đẩy một dòng không
     gọi được vào bảng Sales. Hồ sơ Sales đã tồn tại thì luôn được cập nhật.
+
+    ``refresh`` cho phép ghi đè **nhu cầu và sản phẩm** của một hồ sơ
+    ``Customer`` do máy ghi (xem ``MACHINE_WRITTEN_SOURCES``). Cần nó vì quy
+    tắc chỉ-lấp-ô-trống bảo vệ luôn cả những giá trị dở mà bảng từ khoá cũ để
+    lại: một hồ sơ có ``needs_latest`` là "1. Địa chỉ của trung tâm ở đâu?" sẽ
+    giữ nguyên câu đó mãi mãi dù mô hình đã đọc ra đúng nhu cầu. Chỉ dùng cho
+    lệnh backfill chạy tay, không bật trong tác vụ nền.
     """
     from django.conf import settings
 
@@ -365,6 +400,16 @@ def apply_profile(conversation, profile, source='transcript_extraction', create_
     _fill_blank(customer, 'needs_latest', need_text or need_code, customer_changed)
     _fill_blank(customer, 'products_latest', interests[-1] if interests else '', customer_changed)
     _append_unique(customer, 'products_list', interests, customer_changed)
+
+    # Làm mới: chỉ nhu cầu và sản phẩm, chỉ trên hồ sơ do máy ghi.
+    # ``need_text`` chứ không phải ``need_text or need_code``: thay một câu đọc
+    # được bằng một mã ('hoi_gia') là đi lùi.
+    if refresh and customer.source in MACHINE_WRITTEN_SOURCES:
+        _refresh_field(customer, 'needs_latest', need_text, customer_changed)
+        _refresh_field(
+            customer, 'products_latest', interests[-1] if interests else '', customer_changed
+        )
+
     if customer_changed:
         customer.save(update_fields=list(set(customer_changed)) + ['updated_at'])
 
@@ -390,6 +435,7 @@ def apply_profile(conversation, profile, source='transcript_extraction', create_
     if sales_customer is None:
         return customer, None, None
 
+    # Khối dưới đây cố ý **không** nhận ``refresh``: xem MACHINE_WRITTEN_SOURCES.
     sales_changed = []
     _fill_blank(sales_customer, 'name', name, sales_changed)
     _fill_blank(sales_customer, 'address', address, sales_changed)

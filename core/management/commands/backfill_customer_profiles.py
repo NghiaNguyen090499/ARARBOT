@@ -41,6 +41,16 @@ class Command(BaseCommand):
             ),
         )
         parser.add_argument(
+            '--refresh',
+            action='store_true',
+            help=(
+                'Ghi đè nhu cầu và sản phẩm của hồ sơ /customers/ do máy ghi, '
+                'thay vì chỉ lấp ô trống. Cần khi bảng từ khoá cũ đã để lại '
+                'những giá trị dở mà mô hình giờ đọc đúng hơn. KHÔNG đụng tới '
+                'tên/SĐT/địa chỉ, và KHÔNG đụng tới bảng Sales.'
+            ),
+        )
+        parser.add_argument(
             '--dry-run',
             action='store_true',
             help='Chỉ đọc và báo cáo, không ghi gì.',
@@ -87,8 +97,23 @@ class Command(BaseCommand):
             f'Số hội thoại sẽ quét: {min(total, limit) if limit else total} / {total}'
         )
 
+        run_started = timezone.now()
+
+        if options['refresh']:
+            # Nói trước phạm vi, vì đây là lần duy nhất trong cả đường nạp có
+            # quyền ghi đè dữ liệu đã có.
+            self.stdout.write(self.style.WARNING(
+                'Chế độ làm mới: sẽ GHI ĐÈ "nhu cầu" và "sản phẩm quan tâm" '
+                'của hồ sơ ở /customers/ có nguồn do máy ghi.'
+            ))
+            self.stdout.write(
+                '  Không đụng: tên, SĐT, địa chỉ, và toàn bộ bảng Sales '
+                '(/sales/ lấy dữ liệu từ Google Sheet do người nhập).'
+            )
+
         scanned = 0
         found = 0
+        refreshed = 0
         applied = 0  # số hồ sơ Sales được tạo hoặc cập nhật
         with_phone = 0
         leads = 0
@@ -120,14 +145,21 @@ class Command(BaseCommand):
                 continue
 
             try:
-                _, sales_customer, lead = apply_profile(
-                    conversation, profile, create_contacts=options['create_contacts']
+                customer, sales_customer, lead = apply_profile(
+                    conversation,
+                    profile,
+                    create_contacts=options['create_contacts'],
+                    refresh=options['refresh'],
                 )
             except Exception as exc:
                 failures += 1
                 self.stderr.write(f'  ✗ {conversation.session_id}: {exc}')
                 continue
 
+            # apply_profile chỉ lưu khi thực sự có gì đổi, nên updated_at là
+            # dấu hiệu đáng tin hơn là đếm số lần gọi.
+            if customer is not None and customer.updated_at >= run_started:
+                refreshed += 1
             if sales_customer is not None:
                 applied += 1
             if lead is not None:
@@ -149,6 +181,7 @@ class Command(BaseCommand):
         if options['dry_run']:
             self.stdout.write(self.style.WARNING('Chế độ thử — không ghi gì.'))
         else:
+            self.stdout.write(f'Hồ sơ /customers/ có thay đổi  {refreshed}')
             self.stdout.write(f'Đã ghi hồ sơ     {applied}')
             self.stdout.write(f'Lead tạo mới     {leads}')
         if failures:

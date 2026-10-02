@@ -470,8 +470,12 @@ def build_report(request, period, company=None):
          'note': 'Người nhắn tin lần đầu trong kỳ'},
         {'label': 'Đã hỏi / nêu nhu cầu', 'count': current['need'],
          'note': 'Hệ thống đọc được khách muốn gì'},
+        # Không in phần trăm cho bước này: số người nhắn trên fanpage gồm cả người
+        # đã có SĐT của trung tâm, người chỉ bấm câu hỏi mẫu rồi đi, người hỏi hộ
+        # — chia SĐT cho tổng đó ra một "tỉ lệ để lại SĐT" không đo đúng điều
+        # người đọc tưởng nó đo.
         {'label': 'Để lại số điện thoại', 'count': current['phone'],
-         'note': 'Có thể gọi lại được'},
+         'note': 'Có thể gọi lại được', 'hide_pct': True},
         {'label': 'Đã được liên hệ', 'count': progress['contacted'],
          'note': 'Có cơ hội được chuyển khỏi trạng thái "Mới" trên Bảng Sales'},
         {'label': 'Đặt cọc / chốt', 'count': progress['won'],
@@ -489,8 +493,6 @@ def build_report(request, period, company=None):
             'people_delta': _delta(people, previous['people']),
             'phone': current['phone'],
             'phone_delta': _delta(current['phone'], previous['phone']),
-            'phone_rate': _pct(current['phone'], people),
-            'phone_rate_prev': _pct(previous['phone'], previous['people']),
             'need': current['need'],
             'need_rate': _pct(current['need'], people),
             'contacted': progress['contacted'],

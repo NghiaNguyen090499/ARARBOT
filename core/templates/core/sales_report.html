@@ -58,7 +58,7 @@
     .rp-summary b { font-weight: 720; }
 
     /* KPI */
-    .rp-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; }
+    .rp-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; }
     .rp-kpi { background: var(--rp-card); border: 1px solid var(--rp-line); border-radius: 12px; padding: .9rem 1rem; }
     .rp-kpi-label { font-size: .78rem; color: var(--rp-muted); font-weight: 600; }
     .rp-kpi-value { font-size: 1.85rem; font-weight: 780; line-height: 1.15; margin: .25rem 0 .15rem; font-variant-numeric: tabular-nums; }
@@ -146,7 +146,7 @@
     .rp-empty { padding: 2rem 1rem; text-align: center; color: var(--rp-muted); }
 
     @media (max-width: 900px) {
-        .rp-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .rp-kpis { grid-template-columns: 1fr; }
         .rp-two { grid-template-columns: 1fr; }
         .rp-step { grid-template-columns: 1fr 90px; }
         .rp-step .rp-track { grid-column: 1 / -1; grid-row: 2; }
@@ -201,8 +201,8 @@
     <section class="rp-card" aria-label="Tóm tắt">
         <p class="rp-summary">
             Trong {{ period.days }} ngày, <b>{{ kpis.people }}</b> người nhắn tin lần đầu
-            {% if kpis.people_delta is not None %}({% if kpis.people_delta >= 0 %}tăng{% else %}giảm{% endif %} {{ kpis.people_delta|stringformat:"d"|cut:"-" }}% so với kỳ trước){% endif %}.
-            <b>{{ kpis.phone }}</b> người để lại số điện thoại — cứ 100 người nhắn thì có {{ kpis.phone_rate|floatformat:0 }} người gọi lại được.
+            {% if kpis.people_delta and kpis.people_delta > 0 %}(tăng {{ kpis.people_delta }}% so với kỳ trước){% endif %}.
+            <b>{{ kpis.phone }}</b> người để lại số điện thoại{% if kpis.phone_delta and kpis.phone_delta > 0 %} (tăng {{ kpis.phone_delta }}%){% endif %}.
             {% with top=need_topics.rows.0 %}{% if top %}
             Câu hỏi nhiều nhất là <b>{{ top.label|lower }}</b> ({{ top.share|floatformat:0 }}% khách nêu nhu cầu).
             {% endif %}{% endwith %}
@@ -232,11 +232,6 @@
             <div class="rp-kpi-note">{% include 'core/partials/report_delta.html' with delta=kpis.phone_delta %}</div>
         </div>
         <div class="rp-kpi">
-            <div class="rp-kpi-label">Tỉ lệ để lại SĐT</div>
-            <div class="rp-kpi-value">{{ kpis.phone_rate|floatformat:1 }}%</div>
-            <div class="rp-kpi-note">Kỳ trước {{ kpis.phone_rate_prev|floatformat:1 }}%</div>
-        </div>
-        <div class="rp-kpi">
             <div class="rp-kpi-label">Đã được liên hệ lại</div>
             <div class="rp-kpi-value">{{ kpis.contacted }}</div>
             <div class="rp-kpi-note">{% if kpis.phone %}{{ kpis.contacted_rate|floatformat:0 }}% số người để lại SĐT{% else %}—{% endif %}</div>
@@ -250,8 +245,8 @@
             {% for step in funnel %}
             <div class="rp-step{% if not step.count %} is-zero{% endif %}">
                 <div class="rp-step-label">{{ step.label }}<small>{{ step.note }}</small></div>
-                <div class="rp-track" role="img" aria-label="{{ step.label }}: {{ step.count }} người, {{ step.pct }}%"><div class="rp-fill" style="width: {{ step.bar|stringformat:'s' }}%"></div></div>
-                <div class="rp-step-num"><b>{{ step.count }}</b><span>{{ step.pct|floatformat:1 }}%</span></div>
+                <div class="rp-track" role="img" aria-label="{{ step.label }}: {{ step.count }} người{% if not step.hide_pct %}, {{ step.pct }}%{% endif %}"><div class="rp-fill" style="width: {{ step.bar|stringformat:'s' }}%"></div></div>
+                <div class="rp-step-num"><b>{{ step.count }}</b>{% if not step.hide_pct %}<span>{{ step.pct|floatformat:1 }}%</span>{% endif %}</div>
             </div>
             {% endfor %}
         </div>

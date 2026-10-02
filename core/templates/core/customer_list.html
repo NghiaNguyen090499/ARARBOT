@@ -28,7 +28,7 @@
            cáo nên con số hai bên khớp nhau. {% endcomment %}
         <nav class="crm-seg" aria-label="Lọc nhanh">
             <a href="{% qs phone='' has_phone='' topic='' page='' %}" class="crm-count{% if not phone_filter and not topic_filter %} active{% endif %}"><b>{{ coverage.total }}</b> tất cả</a>
-            <a href="{% qs phone='yes' has_phone='' page='' %}" class="crm-count{% if phone_filter == 'yes' %} active{% endif %}"><b>{{ coverage.phone }}</b> có SĐT{% if coverage.total %} · {% widthratio coverage.phone coverage.total 100 %}%{% endif %}</a>
+            <a href="{% qs phone='yes' has_phone='' page='' %}" class="crm-count{% if phone_filter == 'yes' %} active{% endif %}"><b>{{ coverage.phone }}</b> có SĐT</a>
             <a href="{% qs phone='no' has_phone='' page='' %}" class="crm-count{% if phone_filter == 'no' %} active{% endif %}"><b>{{ coverage.no_phone }}</b> chưa có SĐT</a>
             {% if topic_tabs %}<span class="crm-seg-sep" aria-hidden="true"></span>{% endif %}
             {% for t in topic_tabs|slice:":4" %}

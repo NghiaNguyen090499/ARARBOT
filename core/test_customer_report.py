@@ -259,3 +259,57 @@ class CustomerListCoverageTests(SalesTenantFixture):
         self.assertEqual(r.context['coverage']['total'], 1)
         self.assertEqual(r.context['coverage']['phone'], 1)
         self.assertContains(r, 'Báo cáo khách hàng')
+
+
+class ViewerLandingTests(SalesTenantFixture):
+    """Tài khoản chỉ xem (vd tài khoản đưa cho IRC) vào thẳng Báo cáo khách hàng."""
+
+    def _login(self, username):
+        from django.test import Client
+        client = Client()
+        response = client.post(reverse('login'), {'username': username, 'password': 'pw-member-12345'})
+        return response
+
+    def test_viewer_lands_on_the_report(self):
+        response = self._login('viewer_a@test')
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response['Location'], '/sales/report/')
+
+    def test_other_roles_keep_their_landing(self):
+        response = self._login('sale_a@test')
+        self.assertEqual(response.status_code, 302)
+        self.assertNotEqual(response['Location'], '/sales/report/')
+
+
+class ReportClientFacingTests(SalesTenantFixture):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        from datetime import timedelta
+        now = timezone.now()
+        # Kỳ trước đông hơn kỳ này: báo cáo không được in mức giảm.
+        for i in range(5):
+            SalesReportViewTests._person(cls.company_a, f'old{i}', 'X', f'09100000{i:02d}', 'Giá?', now - timedelta(days=40))
+        SalesReportViewTests._person(cls.company_a, 'new1', 'Y', '0911999999', 'Giá?', now - timedelta(days=2))
+
+    def test_decreases_are_not_shown(self):
+        r = self.client_for(self.viewer_a).get(reverse('sales_report'))
+        self.assertLess(r.context['kpis']['people_delta'], 0)
+        self.assertNotContains(r, '▼')
+        self.assertNotContains(r, 'giảm')
+        self.assertNotContains(r, 'rp-delta down')
+
+    def test_phone_rate_is_gone(self):
+        r = self.client_for(self.viewer_a).get(reverse('sales_report'))
+        self.assertNotContains(r, 'Tỉ lệ để lại SĐT')
+        self.assertNotContains(r, 'cứ 100 người')
+        self.assertNotIn('phone_rate', r.context['kpis'])
+        phone_step = [s for s in r.context['funnel'] if s['label'] == 'Để lại số điện thoại'][0]
+        self.assertTrue(phone_step['hide_pct'])
+
+    def test_increase_is_still_shown(self):
+        from .customer_report import _delta
+        self.assertEqual(_delta(12, 10), 20)
+        from django.template.loader import render_to_string
+        self.assertIn('▲ 20%', render_to_string('core/partials/report_delta.html', {'delta': 20}))
+        self.assertNotIn('%', render_to_string('core/partials/report_delta.html', {'delta': -20}))

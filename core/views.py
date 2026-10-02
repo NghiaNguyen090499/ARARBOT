@@ -465,6 +465,14 @@ def _default_login_redirect_url(user):
 
         company = ensure_user_workspace(user)
     if company and company.slug:
+        # Tài khoản chỉ xem (vd tài khoản đưa cho khách IRC) không làm được gì ở
+        # checklist thiết lập hay dashboard vận hành; thứ họ cần là báo cáo.
+        from core.admin_models import UserRole
+        if not user.is_superuser and UserRole.objects.filter(
+            user=user, company=company, is_active=True, role='viewer',
+        ).exists():
+            return '/sales/report/'
+
         from core.onboarding import should_redirect_to_onboarding
 
         # Công ty chưa thiết lập xong thì vào thẳng checklist thay vì dashboard rỗng.

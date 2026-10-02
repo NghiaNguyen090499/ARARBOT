@@ -1,1 +1,2 @@
-{% if delta is None %}Kỳ trước chưa có dữ liệu để so{% elif delta > 0 %}<span class="rp-delta up">▲ {{ delta }}%</span> so với kỳ trước{% elif delta < 0 %}<span class="rp-delta down">▼ {{ delta|stringformat:"d"|cut:"-" }}%</span> so với kỳ trước{% else %}Bằng kỳ trước{% endif %}
+{% comment %} Chỉ hiện khi tăng: báo cáo đưa cho khách hàng, và mức giảm giữa hai kỳ ngắn
+   phần lớn là dao động theo mùa/quảng cáo chứ không phải tín hiệu cần hành động. {% endcomment %}{% if delta and delta > 0 %}<span class="rp-delta up">▲ {{ delta }}%</span> so với kỳ trước{% endif %}

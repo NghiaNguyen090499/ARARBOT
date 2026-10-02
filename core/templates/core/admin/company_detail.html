@@ -2,6 +2,7 @@
 {% load static %}
 
 {% block title %}Admin Console - {{ company.name }}{% endblock %}
+{% block topbar_title %}Chi tiết công ty{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -73,22 +74,34 @@
         grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
         gap: 1rem 1.5rem;
     }
-    .btn-primary, .btn-secondary, .btn-danger {
+    .company-detail-page .btn {
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        gap: 0.4rem;
-        border: none;
-        border-radius: 0.9rem;
-        padding: 0.75rem 1.25rem;
-        font-weight: 600;
+        gap: 0.45rem;
+        min-height: 40px;
+        padding: 0.62rem 1rem;
+        border: 1px solid transparent;
+        border-radius: 8px;
+        box-shadow: none;
+        font-size: 0.875rem;
+        font-weight: 700;
+        line-height: 1.2;
+        text-decoration: none;
+        white-space: nowrap;
         cursor: pointer;
-        transition: transform 0.2s ease;
-        box-shadow: 0 12px 24px rgba(17, 68, 115, 0.2);
+        transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
     }
-    .btn-primary { background: var(--primary); color: #fff; }
-    .btn-secondary { background: rgba(17, 68, 115, 0.08); color: var(--primary); }
-    .btn-danger { background: rgba(239, 68, 68, 0.12); color: #ef4444; }
+    .company-detail-page .btn:hover { transform: none; }
+    .company-detail-page .btn::before,
+    .company-detail-page .btn::after { display: none; }
+    .company-detail-page .btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .company-detail-page .btn-primary:hover { background: var(--primary-dark); border-color: var(--primary-dark); box-shadow: 0 3px 10px rgba(17, 68, 115, 0.2); }
+    .company-detail-page .btn-secondary { background: #fff; border-color: var(--border); color: var(--primary); }
+    .company-detail-page .btn-secondary:hover { background: #f2f6fa; border-color: #b9c9d8; }
+    .company-detail-page .btn-danger { background: #fff; border-color: #efc3c0; color: var(--danger); }
+    .company-detail-page .btn-danger:hover { background: #fff3f2; border-color: #dc8e89; }
+    .company-detail-page .btn-sm { min-height: 34px; padding: 0.45rem 0.75rem; font-size: 0.8rem; }
     .connection-list, .role-list {
         display: flex;
         flex-direction: column;
@@ -124,21 +137,107 @@
         height: 18px;
         accent-color: var(--primary);
     }
+    .status-badge {
+        display: inline-flex;
+        align-items: center;
+        width: fit-content;
+        padding: 0.25rem 0.65rem;
+        border-radius: 999px;
+        font-size: 0.8rem;
+        font-weight: 700;
+        background: rgba(100, 116, 139, 0.12);
+        color: #475569;
+    }
+    .status-ok {
+        background: rgba(5, 150, 105, 0.12);
+        color: #047857;
+    }
+    .status-error {
+        background: rgba(220, 38, 38, 0.12);
+        color: #b91c1c;
+    }
+    .status-disabled {
+        background: rgba(100, 116, 139, 0.12);
+        color: #475569;
+    }
+    .integration-form {
+        margin-top: 1rem;
+        padding: 1.25rem;
+        border-radius: 1rem;
+        border: 1px solid rgba(15, 23, 42, 0.08);
+        background: rgba(248, 250, 252, 0.9);
+    }
+    .integration-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        align-items: center;
+    }
+    .integration-actions form { margin: 0; }
+    .company-detail-page .form-section { margin-top: 1rem; }
+    .company-detail-page .form-block { margin-bottom: 1.5rem; }
+    .company-detail-page .form-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin-top: 1rem; }
+    .company-detail-page .check-label { display: inline-flex; align-items: center; gap: 0.5rem; margin: 0; color: var(--text); font-weight: 600; white-space: nowrap; }
+    .company-detail-page .check-label input { width: 18px; height: 18px; }
+    .company-detail-page .section-heading { margin: 1.5rem 0 0.75rem; font-size: 1rem; }
+    .company-detail-page .meta-text { margin-top: 0.25rem; color: var(--text-light); font-size: 0.9rem; }
+    .company-detail-page .role-update-form { display: flex; align-items: center; gap: 0.5rem; }
+    .company-detail-page .role-update-form select { min-width: 120px; }
+    .company-detail-page .full-row { grid-column: 1 / -1; }
+    .company-detail-page .error-text { grid-column: 1 / -1; color: #b91c1c; font-size: 0.9rem; }
+    .company-detail-page .text-capitalize { text-transform: capitalize; }
+    .integration-details {
+        grid-column: 1 / -1;
+    }
+    .integration-details summary {
+        cursor: pointer;
+        color: var(--primary);
+        font-weight: 700;
+        margin-top: 0.25rem;
+    }
+    .json-field {
+        min-height: 92px;
+        font-family: "IBM Plex Mono", monospace;
+        font-size: 0.85rem;
+    }
+    @media (max-width: 700px) {
+        .company-detail-page .pg-actions,
+        .company-detail-page .pg-actions .btn { width: 100%; }
+        .company-detail-page .form-actions { align-items: stretch; }
+        .company-detail-page .form-actions .btn { width: 100%; }
+        .company-detail-page .role-update-form { align-items: stretch; flex-direction: column; }
+        .company-detail-page .role-update-form .btn,
+        .company-detail-page .role-update-form select { width: 100%; }
+    }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="page-header">
-    <h1>{{ company.name }}</h1>
-    <div style="display:flex; gap:0.75rem;">
-        <a class="btn-secondary" href="{% url 'admin_companies' %}">⬅ Danh sách công ty</a>
-        <a class="btn-primary" href="{% url 'admin_dashboard' %}">🏠 Dashboard</a>
+<div class="pg-wrap company-detail-page">
+<header class="pg-header">
+    <div class="pg-header__main">
+        <span class="pg-eyebrow">Admin Console · Công ty</span>
+        <h1 class="pg-title">{{ company.name }}</h1>
+        <p class="pg-sub">Quản lý thông tin, nhân sự, kênh kết nối và tích hợp API của công ty này.</p>
     </div>
-</div>
+    <div class="pg-actions">
+        {% if request.user.is_superuser and company.is_active %}
+        <form method="post" action="{% url 'admin_select_workspace' company.id %}" style="margin:0;">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="{% url 'bot_ai_hub' %}">
+            <button class="btn btn-primary" type="submit">
+                {% if active_company_id == company.id|stringformat:"s" %}Mở Bot &amp; AI{% else %}Chọn &amp; mở Bot &amp; AI{% endif %}
+            </button>
+        </form>
+        {% endif %}
+        <a class="btn btn-secondary" href="{% url 'admin_companies' %}">Danh sách công ty</a>
+        <a class="btn btn-secondary" href="{% url 'admin_dashboard' %}">Tổng quan</a>
+    </div>
+</header>
 
 <div class="card">
     <h2>Thông tin chung</h2>
-    <form method="post" style="margin-bottom:1.5rem;">
+    <form method="post" class="form-block">
         {% csrf_token %}
         <input type="hidden" name="action" value="update_company">
         <div class="form-grid">
@@ -159,16 +258,16 @@
                 <input type="text" id="address" name="address" value="{{ company.address }}">
             </div>
         </div>
-        <div style="margin-top:1rem;">
+        <div class="form-section">
             <label for="description">Mô tả</label>
             <textarea id="description" name="description" rows="3">{{ company.description }}</textarea>
         </div>
-        <div style="margin-top:1rem; display:flex; align-items:center; gap:0.75rem;">
-            <label style="display:flex; align-items:center; gap:0.5rem; font-weight:600;">
+        <div class="form-actions">
+            <label class="check-label">
                 <input type="checkbox" name="is_active" {% if company.is_active %}checked{% endif %}>
                 Đang hoạt động
             </label>
-            <button type="submit" class="btn-primary">💾 Lưu thay đổi</button>
+            <button type="submit" class="btn btn-primary">Lưu thay đổi</button>
         </div>
     </form>
 
@@ -190,7 +289,7 @@
 
 <div class="card">
     <h2>Kết nối kênh</h2>
-    <div class="info-grid" style="margin-bottom:1.5rem;">
+    <div class="info-grid form-block">
         <div class="info-item">
             <span>Zalo OA</span>
             <strong>{{ connection_stats.zalo.active }} / {{ connection_stats.zalo.total }} hoạt động</strong>
@@ -201,13 +300,13 @@
         </div>
     </div>
 
-    <h3 style="margin-bottom:0.75rem;">Danh sách Zalo OA</h3>
+    <h3 class="section-heading">Danh sách Zalo OA</h3>
     <div class="connection-list">
         {% for conn in zalo_connections %}
         <div class="connection-item">
             <div>
                 <strong>{{ conn.oa_name|default:conn.oa_id }}</strong>
-                <div style="color:var(--text-light); font-size:0.9rem; margin-top:0.25rem;">
+                <div class="meta-text">
                     OA ID: {{ conn.oa_id }}
                 </div>
             </div>
@@ -228,13 +327,13 @@
         {% endfor %}
     </div>
 
-    <h3 style="margin:1.5rem 0 0.75rem;">Danh sách Facebook Page</h3>
+    <h3 class="section-heading">Danh sách Facebook Page</h3>
     <div class="connection-list">
         {% for page in facebook_connections %}
         <div class="connection-item">
             <div>
                 <strong>{{ page.page_name|default:page.page_id }}</strong>
-                <div style="color:var(--text-light); font-size:0.9rem; margin-top:0.25rem;">
+                <div class="meta-text">
                     Page ID: {{ page.page_id }}
                 </div>
             </div>
@@ -250,10 +349,8 @@
                 <span>Người kết nối:<br>{% if page.user %}{{ page.user.username }}{% else %}N/A{% endif %}</span>
             </div>
             <div>
-                <a href="{% url 'facebook_page_conversations' page.page_id %}" 
-                   class="btn-primary" 
-                   style="padding:0.5rem 1rem; font-size:0.85rem; text-decoration:none; display:inline-block;">
-                    💬 Xem Conversations
+                <a href="{% url 'facebook_page_conversations' page.page_id %}" class="btn btn-secondary btn-sm">
+                    Xem hội thoại
                 </a>
             </div>
         </div>
@@ -261,11 +358,259 @@
         <p>Chưa có kết nối Facebook nào.</p>
         {% endfor %}
     </div>
+
+    <h3 class="section-heading">API ngoài</h3>
+    <form method="post" class="integration-form">
+        {% csrf_token %}
+        <input type="hidden" name="action" value="add_external_integration">
+        <div class="form-grid">
+            <div>
+                <label for="integration_name">Tên tích hợp</label>
+                <input type="text" id="integration_name" name="integration_name" placeholder="VD: Flowise ASA, CRM nội bộ" required>
+            </div>
+            <div>
+                <label for="provider">Provider</label>
+                <select id="provider" name="provider">
+                    {% for code, label in external_integration_provider_choices %}
+                    <option value="{{ code }}" {% if code == 'custom' %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="purpose">Mục đích</label>
+                <select id="purpose" name="purpose">
+                    {% for code, label in external_integration_purpose_choices %}
+                    <option value="{{ code }}" {% if code == 'custom' %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="base_url">Base URL</label>
+                <input type="url" id="base_url" name="base_url" placeholder="https://api.example.com" required>
+            </div>
+            <div>
+                <label for="health_check_path">Health path</label>
+                <input type="text" id="health_check_path" name="health_check_path" placeholder="/health hoặc /api/v1/prediction">
+            </div>
+            <div>
+                <label for="health_check_method">Test method</label>
+                <select id="health_check_method" name="health_check_method">
+                    {% for code, label in external_integration_method_choices %}
+                    <option value="{{ code }}" {% if code == 'GET' %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="auth_type">Xác thực</label>
+                <select id="auth_type" name="auth_type">
+                    {% for code, label in external_integration_auth_choices %}
+                    <option value="{{ code }}" {% if code == 'none' %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="auth_key_name">Auth key/header</label>
+                <input type="text" id="auth_key_name" name="auth_key_name" placeholder="X-API-Key hoặc username">
+            </div>
+            <div>
+                <label for="auth_secret">Secret/token</label>
+                <input type="password" id="auth_secret" name="auth_secret" autocomplete="new-password">
+            </div>
+            <div>
+                <label for="flow_id">Flowise flow ID</label>
+                <input type="text" id="flow_id" name="flow_id" placeholder="Dùng khi provider là Flowise">
+            </div>
+            <div>
+                <label for="request_timeout">Timeout giây</label>
+                <input type="number" id="request_timeout" name="request_timeout" min="1" placeholder="10">
+            </div>
+            <div>
+                <label for="allowed_hosts">Allowed hosts</label>
+                <input type="text" id="allowed_hosts" name="allowed_hosts" placeholder="api.example.com, flowise.example.com">
+            </div>
+        </div>
+        <div class="form-section">
+            <label for="description">Ghi chú</label>
+            <textarea id="description" name="description" rows="2"></textarea>
+        </div>
+        <div class="form-grid form-section">
+            <div>
+                <label for="extra_headers_json">Headers bổ sung JSON</label>
+                <textarea class="json-field" id="extra_headers_json" name="extra_headers_json">{}</textarea>
+            </div>
+            <div>
+                <label for="config_json">Cấu hình nâng cao JSON</label>
+                <textarea class="json-field" id="config_json" name="config_json">{}</textarea>
+            </div>
+        </div>
+        <div class="form-actions">
+            <label class="check-label">
+                <input type="checkbox" name="is_active" checked>
+                Đang hoạt động
+            </label>
+            <label class="check-label">
+                <input type="checkbox" name="allow_private_hosts">
+                Cho phép private host
+            </label>
+            <button type="submit" class="btn btn-primary">Thêm API</button>
+        </div>
+    </form>
+
+    <div class="connection-list form-section">
+        {% for integration in external_integrations %}
+        <div class="connection-item">
+            <div>
+                <strong>{{ integration.name }}</strong>
+                <div class="meta-text">
+                    {{ integration.get_provider_display }} · {{ integration.get_purpose_display }}
+                </div>
+            </div>
+            <div>
+                <span class="status-badge status-{{ integration.status }}">{{ integration.get_status_display }}</span><br>
+                {% if integration.last_checked_at %}
+                    <small>Test: {{ integration.last_checked_at|date:"d/m/Y H:i" }}</small>
+                {% else %}
+                    <small>Chưa test</small>
+                {% endif %}
+            </div>
+            <div>
+                <span>URL</span><br>
+                <small>{{ integration.base_url }}</small>
+            </div>
+            <div>
+                <span>Auth</span><br>
+                <small>{{ integration.get_auth_type_display }}{% if integration.ui_masked_secret %}: {{ integration.ui_masked_secret }}{% endif %}</small>
+            </div>
+            <div class="integration-actions">
+                <form method="post">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="test_external_integration">
+                    <input type="hidden" name="integration_id" value="{{ integration.id }}">
+                    <button class="btn btn-secondary btn-sm" type="submit">Kiểm tra</button>
+                </form>
+                {% if integration.is_active %}
+                <form method="post" onsubmit="return confirm('Tắt tích hợp API này?');">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="deactivate_external_integration">
+                    <input type="hidden" name="integration_id" value="{{ integration.id }}">
+                    <button class="btn btn-danger btn-sm" type="submit">Tắt</button>
+                </form>
+                {% endif %}
+            </div>
+            {% if integration.last_error %}
+            <div class="error-text">
+                Lỗi gần nhất: {{ integration.last_error }}
+            </div>
+            {% endif %}
+            <details class="integration-details">
+                <summary>Chỉnh sửa cấu hình</summary>
+                <form method="post" class="integration-form">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="update_external_integration">
+                    <input type="hidden" name="integration_id" value="{{ integration.id }}">
+                    <div class="form-grid">
+                        <div>
+                            <label for="integration_name_{{ integration.id }}">Tên tích hợp</label>
+                            <input type="text" id="integration_name_{{ integration.id }}" name="integration_name" value="{{ integration.name }}" required>
+                        </div>
+                        <div>
+                            <label for="provider_{{ integration.id }}">Provider</label>
+                            <select id="provider_{{ integration.id }}" name="provider">
+                                {% for code, label in external_integration_provider_choices %}
+                                <option value="{{ code }}" {% if code == integration.provider %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div>
+                            <label for="purpose_{{ integration.id }}">Mục đích</label>
+                            <select id="purpose_{{ integration.id }}" name="purpose">
+                                {% for code, label in external_integration_purpose_choices %}
+                                <option value="{{ code }}" {% if code == integration.purpose %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div>
+                            <label for="base_url_{{ integration.id }}">Base URL</label>
+                            <input type="url" id="base_url_{{ integration.id }}" name="base_url" value="{{ integration.base_url }}" required>
+                        </div>
+                        <div>
+                            <label for="health_check_path_{{ integration.id }}">Health path</label>
+                            <input type="text" id="health_check_path_{{ integration.id }}" name="health_check_path" value="{{ integration.health_check_path }}">
+                        </div>
+                        <div>
+                            <label for="health_check_method_{{ integration.id }}">Test method</label>
+                            <select id="health_check_method_{{ integration.id }}" name="health_check_method">
+                                {% for code, label in external_integration_method_choices %}
+                                <option value="{{ code }}" {% if code == integration.health_check_method %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div>
+                            <label for="auth_type_{{ integration.id }}">Xác thực</label>
+                            <select id="auth_type_{{ integration.id }}" name="auth_type">
+                                {% for code, label in external_integration_auth_choices %}
+                                <option value="{{ code }}" {% if code == integration.auth_type %}selected{% endif %}>{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div>
+                            <label for="auth_key_name_{{ integration.id }}">Auth key/header</label>
+                            <input type="text" id="auth_key_name_{{ integration.id }}" name="auth_key_name" value="{{ integration.auth_key_name }}">
+                        </div>
+                        <div>
+                            <label for="auth_secret_{{ integration.id }}">Secret/token mới</label>
+                            <input type="password" id="auth_secret_{{ integration.id }}" name="auth_secret" autocomplete="new-password" placeholder="Để trống để giữ secret hiện tại">
+                        </div>
+                        <div>
+                            <label for="flow_id_{{ integration.id }}">Flowise flow ID</label>
+                            <input type="text" id="flow_id_{{ integration.id }}" name="flow_id" value="{{ integration.ui_flow_id }}">
+                        </div>
+                        <div>
+                            <label for="request_timeout_{{ integration.id }}">Timeout giây</label>
+                            <input type="number" id="request_timeout_{{ integration.id }}" name="request_timeout" min="1" value="{{ integration.ui_request_timeout }}">
+                        </div>
+                        <div>
+                            <label for="allowed_hosts_{{ integration.id }}">Allowed hosts</label>
+                            <input type="text" id="allowed_hosts_{{ integration.id }}" name="allowed_hosts" value="{{ integration.ui_allowed_hosts }}">
+                        </div>
+                    </div>
+                    <div class="form-section">
+                        <label for="description_{{ integration.id }}">Ghi chú</label>
+                        <textarea id="description_{{ integration.id }}" name="description" rows="2">{{ integration.description }}</textarea>
+                    </div>
+                    <div class="form-grid form-section">
+                        <div>
+                            <label for="extra_headers_json_{{ integration.id }}">Headers bổ sung JSON</label>
+                            <textarea class="json-field" id="extra_headers_json_{{ integration.id }}" name="extra_headers_json">{{ integration.ui_extra_headers_json }}</textarea>
+                        </div>
+                        <div>
+                            <label for="config_json_{{ integration.id }}">Cấu hình nâng cao JSON</label>
+                            <textarea class="json-field" id="config_json_{{ integration.id }}" name="config_json">{{ integration.ui_config_json }}</textarea>
+                        </div>
+                    </div>
+                    <div class="form-actions">
+                        <label class="check-label">
+                            <input type="checkbox" name="is_active" {% if integration.is_active %}checked{% endif %}>
+                            Đang hoạt động
+                        </label>
+                        <label class="check-label">
+                            <input type="checkbox" name="allow_private_hosts" {% if integration.ui_allow_private_hosts %}checked{% endif %}>
+                            Cho phép private host
+                        </label>
+                        <button type="submit" class="btn btn-primary">Lưu API</button>
+                    </div>
+                </form>
+            </details>
+        </div>
+        {% empty %}
+        <p>Chưa có tích hợp API ngoài nào.</p>
+        {% endfor %}
+    </div>
 </div>
 
 <div class="card">
     <h2>Phân quyền nhân viên</h2>
-    <form method="post" style="margin-bottom:1.5rem;">
+    <form method="post" class="company-role-form">
         {% csrf_token %}
         <input type="hidden" name="action" value="add_role">
         <div class="form-grid">
@@ -283,7 +628,7 @@
                 </select>
             </div>
         </div>
-        <button type="submit" class="btn-primary" style="margin-top:1rem;">➕ Thêm quyền</button>
+        <button type="submit" class="btn btn-primary form-section">Thêm nhân viên</button>
     </form>
 
     <div class="role-list">
@@ -291,14 +636,14 @@
         <div class="role-item">
             <div>
                 <strong>{{ role.user.username }}</strong><br>
-                <span style="color:var(--text-light);">{{ role.user.email }}</span>
+                <span class="meta-text">{{ role.user.email }}</span>
             </div>
             <div>
                 <span>Vai trò hiện tại:</span><br>
                 <strong>{{ role.get_role_display }}</strong>
             </div>
             <div>
-                <form method="post" style="display:flex; gap:0.5rem; align-items:center;">
+                <form method="post" class="role-update-form">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="update_role">
                     <input type="hidden" name="role_id" value="{{ role.id }}">
@@ -308,7 +653,7 @@
                         <option value="agent" {% if role.role == 'agent' %}selected{% endif %}>Agent</option>
                         <option value="viewer" {% if role.role == 'viewer' %}selected{% endif %}>Viewer</option>
                     </select>
-                    <button class="btn-secondary" type="submit">Cập nhật</button>
+                    <button class="btn btn-secondary btn-sm" type="submit">Cập nhật</button>
                 </form>
             </div>
             <div>
@@ -316,11 +661,11 @@
                     {% csrf_token %}
                     <input type="hidden" name="action" value="deactivate_role">
                     <input type="hidden" name="role_id" value="{{ role.id }}">
-                    <button class="btn-danger" type="submit">Hủy kích hoạt</button>
+                    <button class="btn btn-danger btn-sm" type="submit">Hủy kích hoạt</button>
                 </form>
             </div>
             {% if role.role == 'agent' %}
-            <div style="grid-column: 1 / -1;">
+            <div class="full-row">
                 <form method="post">
                     {% csrf_token %}
                     <input type="hidden" name="action" value="update_permissions">
@@ -336,7 +681,7 @@
                         <tbody>
                             {% for channel, perm in role.permissions_list %}
                             <tr>
-                                <td style="text-transform:capitalize;">{{ channel }}</td>
+                                <td class="text-capitalize">{{ channel }}</td>
                                 <td>
                                     <input class="checkbox" type="checkbox" name="permissions_{{ channel }}_send" {% if perm.can_send %}checked{% endif %}>
                                 </td>
@@ -347,7 +692,7 @@
                             {% endfor %}
                         </tbody>
                     </table>
-                    <button class="btn-secondary" type="submit" style="margin-top:0.75rem;">Lưu quyền theo kênh</button>
+                    <button class="btn btn-secondary btn-sm form-section" type="submit">Lưu quyền theo kênh</button>
                 </form>
             </div>
             {% endif %}
@@ -356,5 +701,6 @@
         <p>Chưa có nhân viên nào được phân quyền cho công ty này.</p>
         {% endfor %}
     </div>
+</div>
 </div>
 {% endblock %}

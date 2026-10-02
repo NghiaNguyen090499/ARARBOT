@@ -11,8 +11,10 @@ from django.views.decorators.http import require_http_methods
 from django.utils import timezone
 
 from core.zalo_models import ZaloOfficialAccount
-from core.models import Message
+from core.models import Message, Conversation
 from core.decorators import require_bearer_token
+from core.connection_permissions import resolve_zalo_oa_for_request, scoped_zalo_oas
+from core.views import sync_broadcast_message_to_websocket
 
 logger = logging.getLogger(__name__)
 
@@ -71,18 +73,17 @@ def zalo_send_message(request):
     if not text and not template_id:
         return JsonResponse({'error': 'Missing text or template_id'}, status=400)
     
-    # Get OA
-    oa_id = data.get('oa_id')
-    if oa_id:
-        try:
-            oa = ZaloOfficialAccount.objects.get(oa_id=oa_id, is_active=True)
-        except ZaloOfficialAccount.DoesNotExist:
-            return JsonResponse({'error': 'OA not found or inactive'}, status=404)
-    else:
-        # Get first active OA
-        oa = ZaloOfficialAccount.objects.filter(is_active=True).first()
-        if not oa:
-            return JsonResponse({'error': 'No active Zalo OA found'}, status=404)
+    # Resolve OA with user/company permission when session auth is used.
+    conversation = Conversation.objects.filter(session_id=f"zalo:{user_id}").first()
+    oa_id = data.get('oa_id') or (
+        conversation.metadata.get('oa_id')
+        if conversation and isinstance(conversation.metadata, dict)
+        else ''
+    )
+    oa, oa_error = resolve_zalo_oa_for_request(request, oa_id=oa_id, action='send')
+    if oa_error:
+        status = 400 if 'required' in oa_error else 404
+        return JsonResponse({'error': oa_error}, status=status)
     
     # Send message
     if template_id:
@@ -112,6 +113,21 @@ def zalo_send_message(request):
         },
         ts=timezone.now()
     )
+
+    Conversation.objects.filter(session_id=message.session_id).update(last_message_at=message.ts)
+
+    message_data = {
+        'id': str(message.id),
+        'session_id': message.session_id,
+        'direction': message.direction,
+        'type': message.type,
+        'text': message.text,
+        'attachments': message.attachments,
+        'raw': message.raw,
+        'ts': message.ts.isoformat(),
+        'created_at': message.created_at.isoformat(),
+    }
+    sync_broadcast_message_to_websocket(message.session_id, message_data)
     
     return JsonResponse({
         'success': True,
@@ -145,7 +161,11 @@ def zalo_list_oas(request):
         ]
     }
     """
-    oas = ZaloOfficialAccount.objects.filter(is_active=True)
+    user = getattr(request, 'user', None)
+    if user and user.is_authenticated:
+        oas = scoped_zalo_oas(user, action='view', active=True)
+    else:
+        oas = ZaloOfficialAccount.objects.filter(is_active=True)
     
     return JsonResponse({
         'oas': [
@@ -180,10 +200,9 @@ def zalo_refresh_token(request, oa_id):
         "message": "Token refreshed successfully"
     }
     """
-    try:
-        oa = ZaloOfficialAccount.objects.get(oa_id=oa_id)
-    except ZaloOfficialAccount.DoesNotExist:
-        return JsonResponse({'error': 'OA not found'}, status=404)
+    oa, oa_error = resolve_zalo_oa_for_request(request, oa_id=oa_id, action='manage')
+    if oa_error:
+        return JsonResponse({'error': oa_error}, status=404)
     
     success, error_msg = oa.refresh_access_token()
     
@@ -216,10 +235,9 @@ def zalo_sync_oa_info(request, oa_id):
         "oa": {...}
     }
     """
-    try:
-        oa = ZaloOfficialAccount.objects.get(oa_id=oa_id)
-    except ZaloOfficialAccount.DoesNotExist:
-        return JsonResponse({'error': 'OA not found'}, status=404)
+    oa, oa_error = resolve_zalo_oa_for_request(request, oa_id=oa_id, action='manage')
+    if oa_error:
+        return JsonResponse({'error': oa_error}, status=404)
     
     success = oa.sync_oa_info()
     
@@ -269,16 +287,10 @@ def zalo_get_user_list(request):
     last_interaction_period = request.GET.get('last_interaction_period', 'TODAY')
     tag_name = request.GET.get('tag_name', '')
     
-    # Get OA
-    if oa_id:
-        try:
-            oa = ZaloOfficialAccount.objects.get(oa_id=oa_id, is_active=True)
-        except ZaloOfficialAccount.DoesNotExist:
-            return JsonResponse({'error': 'OA not found'}, status=404)
-    else:
-        oa = ZaloOfficialAccount.objects.filter(is_active=True).first()
-        if not oa:
-            return JsonResponse({'error': 'No active OA found'}, status=404)
+    oa, oa_error = resolve_zalo_oa_for_request(request, oa_id=oa_id, action='view')
+    if oa_error:
+        status = 400 if 'required' in oa_error else 404
+        return JsonResponse({'error': oa_error}, status=status)
     
     # Get access token
     token = oa.get_valid_token()
@@ -380,16 +392,10 @@ def zalo_get_user_profile(request):
     if not user_id:
         return JsonResponse({'error': 'Missing user_id'}, status=400)
     
-    # Get OA
-    if oa_id:
-        try:
-            oa = ZaloOfficialAccount.objects.get(oa_id=oa_id, is_active=True)
-        except ZaloOfficialAccount.DoesNotExist:
-            return JsonResponse({'error': 'OA not found'}, status=404)
-    else:
-        oa = ZaloOfficialAccount.objects.filter(is_active=True).first()
-        if not oa:
-            return JsonResponse({'error': 'No active OA found'}, status=404)
+    oa, oa_error = resolve_zalo_oa_for_request(request, oa_id=oa_id, action='view')
+    if oa_error:
+        status = 400 if 'required' in oa_error else 404
+        return JsonResponse({'error': oa_error}, status=status)
     
     # Get user profile from Zalo API
     import requests
@@ -434,4 +440,3 @@ def zalo_get_user_profile(request):
             'success': False,
             'error': str(e)
         }, status=500)
-

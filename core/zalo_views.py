@@ -8,6 +8,8 @@ import hmac
 import hashlib
 import requests
 import logging
+from core.company_scope import bind_conversation_company
+from uuid import UUID
 from datetime import datetime
 from urllib.parse import urlparse
 from django.http import JsonResponse, HttpResponse
@@ -21,14 +23,16 @@ from django.utils import timezone
 from django.conf import settings
 from django.db.models import Q
 
-from core.flowise_utils import format_flowise_message
+from core.flowise_utils import format_flowise_message, strip_markdown
 from core.network_security import build_flowise_prediction_url, validate_outbound_url
 from core.zalo_models import ZaloOfficialAccount
 from core.zalo_oauth import ZaloOAuthClient, create_or_update_oa_from_oauth
 from core.models import Conversation, Message, FlowiseLog
 from core.flowise_log_utils import save_flowise_log
+from core.external_integrations import get_company_flowise_config
 from core.kpi import mark_conversation_escalated
 from core.decorators import rate_limit
+from core.connection_permissions import scoped_zalo_oas
 from core.views import sync_broadcast_message_to_websocket
 
 logger = logging.getLogger(__name__)
@@ -272,8 +276,15 @@ def zalo_messages(request):
     oa_id_filter = request.GET.get('oa_id', '').strip()
     page_num = request.GET.get('page', 1)
     
-    # Get all Zalo conversations
-    conversations = Conversation.objects.filter(channel='zalo').order_by('-last_message_at')
+    accessible_oas = scoped_zalo_oas(request.user, action='view', active=True)
+    accessible_oa_ids = list(accessible_oas.values_list('oa_id', flat=True))
+
+    conversations = Conversation.objects.filter(channel='zalo')
+    if accessible_oa_ids:
+        conversations = conversations.filter(metadata__oa_id__in=accessible_oa_ids)
+    else:
+        conversations = conversations.none()
+    conversations = conversations.order_by('-last_message_at')
     
     # Search filter
     if query:
@@ -285,11 +296,10 @@ def zalo_messages(request):
     
     # Filter by OA ID
     if oa_id_filter:
-        # Handle both JSONField lookup and direct metadata access
-        conversations = conversations.filter(
-            Q(metadata__oa_id=oa_id_filter) | 
-            Q(metadata__contains={'oa_id': oa_id_filter})
-        )
+        if oa_id_filter not in accessible_oa_ids:
+            conversations = conversations.none()
+        else:
+            conversations = conversations.filter(metadata__oa_id=oa_id_filter)
     
     # Get latest message for each conversation
     for conv in conversations:
@@ -305,15 +315,13 @@ def zalo_messages(request):
     paginator = Paginator(conversations, 20)
     page_obj = paginator.get_page(page_num)
     
-    # Get all Zalo OAs for filter - filter theo user nếu đã đăng nhập
-    queryset = ZaloOfficialAccount.objects.filter(is_active=True)
-    if request.user.is_authenticated:
-        queryset = queryset.filter(user=request.user)
-    zalo_oas = queryset.order_by('-created_at')
+    zalo_oas = accessible_oas.order_by('-created_at')
     
     # Get stats
-    total_conversations = Conversation.objects.filter(channel='zalo').count()
-    total_messages = Message.objects.filter(session_id__startswith='zalo:').count()
+    total_conversations = conversations.count()
+    total_messages = Message.objects.filter(
+        session_id__in=conversations.values_list('session_id', flat=True)
+    ).count()
     
     context = {
         'page_obj': page_obj,
@@ -341,10 +349,16 @@ def zalo_sync_profiles(request):
         from core.models import Conversation
         from core.zalo_views import get_zalo_user_profile
         
-        # Lấy tất cả Zalo conversations chưa có profile
-        conversations = Conversation.objects.filter(
-            channel='zalo'
-        ).exclude(
+        accessible_oas = scoped_zalo_oas(request.user, action='view', active=True)
+        accessible_oa_ids = list(accessible_oas.values_list('oa_id', flat=True))
+
+        # Lấy tất cả Zalo conversations chưa có profile trong phạm vi OA được phép
+        conversations = Conversation.objects.filter(channel='zalo')
+        if accessible_oa_ids:
+            conversations = conversations.filter(metadata__oa_id__in=accessible_oa_ids)
+        else:
+            conversations = conversations.none()
+        conversations = conversations.exclude(
             metadata__user_avatar__isnull=False,
             metadata__user_name__isnull=False
         )[:50]  # Giới hạn 50 conversations để tránh timeout
@@ -359,7 +373,7 @@ def zalo_sync_profiles(request):
                 continue
             
             try:
-                oa = ZaloOfficialAccount.objects.get(oa_id=oa_id, is_active=True)
+                oa = accessible_oas.get(oa_id=oa_id)
             except ZaloOfficialAccount.DoesNotExist:
                 continue
             
@@ -429,16 +443,18 @@ def zalo_sync_user_list(request):
         offset = data.get('offset', 0)
         count = min(data.get('count', 50), 50)
         
-        # Get OA
+        oa_qs = scoped_zalo_oas(request.user, action='view', active=True)
         if oa_id:
-            try:
-                oa = ZaloOfficialAccount.objects.get(oa_id=oa_id, is_active=True)
-            except ZaloOfficialAccount.DoesNotExist:
+            oa = oa_qs.filter(oa_id=oa_id).first()
+            if not oa:
                 return JsonResponse({'error': 'OA not found'}, status=404)
         else:
-            oa = ZaloOfficialAccount.objects.filter(is_active=True).first()
-            if not oa:
+            oa_count = oa_qs.count()
+            if oa_count == 0:
                 return JsonResponse({'error': 'No active OA found'}, status=404)
+            if oa_count > 1:
+                return JsonResponse({'error': 'oa_id is required when multiple active OAs are configured'}, status=400)
+            oa = oa_qs.first()
         
         # Get user list from Zalo API directly
         token = oa.get_valid_token()
@@ -513,6 +529,7 @@ def zalo_sync_user_list(request):
             conversation, created_conv = Conversation.objects.get_or_create(
                 session_id=session_id,
                 defaults={
+                    'company': oa.company,
                     'channel': 'zalo',
                     'user_id': user_id,
                     'mode': 'bot',
@@ -523,6 +540,7 @@ def zalo_sync_user_list(request):
                     }
                 }
             )
+            bind_conversation_company(conversation, oa.company)
             
             if created_conv:
                 created += 1
@@ -604,9 +622,7 @@ def zalo_oauth_list_apps(request):
     from django.http import JsonResponse
     
     try:
-        oas_qs = ZaloOfficialAccount.objects.all()
-        if not request.user.is_superuser:
-            oas_qs = oas_qs.filter(user=request.user)
+        oas_qs = scoped_zalo_oas(request.user, action='view')
         # Lấy tất cả OA có app_id và app_secret, group by app_id
         oas = oas_qs.filter(
             app_id__isnull=False
@@ -672,9 +688,7 @@ def zalo_oauth_get_qr(request):
         app_id = data.get('app_id', '').strip()
         app_secret = data.get('app_secret', '').strip()
         if app_id and not app_secret:
-            oa_qs = ZaloOfficialAccount.objects.all()
-            if not request.user.is_superuser:
-                oa_qs = oa_qs.filter(user=request.user)
+            oa_qs = scoped_zalo_oas(request.user, action='manage')
             db_oa = (
                 oa_qs.filter(app_id=app_id)
                 .exclude(app_secret='')
@@ -756,14 +770,32 @@ def zalo_oauth_start(request):
     # Lấy app_id từ query/session/settings. Secret chỉ lấy từ session/settings/database (không nhận qua query param).
     app_id = request.GET.get('app_id') or request.session.get('zalo_app_id') or getattr(settings, 'ZALO_APP_ID', '')
     app_secret = request.session.get('zalo_app_secret') or getattr(settings, 'ZALO_APP_SECRET', '')
+    target_company_id = (request.GET.get('company_id') or '').strip()
+    target_company = None
+
+    if target_company_id:
+        try:
+            from core.admin_models import Company, UserRole
+
+            target_company = Company.objects.get(id=UUID(str(target_company_id)), is_active=True)
+            if not request.user.is_superuser:
+                user_role = UserRole.objects.get(user=request.user, company=target_company, is_active=True)
+                if not user_role.has_permission('manage', 'zalo'):
+                    return JsonResponse({
+                        'error': 'Permission denied',
+                        'message': 'Bạn không có quyền kết nối Zalo OA cho công ty này.'
+                    }, status=403)
+        except (ValueError, TypeError, Company.DoesNotExist, UserRole.DoesNotExist):
+            return JsonResponse({
+                'error': 'Invalid company_id',
+                'message': 'Không tìm thấy công ty hoặc bạn không có quyền kết nối Zalo OA.'
+            }, status=400)
     
     # Nếu vẫn chưa có, thử lấy từ database (OA đầu tiên có app_id và app_secret)
     if not app_id or not app_secret:
         logger.info('[DEBUG] App credentials not found in params/session/settings, trying database...')
         try:
-            oa_qs = ZaloOfficialAccount.objects.all()
-            if not request.user.is_superuser:
-                oa_qs = oa_qs.filter(user=request.user)
+            oa_qs = scoped_zalo_oas(request.user, action='manage')
             db_oa = oa_qs.filter(
                 app_id__isnull=False
             ).exclude(
@@ -796,6 +828,10 @@ def zalo_oauth_start(request):
     # Store in session for callback
     request.session['zalo_app_id'] = app_id
     request.session['zalo_app_secret'] = app_secret
+    if target_company:
+        request.session['zalo_target_company_id'] = str(target_company.id)
+    else:
+        request.session.pop('zalo_target_company_id', None)
     
     # Initialize OAuth client
     oauth_client = ZaloOAuthClient(app_id, app_secret)
@@ -824,8 +860,11 @@ def zalo_oauth_connect(request):
     Tự động lấy App ID và App Secret từ settings
     Không cần tham số - chỉ cần click nút "Kết nối Zalo"
     """
-    # Redirect đến zalo_oauth_start với app_id và app_secret từ settings
-    return redirect('/zalo/oauth/start/')
+    query_string = request.META.get('QUERY_STRING', '')
+    url = '/zalo/oauth/start/'
+    if query_string:
+        url = f'{url}?{query_string}'
+    return redirect(url)
 
 
 @login_required
@@ -879,14 +918,13 @@ def zalo_oauth_callback(request):
         app_id = request.session.get('zalo_app_id')
         app_secret = request.session.get('zalo_app_secret')
         code_verifier = request.session.get('zalo_oauth_code_verifier')  # Get PKCE code verifier
+        target_company_id = request.session.get('zalo_target_company_id')
         
         # If not in session, try to get from database (fallback)
         if not app_id or not app_secret:
             logger.info('[DEBUG VIEW] App credentials not in session, trying to get from database...')
             try:
-                oa_qs = ZaloOfficialAccount.objects.all()
-                if not request.user.is_superuser:
-                    oa_qs = oa_qs.filter(user=request.user)
+                oa_qs = scoped_zalo_oas(request.user, action='manage')
                 # Try to get from database by oa_id first (from callback URL)
                 if oa_id_from_callback:
                     db_oa = oa_qs.filter(oa_id=oa_id_from_callback).first()
@@ -939,10 +977,24 @@ def zalo_oauth_callback(request):
             # Lấy user và company từ request nếu đã đăng nhập
             user = request.user if request.user.is_authenticated else None
             company = None
+            if target_company_id:
+                from core.admin_models import Company, UserRole
+                try:
+                    target_company = Company.objects.get(id=UUID(str(target_company_id)), is_active=True)
+                    if user and user.is_authenticated and not user.is_superuser:
+                        user_role = UserRole.objects.get(user=user, company=target_company, is_active=True)
+                        if not user_role.has_permission('manage', 'zalo'):
+                            target_company = None
+                    company = target_company
+                except (ValueError, TypeError, Company.DoesNotExist, UserRole.DoesNotExist):
+                    logger.warning(
+                        'Zalo OAuth callback target company not found or not allowed: company_id=%s',
+                        target_company_id,
+                    )
             if user and user.is_authenticated:
                 # Lấy company từ user role hoặc từ session
                 from core.admin_models import get_user_company, get_or_create_default_company
-                company = get_user_company(user) or request.session.get('company_id')
+                company = company or get_user_company(user) or request.session.get('company_id')
                 if company and isinstance(company, str):
                     from core.admin_models import Company
                     try:
@@ -979,6 +1031,7 @@ def zalo_oauth_callback(request):
         request.session.pop('zalo_oauth_code_verifier', None)
         request.session.pop('zalo_app_id', None)
         request.session.pop('zalo_app_secret', None)
+        request.session.pop('zalo_target_company_id', None)
         
         logger.info(f'Successfully connected OA: {oa.oa_name} (ID: {oa.oa_id})')
         
@@ -1217,6 +1270,7 @@ def handle_user_message(oa, data):
             conversation, created = Conversation.objects.get_or_create(
                 session_id=session_id,
                 defaults={
+                    'company': oa.company,
                     'channel': 'zalo',
                     'user_id': user_id,
                     'mode': 'bot',  # Default to bot mode
@@ -1230,6 +1284,7 @@ def handle_user_message(oa, data):
                     }
                 }
             )
+            bind_conversation_company(conversation, oa.company)
             
             # Update metadata if conversation already exists
             if not created:
@@ -1346,7 +1401,11 @@ def handle_user_message(oa, data):
                 ts=message_ts
             )
             print(f"✅ Message saved to database (msg_id={msg_id})")
-            
+
+            from core.automation import run_automations
+
+            run_automations('message_in', conversation, message=incoming_message)
+
             # ✅ Check và lưu số điện thoại từ tin nhắn
             try:
                 from core.utils import check_and_save_phone_number
@@ -1445,7 +1504,7 @@ def handle_user_message(oa, data):
                 print(flowise_msg)  # Also print to console
                 
                 # Gọi Flowise với customer context
-                bot_reply = get_flowise_response(text, session_id, customer_context, message_ts)
+                bot_reply = get_flowise_response(text, session_id, customer_context, message_ts, oa=oa)
 
                 
                 if bot_reply:
@@ -1754,7 +1813,7 @@ def get_zalo_user_profile(oa, user_id):
         return None
 
 
-def get_flowise_response(question, session_id, customer_context=None, message_time=None):
+def get_flowise_response(question, session_id, customer_context=None, message_time=None, oa=None):
     """
     Get response from Flowise chatbot API
     
@@ -1768,10 +1827,43 @@ def get_flowise_response(question, session_id, customer_context=None, message_ti
         str: Bot response text, or None if error
     """
     try:
-        flowise_url = str(getattr(settings, 'FLOWISE_API_BASE', '') or '').strip()
-        flow_id = str(getattr(settings, 'FLOWISE_FLOW_ID', '') or '').strip()
-        api_token = str(getattr(settings, 'FLOWISE_API_TOKEN', '') or '').strip()
+        oa_flowise_config = oa.get_flowise_config() if oa and hasattr(oa, 'get_flowise_config') else {}
+        company_flowise_config = get_company_flowise_config(getattr(oa, 'company', None)) if oa else {}
+        flowise_url = str(
+            oa_flowise_config.get('api_base')
+            or company_flowise_config.get('api_base')
+            or getattr(settings, 'FLOWISE_API_BASE', '')
+            or ''
+        ).strip()
+        flow_id = str(
+            oa_flowise_config.get('flow_id')
+            or company_flowise_config.get('flow_id')
+            or getattr(settings, 'FLOWISE_FLOW_ID', '')
+            or ''
+        ).strip()
+        api_token = str(
+            oa_flowise_config.get('api_token')
+            or company_flowise_config.get('api_token')
+            or getattr(settings, 'FLOWISE_API_TOKEN', '')
+            or ''
+        ).strip()
         flowise_timeout = getattr(settings, 'FLOWISE_REQUEST_TIMEOUT', None)
+        if company_flowise_config.get('request_timeout') is not None:
+            flowise_timeout = company_flowise_config.get('request_timeout')
+        if oa_flowise_config.get('request_timeout') is not None:
+            flowise_timeout = oa_flowise_config.get('request_timeout')
+
+        allowed_hosts = oa_flowise_config.get('allowed_hosts')
+        if allowed_hosts is None:
+            allowed_hosts = company_flowise_config.get('allowed_hosts')
+        if allowed_hosts is None:
+            allowed_hosts = getattr(settings, 'FLOWISE_ALLOWED_HOSTS', [])
+
+        allow_private_hosts = oa_flowise_config.get('allow_private_hosts')
+        if allow_private_hosts is None:
+            allow_private_hosts = company_flowise_config.get('allow_private_hosts')
+        if allow_private_hosts is None:
+            allow_private_hosts = getattr(settings, 'FLOWISE_ALLOW_PRIVATE_HOSTS', False)
 
         if not flowise_url or not flow_id:
             logger.error("Missing Flowise configuration: FLOWISE_API_BASE/FLOWISE_FLOW_ID")
@@ -1786,8 +1878,8 @@ def get_flowise_response(question, session_id, customer_context=None, message_ti
         ok_url, reason = validate_outbound_url(
             url,
             allowed_schemes=allowed_flowise_schemes,
-            allowed_hosts=getattr(settings, "FLOWISE_ALLOWED_HOSTS", []),
-            allow_private_hosts=bool(getattr(settings, "FLOWISE_ALLOW_PRIVATE_HOSTS", False)),
+            allowed_hosts=allowed_hosts,
+            allow_private_hosts=bool(allow_private_hosts),
         )
         if not ok_url:
             logger.error("Blocked Flowise URL session_id=%s reason=%s", session_id, reason)
@@ -1844,6 +1936,13 @@ def get_flowise_response(question, session_id, customer_context=None, message_ti
 
 Ngày/giờ: {message_time_text}
 Content từ khách hàng: {question}"""
+        from core.bot_context import enrich_flowise_question
+        final_question = enrich_flowise_question(
+            question,
+            final_question,
+            company=getattr(oa, "company", None),
+            channel="zalo",
+        )
         
         payload = {
             'question': final_question,
@@ -2054,7 +2153,7 @@ Content từ khách hàng: {question}"""
                     # Clean up và format lại phản hồi
                     text = str(text).strip()
                     formatted_text = format_flowise_message(text)
-                    final_text = formatted_text or text
+                    final_text = strip_markdown(formatted_text or text)
                     response_msg = f"✅ Flowise text extracted: {final_text[:100]}..."
                     logger.info(response_msg)
                     print(response_msg)  # Also print to console
@@ -2174,6 +2273,7 @@ def handle_user_location(oa, data):
     conversation, created = Conversation.objects.get_or_create(
         session_id=session_id,
         defaults={
+            'company': oa.company,
             'channel': 'zalo',
             'user_id': user_id,
             'mode': 'bot',
@@ -2183,6 +2283,7 @@ def handle_user_location(oa, data):
             }
         }
     )
+    bind_conversation_company(conversation, oa.company)
     
     # Update last message time
     conversation.last_message_at = timezone.now()
@@ -2210,7 +2311,8 @@ def handle_user_location(oa, data):
             bot_reply = get_flowise_response(
                 f"Người dùng đã gửi vị trí: {location_text}",
                 session_id,
-                message_time=timezone.now()
+                message_time=timezone.now(),
+                oa=oa
             )
             if bot_reply:
                 send_result = oa.send_text_message(user_id, bot_reply)

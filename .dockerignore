@@ -1,5 +1,6 @@
 .git
 .github
+ssh
 venv
 dashboard-env
 __pycache__
@@ -8,9 +9,43 @@ __pycache__
 *.pyd
 *.sqlite3
 *.backup.*
+*.bak.*
+**/*.backup.*
+**/*.bak.*
+**/*.orig
+**/*.rej
+.local-backups
+*.dump
+*.sql
+*.tar
+*.gz
 .env
+.env.*
+*.env
 production.env
 media
 staticfiles
+deploy/asa/media
+deploy/asa/staticfiles
 *.log
 node_modules
+
+# Documentation and local verification artifacts are not needed at runtime.
+/*.md
+/test*.html
+/dashboard-test*.html
+/widget*.html
+/debug_*.py
+/demo_*.py
+
+# Large/local export and workflow files. Keep price_reference.json because
+# core.views loads it at runtime for product-name/reference-price APIs.
+/products_export.json
+/facebook.json
+/zalo.json
+/Outbound.json
+/ModetransferEmployeetoBot.json
+/obfuscator.config.json
+
+# Google OAuth client credentials - không đưa vào image
+client_secret_*.json

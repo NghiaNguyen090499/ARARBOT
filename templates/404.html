@@ -1,0 +1,12 @@
+{% extends "_error_base.html" %}
+{% block title %}Không tìm thấy trang{% endblock %}
+{% block code %}404 — Không tìm thấy{% endblock %}
+{% block heading %}Không tìm thấy trang này{% endblock %}
+{% block body %}
+  <p>Đường dẫn bạn vừa mở không tồn tại, hoặc bản ghi đã bị xoá.</p>
+  <p>Kiểm tra lại đường dẫn, hoặc dùng thanh điều hướng để về đúng khu vực làm việc.</p>
+{% endblock %}
+{% block actions %}
+  <a class="btn btn-primary" href="/">Về Inbox</a>
+  <a class="btn btn-ghost" href="/sales/">Bảng Sales</a>
+{% endblock %}

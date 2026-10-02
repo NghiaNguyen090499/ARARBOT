@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ipaddress
+import socket
 from urllib.parse import quote, urlparse, urlunparse
 
 
@@ -62,6 +63,34 @@ def _is_private_or_local_host(hostname: str) -> bool:
     )
 
 
+def _hostname_resolves_private_or_local(hostname: str) -> bool:
+    """Return True when DNS resolution points at a private/local address."""
+    host = _normalize_host(hostname)
+    if not host:
+        return True
+
+    try:
+        addresses = socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+    except socket.gaierror:
+        return False
+
+    for address in addresses:
+        try:
+            ip = ipaddress.ip_address(address[4][0])
+        except (IndexError, ValueError):
+            continue
+        if (
+            ip.is_private
+            or ip.is_loopback
+            or ip.is_link_local
+            or ip.is_multicast
+            or ip.is_reserved
+            or ip.is_unspecified
+        ):
+            return True
+    return False
+
+
 def validate_outbound_url(
     url: str,
     *,
@@ -98,6 +127,13 @@ def validate_outbound_url(
         allow_private_hosts or host_explicitly_allowed
     ):
         return False, "Private/local hostname is not allowed"
+
+    if (
+        not allow_private_hosts
+        and not host_explicitly_allowed
+        and _hostname_resolves_private_or_local(parsed.hostname)
+    ):
+        return False, "Hostname resolves to private/local address"
 
     return True, ""
 

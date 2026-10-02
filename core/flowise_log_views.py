@@ -2,24 +2,34 @@
 Flowise Logs Views
 View và quản lý Flowise execution logs
 """
+import csv
 import json
 import re
+from datetime import timedelta
 from difflib import SequenceMatcher
 from pathlib import Path
 import requests
 from django.shortcuts import render, get_object_or_404
-from django.http import JsonResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.views.decorators.http import require_http_methods
-from django.views.decorators.csrf import csrf_exempt
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
 from django.core.serializers.json import DjangoJSONEncoder
-from django.db.models import Q
+from django.db.models import Avg, Q
+from django.utils import timezone
+from django.utils.dateparse import parse_date
 from django.conf import settings
 
+from core.company_scope import (
+    assert_company_object,
+    company_required,
+    require_manage_company,
+    scope_queryset,
+)
+from core.external_integrations import get_company_flowise_config
 from core.models import FlowiseLog
 from core.flowise_log_utils import analyze_flowise_log
-from core.network_security import build_flowise_prediction_url
+from core.network_security import build_flowise_prediction_url, validate_outbound_url
 
 
 _PRICE_REFERENCE_CACHE = None
@@ -757,24 +767,21 @@ def _parse_nlp_input(input_text):
     return parsed
 
 
-@login_required
-@require_http_methods(["GET"])
-def flowise_logs_list(request):
-    """
-    Hiển thị danh sách Flowise logs với tìm kiếm
-    URL: /flowise-logs/
-    """
-    # Get query parameters
-    search_query = request.GET.get('q', '').strip()
-    zalo_id = request.GET.get('zalo_id', '').strip()
-    channel = request.GET.get('channel', '').strip()
-    errors_only = request.GET.get('errors_only', '').strip() == '1'
-    page_num = request.GET.get('page', 1)
-    
-    # Base queryset
-    logs = FlowiseLog.objects.all()
-    
-    # Filters
+def _scoped_logs(request):
+    """Log của đúng công ty đang đăng nhập (superuser thấy tất cả)."""
+    return scope_queryset(FlowiseLog.objects.all(), request)
+
+
+def _filter_logs(logs, params):
+    """Áp bộ lọc từ query string. Trả về (queryset, giá trị đã chuẩn hoá)."""
+    search_query = (params.get('q') or '').strip()
+    zalo_id = (params.get('zalo_id') or '').strip()
+    channel = (params.get('channel') or '').strip()
+    errors_only = (params.get('errors_only') or '').strip() == '1'
+    flag = (params.get('flag') or '').strip()
+    date_from = parse_date((params.get('from') or '').strip())
+    date_to = parse_date((params.get('to') or '').strip())
+
     if search_query:
         logs = logs.filter(
             Q(session_id__icontains=search_query) |
@@ -782,21 +789,47 @@ def flowise_logs_list(request):
             Q(question__icontains=search_query) |
             Q(response_text__icontains=search_query)
         )
-    
     if zalo_id:
         logs = logs.filter(
             Q(zalo_user_id__icontains=zalo_id) |
             Q(session_id__icontains=zalo_id)
         )
-    
     if channel:
         logs = logs.filter(channel=channel)
-    
     if errors_only:
         logs = logs.filter(is_error=True)
+    if flag:
+        logs = logs.filter(issue_flags__contains=[flag])
+    if date_from:
+        logs = logs.filter(created_at__date__gte=date_from)
+    if date_to:
+        logs = logs.filter(created_at__date__lte=date_to)
 
+    return logs, {
+        'search_query': search_query,
+        'zalo_id': zalo_id,
+        'channel': channel,
+        'errors_only': errors_only,
+        'flag': flag,
+        'date_from': (params.get('from') or '').strip(),
+        'date_to': (params.get('to') or '').strip(),
+    }
+
+
+@login_required
+@company_required
+@require_http_methods(["GET"])
+def flowise_logs_list(request):
+    """
+    Hiển thị danh sách Flowise logs với tìm kiếm
+    URL: /flowise-logs/
+    """
+    page_num = request.GET.get('page', 1)
+    scoped = _scoped_logs(request)
+    logs, filters = _filter_logs(scoped, request.GET)
     logs = logs.order_by('-created_at')
-    
+
+
     # Paginate
     paginator = Paginator(logs, 20)
     page_obj = paginator.get_page(page_num)
@@ -817,10 +850,23 @@ def flowise_logs_list(request):
                 log.analysis_summary = summary
                 log.save(update_fields=['issue_flags', 'analysis_summary'])
     
-    # Stats
-    total_logs = FlowiseLog.objects.count()
-    error_logs = FlowiseLog.objects.filter(is_error=True).count()
-    
+    # Stats — luôn tính trên phạm vi công ty, không phải toàn hệ thống.
+    total_logs = scoped.count()
+    error_logs = scoped.filter(is_error=True).count()
+    day_ago = timezone.now() - timedelta(hours=24)
+    recent = scoped.filter(created_at__gte=day_ago)
+    logs_today = recent.count()
+    avg_response_ms = int(recent.aggregate(value=Avg('response_time_ms'))['value'] or 0)
+
+    # Các cờ cảnh báo hay gặp trong 7 ngày — để lọc nhanh đúng loại lỗi.
+    flag_counts = {}
+    week_ago = timezone.now() - timedelta(days=7)
+    for flags in scoped.filter(created_at__gte=week_ago).values_list('issue_flags', flat=True):
+        for flag_name in flags or []:
+            flag_counts[flag_name] = flag_counts.get(flag_name, 0) + 1
+    top_flags = sorted(flag_counts.items(), key=lambda item: -item[1])[:8]
+
+
     # Group logs by zalo_user_id (fallback to session_id) within current page
     grouped_map = {}
     grouped_logs = []
@@ -841,15 +887,49 @@ def flowise_logs_list(request):
     context = {
         'page_obj': page_obj,
         'grouped_logs': grouped_logs,
-        'search_query': search_query,
-        'zalo_id': zalo_id,
-        'channel': channel,
-        'errors_only': errors_only,
         'total_logs': total_logs,
         'error_logs': error_logs,
+        'logs_today': logs_today,
+        'avg_response_ms': avg_response_ms,
+        'top_flags': top_flags,
+        'export_query': request.GET.urlencode(),
+        **filters,
     }
-    
+
     return render(request, 'core/flowise_logs.html', context)
+
+
+@login_required
+@company_required
+@require_http_methods(["GET"])
+def flowise_logs_export(request):
+    """Xuất CSV đúng tập log đang lọc."""
+    logs, _ = _filter_logs(_scoped_logs(request), request.GET)
+
+    response = HttpResponse(content_type='text/csv; charset=utf-8')
+    response['Content-Disposition'] = 'attachment; filename="nhat-ky-hoi-thoai.csv"'
+    response.write('﻿')  # BOM cho Excel
+
+    writer = csv.writer(response)
+    writer.writerow([
+        'Thời điểm', 'Kênh', 'Session', 'Câu hỏi', 'Phản hồi', 'Trạng thái HTTP',
+        'Lỗi', 'Thời gian (ms)', 'Model', 'Cờ cảnh báo', 'Tóm tắt',
+    ])
+    for log in logs.order_by('-created_at')[:5000]:
+        writer.writerow([
+            log.created_at.strftime('%d/%m/%Y %H:%M:%S'),
+            log.channel,
+            log.session_id,
+            (log.question or '').replace('\n', ' '),
+            (log.response_text or '').replace('\n', ' '),
+            log.response_status,
+            (log.error_message or '').replace('\n', ' '),
+            log.response_time_ms,
+            log.model_name,
+            ', '.join(log.issue_flags or []),
+            (log.analysis_summary or '').replace('\n', ' '),
+        ])
+    return response
 
 
 _AGENT_LABELS = {
@@ -967,6 +1047,7 @@ def _extract_agent_flow_info(full_response, agent_flow_data=None):
 
 
 @login_required
+@company_required
 @require_http_methods(["GET"])
 def flowise_log_detail(request, log_id):
     """
@@ -974,6 +1055,8 @@ def flowise_log_detail(request, log_id):
     URL: /flowise-logs/<log_id>/
     """
     log = get_object_or_404(FlowiseLog, id=log_id)
+    if not assert_company_object(log, request):
+        raise Http404('Log không thuộc công ty của bạn.')
 
     # Auto-fill/refresh analysis for detail view
     if not log.analysis_summary or log.issue_flags is None or 'count_zero' not in (log.issue_flags or []):
@@ -1132,53 +1215,95 @@ def flowise_log_detail(request, log_id):
     return render(request, 'core/flowise_log_detail.html', context)
 
 
-@csrf_exempt
 @login_required
+@company_required
 @require_http_methods(["POST"])
 def flowise_log_replay(request, log_id):
     """
     Replay a Flowise call from the log detail page (server-side to avoid mixed content).
     """
+    denied = require_manage_company(request)
+    if denied:
+        return denied
+
     log = get_object_or_404(FlowiseLog, id=log_id)
+    if not assert_company_object(log, request):
+        raise Http404('Log không thuộc công ty của bạn.')
 
     try:
         payload = json.loads(request.body) if request.body else {}
     except Exception:
         payload = {}
 
-    question = payload.get('question') or log.question or ''
-    override_config = payload.get('overrideConfig') or {}
-    if not isinstance(override_config, dict):
-        override_config = {}
-    override_config.setdefault('sessionId', log.session_id)
+    question = str(payload.get('question') or log.question or '').strip()[:50_000]
+    if not question:
+        return JsonResponse({'ok': False, 'error': 'Câu hỏi replay đang trống.'}, status=400)
 
     outbound = {
         'question': question,
-        'overrideConfig': override_config,
+        # Không chuyển tiếp overrideConfig tuỳ ý từ trình duyệt. Flowise có thể
+        # cho phép override biến/node; replay chỉ cần giữ đúng session gốc.
+        'overrideConfig': {'sessionId': log.session_id},
     }
 
-    flowise_url = str(getattr(settings, 'FLOWISE_REPLAY_URL', '') or '').strip()
-    if not flowise_url:
+    company_config = get_company_flowise_config(log.company)
+    if company_config:
         flowise_url = build_flowise_prediction_url(
-            getattr(settings, 'FLOWISE_API_BASE', ''),
-            getattr(settings, 'FLOWISE_FLOW_ID', ''),
+            company_config.get('api_base') or getattr(settings, 'FLOWISE_API_BASE', ''),
+            company_config.get('flow_id') or getattr(settings, 'FLOWISE_FLOW_ID', ''),
         )
+    else:
+        flowise_url = str(getattr(settings, 'FLOWISE_REPLAY_URL', '') or '').strip()
+        if not flowise_url:
+            flowise_url = build_flowise_prediction_url(
+                getattr(settings, 'FLOWISE_API_BASE', ''),
+                getattr(settings, 'FLOWISE_FLOW_ID', ''),
+            )
     if not flowise_url:
         return JsonResponse({
             'ok': False,
             'error': 'Missing Flowise replay URL configuration',
         }, status=500)
 
+    allowed_hosts = (
+        company_config.get('allowed_hosts')
+        if company_config.get('allowed_hosts') is not None
+        else getattr(settings, 'FLOWISE_ALLOWED_HOSTS', [])
+    )
+    allow_private_hosts = company_config.get('allow_private_hosts')
+    if allow_private_hosts is None:
+        allow_private_hosts = bool(getattr(settings, 'FLOWISE_ALLOW_PRIVATE_HOSTS', False))
+    ok_url, reason = validate_outbound_url(
+        flowise_url,
+        allowed_schemes=('https', 'http') if settings.DEBUG else ('https',),
+        allowed_hosts=allowed_hosts,
+        allow_private_hosts=bool(allow_private_hosts),
+    )
+    if not ok_url:
+        return JsonResponse(
+            {'ok': False, 'error': f'Flowise replay URL bị chặn: {reason}'},
+            status=400,
+        )
+
     headers = {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
     }
-    api_token = getattr(settings, 'FLOWISE_API_TOKEN', '')
+    api_token = company_config.get('api_token') or getattr(settings, 'FLOWISE_API_TOKEN', '')
     if api_token:
         headers['Authorization'] = f'Bearer {api_token}'
 
     try:
-        resp = requests.post(flowise_url, json=outbound, headers=headers, timeout=30)
+        timeout = company_config.get('request_timeout')
+        if timeout is None:
+            timeout = getattr(settings, 'FLOWISE_REQUEST_TIMEOUT', 30)
+        resp = requests.post(
+            flowise_url,
+            json=outbound,
+            headers=headers,
+            timeout=timeout,
+            allow_redirects=False,
+        )
         try:
             data = resp.json()
         except ValueError:
@@ -1189,14 +1314,16 @@ def flowise_log_replay(request, log_id):
             'status': resp.status_code,
             'data': data,
         }, status=resp.status_code if resp.status_code else 200)
-    except Exception as exc:
+    except requests.RequestException:
+        logger.exception('Flowise replay request failed log_id=%s', log.id)
         return JsonResponse({
             'ok': False,
-            'error': str(exc),
-        }, status=500)
+            'error': 'Không kết nối được Flowise. Vui lòng thử lại sau.',
+        }, status=502)
 
 
 @login_required
+@company_required
 @require_http_methods(["GET"])
 def api_flowise_logs(request):
     """
@@ -1205,9 +1332,9 @@ def api_flowise_logs(request):
     """
     search_query = request.GET.get('q', '').strip()
     zalo_id = request.GET.get('zalo_id', '').strip()
-    limit = int(request.GET.get('limit', 50))
-    
-    logs = FlowiseLog.objects.all()
+    limit = max(1, min(int(request.GET.get('limit', 50) or 50), 200))
+
+    logs = _scoped_logs(request)
     
     if search_query:
         logs = logs.filter(
@@ -1249,15 +1376,15 @@ def api_flowise_logs(request):
 
 
 @login_required
+@company_required
 @require_http_methods(["GET"])
 def api_flowise_log_detail(request, log_id):
     """
     API endpoint để lấy chi tiết một Flowise log
     GET /api_dashboard/flowise-logs/<log_id>/
     """
-    try:
-        log = FlowiseLog.objects.get(id=log_id)
-    except FlowiseLog.DoesNotExist:
+    log = _scoped_logs(request).filter(id=log_id).first()
+    if log is None:
         return JsonResponse({'ok': False, 'error': 'Log not found'}, status=404)
     
     return JsonResponse({

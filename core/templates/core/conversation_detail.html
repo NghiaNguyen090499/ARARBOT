@@ -2,9 +2,13 @@
 {% load static chat_filters %}
 
 {% block title %}{{ conversation.session_id }} - Chat Dashboard{% endblock %}
+{% block topbar_title %}Chi tiết hội thoại{% endblock %}
+{% block body_class %}chat-dashboard-body{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/chat.css' %}">
+<link rel="stylesheet" href="{% static 'css/chat.css' %}?v=20260717-6">
+<link rel="stylesheet" href="{% static 'css/composer.css' %}?v=20260903-2">
+<link rel="stylesheet" href="{% static 'css/chat-thread.css' %}?v=20260903-1">
 {% endblock %}
 
 {% block content %}
@@ -115,27 +119,35 @@
 })();
 </script>
 
-<script src="{% static 'js/websocket-client.js' %}"></script>
+<script src="{% static 'js/websocket-client.js' %}?v=20260717-2"></script>
+<script src="{% static 'js/composer.js' %}?v=20260903-2"></script>
+<script src="{% static 'js/chat-thread.js' %}?v=20260903-1"></script>
+<script src="{% static 'js/composer-quickreply.js' %}?v=20260903-1"></script>
+<script src="{% static 'js/composer-attachment.js' %}?v=20260903-1"></script>
+<script src="{% static 'js/composer-typing.js' %}?v=20260903-1"></script>
 
+<div class="chat-app-shell">
+    {% include 'core/includes/chat_app_sidebar.html' %}
+    <div class="chat-app-main">
 <div class="container conversation-page">
     <div class="chat-wrapper">
         <aside class="thread-panel">
             <div class="thread-panel-header">
                 <h3>
                     {% if conversation.channel == 'facebook' %}
-                    💬 Facebook
+                    Facebook
                     {% elif conversation.channel == 'zalo' %}
-                    💬 Zalo
+                    Zalo
                     {% elif conversation.channel == 'web' %}
-                    💬 Website
+                    Website
                     {% else %}
-                    💬 Hội thoại
+                    Hội thoại
                     {% endif %}
                 </h3>
                 <span class="thread-count">{{ recent_conversations|length }}</span>
             </div>
             <div class="thread-search">
-                <input type="text" id="threadSearchInput" placeholder="🔍 Tìm kiếm hội thoại..."
+                <input type="text" id="threadSearchInput" placeholder="Tìm kiếm hội thoại..."
                     oninput="filterThreads()">
             </div>
             <div class="thread-scroll" id="threadScroll">
@@ -148,7 +160,7 @@
                         {% elif conv.display_name %}
                         {{ conv.display_name|first|upper }}
                         {% else %}
-                        👤
+                        KH
                         {% endif %}
                     </div>
                     <div class="thread-body">
@@ -169,7 +181,7 @@
                         </div>
                         <div class="thread-meta">
                             <span class="thread-badge mode-{{ conv.mode }}">
-                                {% if conv.mode == 'bot' %}🤖 Bot{% else %}👤 Human{% endif %}
+                                {% if conv.mode == 'bot' %}Bot{% else %}Human{% endif %}
                             </span>
                         </div>
                         <div class="thread-preview">
@@ -182,7 +194,7 @@
                         {% if conv.tags %}
                         <div class="thread-labels">
                             {% for label in conv.tags %}
-                            <span class="thread-label">🏷️ {{ label }}</span>
+                            <span class="thread-label">{{ label }}</span>
                             {% endfor %}
                         </div>
                         {% endif %}
@@ -198,6 +210,12 @@
 
         <section class="chat-panel">
             <div class="chat-header">
+                <a href="/" class="mobile-chat-back" aria-label="Quay lại danh sách hội thoại"
+                    onclick="if (window.setDashboardMobilePanel) { event.preventDefault(); setDashboardMobilePanel('conversations'); }">
+                    <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
+                        <path d="M10.78 5.47a.75.75 0 0 1 0 1.06L6.31 11h13.44a.75.75 0 0 1 0 1.5H6.31l4.47 4.47a.75.75 0 1 1-1.06 1.06l-5.75-5.75a.75.75 0 0 1 0-1.06l5.75-5.75a.75.75 0 0 1 1.06 0Z"></path>
+                    </svg>
+                </a>
                 <div class="header-user">
                     <div class="header-avatar channel-{{ conversation.channel }}">
                         {% if conversation.metadata.user_avatar %}
@@ -205,7 +223,7 @@
                         {% elif conversation.metadata.user_name %}
                         {{ conversation.metadata.user_name|first|upper }}
                         {% else %}
-                        👤
+                        KH
                         {% endif %}
                     </div>
                     <div class="header-info">
@@ -220,30 +238,30 @@
                         </div>
                         <div class="header-subtitle">
                             <div class="header-tags">
-                                <span class="status-pill mode-{{ conversation.mode }}">
-                                    {% if conversation.mode == 'bot' %}🤖 Bot{% else %}👤 Human{% endif %}
+                                <span class="status-pill mode-{{ conversation.mode }}" id="headerModeDisplay">
+                                    {% if conversation.mode == 'bot' %}Bot{% else %}Human{% endif %}
                                 </span>
                                 <span class="status-pill channel-{{ conversation.channel }}">
-                                    {% if conversation.channel == 'zalo' %}💙 Zalo
-                                    {% elif conversation.channel == 'facebook' %}📘 Facebook
-                                    {% else %}🌐 Web{% endif %}
+                                    {% if conversation.channel == 'zalo' %}Zalo
+                                    {% elif conversation.channel == 'facebook' %}Facebook
+                                    {% else %}Web{% endif %}
                                 </span>
                             </div>
                             <div class="labels-container" id="labelsContainer" style="position: relative;">
                                 {% if conversation.tags %}
                                 {% for label in conversation.tags %}
                                 <span class="label-tag" data-label="{{ label }}">
-                                    <span>🏷️ {{ label }}</span>
+                                    <span>{{ label }}</span>
                                     <button type="button" class="remove-label" onclick="removeLabel('{{ label }}', event)" aria-label="Xóa nhãn {{ label }}">×</button>
                                 </span>
                                 {% endfor %}
                                 {% endif %}
                                 <button class="add-label-btn" onclick="toggleLabelDropdown(event)" aria-label="Mở danh sách thêm nhãn">
-                                    <span>➕</span> Thêm nhãn
+                                    <span>Thêm nhãn</span>
                                 </button>
                                 <div class="label-dropdown" id="labelDropdown">
                                     <div class="label-dropdown-header">
-                                        <input type="text" id="labelSearchInput" placeholder="🔍 Tìm nhãn..." aria-label="Tìm nhãn"
+                                        <input type="text" id="labelSearchInput" placeholder="Tìm nhãn..." aria-label="Tìm nhãn"
                                             oninput="filterLabels()" class="label-search-input">
                                     </div>
                                     <div class="label-list" id="labelList">
@@ -252,18 +270,28 @@
                                 </div>
                             </div>
                             {% if customer_profile.phone %}
-                            <span>📞 {{ customer_profile.phone }}</span>
+                            <span>{{ customer_profile.phone }}</span>
                             {% endif %}
                         </div>
                     </div>
                 </div>
 
+                <div class="header-actions">
+                    <span class="realtime-status" id="realtimeStatus" data-state="connecting" role="status" aria-live="polite">
+                        <span class="realtime-status__dot" aria-hidden="true"></span>
+                        <span class="realtime-status__text">Đang kết nối</span>
+                    </span>
+                    <span class="message-count" id="messageCount" aria-live="polite">{{ messages|length }} tin nhắn</span>
+                    <button type="button" class="btn btn-secondary crm-drawer-toggle" onclick="toggleCrmPane()">Thông tin</button>
+                    <button class="btn btn-success mode-action btn-takeover" onclick="setMode('human')" id="btnTakeover">Tiếp quản</button>
+                    <button class="btn btn-secondary mode-action btn-release" onclick="setMode('bot')" id="btnRelease">Trả bot</button>
+                </div>
             </div>
 
             <div class="message-scroll" id="messagesBody">
                 <!-- Load more indicator - ẩn mặc định -->
                 <div class="load-more-indicator" id="loadMoreIndicator" style="display: none;">
-                    <span id="loadMoreText">⬆️ Cuộn lên để xem tin nhắn cũ hơn</span>
+                    <span id="loadMoreText">Cuộn lên để xem tin nhắn cũ hơn</span>
                 </div>
 
                 <!-- {% if conversation.mode == 'bot' %}
@@ -289,16 +317,16 @@
                             {% endif %}
                             {% elif msg.direction == 'out' %}
                             {% if msg.outbound_sender_kind == 'human' %}
-                            👤 Nhân viên
+                            Nhân viên
                             {% else %}
                             {% if conversation.metadata.oa_name %}
                             {{ conversation.metadata.oa_name }}
                             {% else %}
-                            🤖 Bot
+                            Bot
                             {% endif %}
                             {% endif %}
                             {% else %}
-                            💬 Hệ thống
+                            Hệ thống
                             {% endif %}
                         </div>
                         <div class="message-bubble">
@@ -313,28 +341,107 @@
             </div>
 
             <div class="composer">
-                <div class="mode-alert{% if conversation.mode == 'human' %} human{% endif %}" id="composerModeAlert">
-                    {% if conversation.mode == 'human' %}
-                    <span>👤</span>
-                    <div><strong>Chế độ Human</strong> - Nhân viên có thể chat trực tiếp với khách hàng.</div>
-                    {% else %}
-                    <span>🤖</span>
-                    <div><strong>Chế độ Bot</strong> - Nhấn "Tiếp quản" để nhân viên có thể gửi tin nhắn.</div>
-                    {% endif %}
+                <div class="mode-alert composer-alert{% if conversation.mode == 'human' %} human{% endif %}"
+                    id="composerModeAlert" role="status" aria-live="polite">
+                    <span class="composer-alert-icon" aria-hidden="true">🤖</span>
+                    <div class="composer-alert-text">
+                        <strong>Bot đang trả lời khách</strong>
+                        <span>Tiếp quản để nhân viên chat trực tiếp.</span>
+                    </div>
+                    <button type="button" class="btn btn-success btn-takeover composer-alert-cta"
+                        onclick="setMode('human')">Tiếp quản</button>
                 </div>
-                <form class="composer-form" onsubmit="sendMessage(event)">
+                <div class="composer-typing" id="composerTyping" role="status" aria-live="polite" hidden></div>
+                <form class="composer-form" onsubmit="sendMessage(event)" data-composer
+                    data-session-id="{{ conversation.session_id }}">
                     {% csrf_token %}
-                    <textarea class="composer-input" id="messageInput"
-                        placeholder="{% if conversation.mode == 'human' %}Nhap tin nhan...{% else %}Nhan Tiep quan de bat dau chat voi khach hang{% endif %}"
-                        rows="1" {% if conversation.mode != 'human' %}disabled{% endif %}></textarea>
-                    <button type="submit" class="composer-send" id="sendBtn" {% if conversation.mode != 'human' %}disabled{% endif %}>
-                        <span id="sendText">{% if conversation.mode == 'human' %}Gui{% else %}Chưa tiếp quản{% endif %}</span>
+                    <button type="button" class="composer-icon-btn composer-attach" id="composerAttachBtn"
+                        title="Gửi ảnh cho khách" aria-label="Gửi ảnh cho khách"
+                        {% if conversation.mode != 'human' %}disabled{% endif %}>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                            stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="3" y="4.5" width="18" height="15" rx="2.5" />
+                            <circle cx="8.75" cy="9.75" r="1.6" />
+                            <path d="M3.5 16.5l4.6-4.2a2 2 0 0 1 2.7 0l3.4 3.1a2 2 0 0 0 2.7 0l1.8-1.6 2.3 2.1" />
+                        </svg>
+                    </button>
+                    <input type="file" class="composer-file-input" id="composerFileInput"
+                        accept="image/jpeg,image/png,image/gif,image/webp" hidden>
+                    <div class="composer-field">
+                        <textarea class="composer-input" id="messageInput" rows="1" maxlength="2000"
+                            aria-describedby="composerHint"
+                            placeholder="{% if conversation.mode == 'human' %}Nhập tin nhắn...{% else %}Nhấn Tiếp quản để bắt đầu chat với khách hàng{% endif %}"
+                            {% if conversation.mode != 'human' %}disabled{% endif %}></textarea>
+                        <div class="composer-field-actions">
+                            <button type="button" class="composer-icon-btn composer-quick" id="composerQuickBtn"
+                                title="Câu trả lời nhanh (gõ /)" aria-label="Câu trả lời nhanh" aria-expanded="false"
+                                {% if conversation.mode != 'human' %}disabled{% endif %}>
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                    stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M13 2.5 4.5 13.5H11l-1 8 8.5-11H12l1-8z" />
+                                </svg>
+                            </button>
+                            <button type="button" class="composer-icon-btn composer-emoji" id="composerEmojiBtn"
+                                title="Biểu tượng cảm xúc" aria-label="Chèn biểu tượng cảm xúc" aria-expanded="false"
+                                {% if conversation.mode != 'human' %}disabled{% endif %}>
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
+                                    stroke-linecap="round" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="9" />
+                                    <path d="M8.5 14.2a4.6 4.6 0 0 0 7 0" />
+                                    <path d="M9 9.5h.01M15 9.5h.01" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                    <button type="submit" class="composer-send" id="sendBtn" title="Gửi (Enter)"
+                        aria-keyshortcuts="Enter" {% if conversation.mode != 'human' %}disabled{% endif %}>
+                        <svg class="composer-send-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                            <path d="M2.01 21 23 12 2.01 3 2 10l15 2-15 2z" />
+                        </svg>
+                        <span class="composer-send-spinner" aria-hidden="true"></span>
+                        <span class="sr-only" id="sendText">{% if conversation.mode == 'human' %}Gửi{% else %}Chưa tiếp quản{% endif %}</span>
                     </button>
                 </form>
+                <div class="composer-meta">
+                    <span class="composer-hint" id="composerHint">Enter gửi &middot; Shift+Enter xuống dòng &middot; / câu trả lời nhanh</span>
+                    <span class="composer-counter" id="composerCounter" aria-live="polite" hidden></span>
+                </div>
             </div>
         </section>
 
         <aside class="info-panel">
+            <button type="button" class="crm-drawer-close" onclick="toggleCrmPane(false)">Đóng</button>
+            <div class="customer-summary">
+                <div class="customer-summary-avatar channel-{{ conversation.channel }}">
+                    {% if conversation.metadata.user_avatar %}
+                    <img src="{{ conversation.metadata.user_avatar }}" alt="Khách hàng">
+                    {% elif customer_profile.name %}
+                    {{ customer_profile.name|first|upper }}
+                    {% elif conversation.metadata.user_name %}
+                    {{ conversation.metadata.user_name|first|upper }}
+                    {% else %}
+                    KH
+                    {% endif %}
+                    <span class="customer-summary-channel" aria-hidden="true">
+                        {% if conversation.channel == 'facebook' %}f{% elif conversation.channel == 'zalo' %}Z{% else %}W{% endif %}
+                    </span>
+                </div>
+                <div class="customer-summary-name">
+                    {% if customer_profile.name %}
+                    {{ customer_profile.name }}
+                    {% elif conversation.metadata.user_name %}
+                    {{ conversation.metadata.user_name }}
+                    {% else %}
+                    User {{ conversation.user_id|slice:":8" }}
+                    {% endif %}
+                </div>
+                <div class="customer-summary-contact">
+                    {% if customer_profile.email %}{{ customer_profile.email }}{% else %}Chưa có email{% endif %}
+                </div>
+                <div class="customer-summary-contact">
+                    {% if customer_profile.phone %}{{ customer_profile.phone }}{% else %}Chưa có số điện thoại{% endif %}
+                </div>
+            </div>
             <div class="info-card">
                 <h3>Thông tin hội thoại</h3>
 
@@ -354,7 +461,7 @@
                 <div class="info-item">
                     <span class="info-label">Chế độ:</span>
                     <span class="status-pill mode-{{ conversation.mode }}" id="modeDisplay">
-                        {% if conversation.mode == 'bot' %}🤖 Bot{% else %}👤 Human{% endif %}
+                        {% if conversation.mode == 'bot' %}Bot{% else %}Human{% endif %}
                     </span>
                 </div>
 
@@ -405,13 +512,15 @@
 
 
             <div class="info-card">
-                <h3>⚡ Hành động</h3>
+                <h3>Hành động</h3>
                 <div class="mode-controls">
-                    <button class="btn btn-success" onclick="setMode('human')" id="btnTakeover">Tiếp quản</button>
-                    <button class="btn btn-secondary" onclick="setMode('bot')" id="btnRelease">Bot</button>
+                    <button class="btn btn-success mode-action btn-takeover" onclick="setMode('human')">Tiếp quản</button>
+                    <button class="btn btn-secondary mode-action btn-release" onclick="setMode('bot')">Trả bot</button>
                 </div>
             </div>
         </aside>
+    </div>
+</div>
     </div>
 </div>
 
@@ -419,7 +528,7 @@
 <div class="needs-modal-overlay" id="customerNeedsModal" onclick="closeCustomerNeedsModal(event)" role="dialog" aria-modal="true" aria-labelledby="conversationNeedsModalTitle">
     <div class="needs-modal-content" onclick="event.stopPropagation()">
         <div class="needs-modal-header">
-            <h3 id="conversationNeedsModalTitle"><span>💬</span> Nhu cầu khách hàng</h3>
+            <h3 id="conversationNeedsModalTitle">Nhu cầu khách hàng</h3>
             <button class="needs-modal-close" onclick="closeCustomerNeedsModal()" aria-label="Đóng hộp thoại nhu cầu khách hàng">×</button>
         </div>
         <div class="needs-modal-body">
@@ -429,7 +538,6 @@
             </div>
             {% else %}
             <div class="needs-empty">
-                <div class="needs-empty-icon">📭</div>
                 <div>Chưa có thông tin nhu cầu khách hàng</div>
             </div>
             {% endif %}
@@ -450,14 +558,54 @@
 
     const SESSION_ID = '{{ conversation.session_id }}';
     const CSRF_TOKEN = document.querySelector('[name=csrfmiddlewaretoken]') ? document.querySelector('[name=csrfmiddlewaretoken]').value : '';
-    const BEARER_TOKEN = '{{ api_bearer_token|default:""|escapejs }}';
     let lastMessageTime = null;
     let wsClient = null; // WebSocket client instance
     let currentMode = '{{ conversation.mode }}';
     let displayedMessageIds = new Set(); // Track displayed message IDs to prevent duplicates
+
+    // chat-thread.js gọi hàm này khi bubble optimistic nhận được id thật, để
+    // tin nhắn đến sau qua WebSocket không bị append thành bản thứ hai.
+    window.registerDisplayedMessageId = function (id) {
+        if (id) displayedMessageIds.add(String(id));
+    };
     let oldestMessageTime = null; // Track oldest message để load more
     let isLoadingMore = false; // Flag để tránh load nhiều lần
     let hasMoreMessages = true; // Có còn tin nhắn cũ hơn không
+
+    function toggleCrmPane(forceOpen) {
+        const shouldOpen = typeof forceOpen === 'boolean'
+            ? forceOpen
+            : !document.body.classList.contains('crm-pane-open');
+
+        document.body.classList.toggle('crm-pane-open', shouldOpen);
+    }
+
+    function apiHeaders(headers) {
+        return Object.assign({}, headers || {});
+    }
+
+    async function requestJson(url, options) {
+        if (window.ARAR && typeof window.ARAR.api === 'function') {
+            return window.ARAR.api(url, options);
+        }
+        const response = await fetch(url, options);
+        let data = null;
+        try {
+            data = await response.json();
+        } catch (parseError) {
+            const invalidResponseError = new Error('Phản hồi máy chủ không hợp lệ');
+            invalidResponseError.status = response.status;
+            invalidResponseError.cause = parseError;
+            throw invalidResponseError;
+        }
+        if (!response.ok) {
+            const requestError = new Error(data.error || response.statusText || 'Yêu cầu thất bại');
+            requestError.status = response.status;
+            requestError.data = data;
+            throw requestError;
+        }
+        return data;
+    }
 
     function isHumanMode() {
         return currentMode === 'human';
@@ -468,22 +616,23 @@
         const sendBtn = document.getElementById('sendBtn');
         const sendText = document.getElementById('sendText');
         const modeAlert = document.getElementById('composerModeAlert');
-        const btnTakeover = document.getElementById('btnTakeover');
-        const btnRelease = document.getElementById('btnRelease');
+        const takeoverButtons = document.querySelectorAll('.btn-takeover');
+        const releaseButtons = document.querySelectorAll('.btn-release');
+        const modeDisplay = document.getElementById('modeDisplay');
+        const headerModeDisplay = document.getElementById('headerModeDisplay');
         const humanMode = isHumanMode();
 
         if (modeAlert) {
-            modeAlert.className = `mode-alert${humanMode ? ' human' : ''}`;
-            modeAlert.innerHTML = humanMode
-                ? '<span>👤</span><div><strong>Che do Human</strong> - Nhan vien co the chat truc tiep voi khach hang.</div>'
-                : '<span>🤖</span><div><strong>Che do Bot</strong> - Nhan "Tiep quan" de nhan vien co the gui tin nhan.</div>';
+            // Banner chỉ hiện ở chế độ Bot (CSS ẩn biến thể .human) nên chỉ cần
+            // đổi class, không rebuild innerHTML để giữ nút "Tiếp quản" bên trong.
+            modeAlert.className = `mode-alert composer-alert${humanMode ? ' human' : ''}`;
         }
 
         if (input) {
             input.disabled = !humanMode;
             input.placeholder = humanMode
-                ? 'Nhập tin nhắn'
-                : 'Nhấn tiếp quản để bắt đầu chat với khách hàng';
+                ? 'Nhập tin nhắn...'
+                : 'Nhấn Tiếp quản để bắt đầu chat với khách hàng';
             if (!humanMode) {
                 input.blur();
             }
@@ -497,13 +646,22 @@
             sendText.textContent = humanMode ? 'Gửi' : 'Chưa tiếp quản';
         }
 
-        if (btnTakeover) {
-            btnTakeover.disabled = humanMode;
-        }
+        takeoverButtons.forEach(function(button) {
+            button.disabled = humanMode;
+        });
 
-        if (btnRelease) {
-            btnRelease.disabled = !humanMode;
-        }
+        releaseButtons.forEach(function(button) {
+            button.disabled = !humanMode;
+        });
+
+        [modeDisplay, headerModeDisplay].forEach(function(display) {
+            if (!display) return;
+            display.className = `status-pill mode-${currentMode}`;
+            display.textContent = currentMode === 'bot' ? 'Bot' : 'Human';
+        });
+
+        // Nút gửi chỉ sáng khi có nội dung -> đồng bộ lại sau mỗi lần đổi mode.
+        if (window.ChatComposer) window.ChatComposer.refreshAll();
     }
 
     function formatMessageHtml(text) {
@@ -664,14 +822,23 @@
             '&session_id=' + encodeURIComponent(SESSION_ID) +
             '&limit=1';
 
-        fetch(url, {
+        var profileSyncRequest = window.ARAR && window.ARAR.api
+            ? window.ARAR.api(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': CSRF_TOKEN
+                },
+                timeout: 20000
+            })
+            : fetch(url, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
                 'X-CSRFToken': CSRF_TOKEN
             }
-        })
-            .then(response => response.json())
+            }).then(response => response.json());
+        profileSyncRequest
             .then(data => {
                 if (data.success && data.data && data.data.updated > 0) {
                     sessionStorage.setItem(autoReloadKey, '1');
@@ -696,6 +863,27 @@
         if (typeof Toast !== 'undefined') {
             Toast[toastType] ? Toast[toastType](message, duration) : Toast.info(message, duration);
         }
+    }
+
+    function buildMessageContentElement(message, directionLabel, timeText) {
+        const content = document.createElement('div');
+        const direction = document.createElement('div');
+        const bubble = document.createElement('div');
+        const time = document.createElement('div');
+
+        content.className = 'message-content';
+        direction.className = 'message-direction';
+        bubble.className = 'message-bubble';
+        time.className = 'message-time';
+
+        direction.textContent = directionLabel;
+        bubble.innerHTML = renderMessageContent(message);
+        time.textContent = timeText;
+
+        content.appendChild(direction);
+        content.appendChild(bubble);
+        content.appendChild(time);
+        return content;
     }
 
     // Get last and oldest message timestamp
@@ -740,7 +928,21 @@
         }
 
         // Tạo WebSocket client
+        // Kênh gửi cho composer-typing.js
+        window.ChatRealtime = {
+            send: function (payload) {
+                return wsClient ? wsClient.send(payload) : false;
+            },
+            getSessionId: function () {
+                return SESSION_ID;
+            }
+        };
+
         wsClient = new WebSocketClient(SESSION_ID, {
+            onEvent: (data) => {
+                if (window.ChatTyping && window.ChatTyping.handleEvent(data)) return;
+                console.debug('WS event không xử lý:', data && data.type);
+            },
             onMessage: (message) => {
                 // ✅ Kiểm tra message.id tồn tại và không rỗng
                 if (!message.id) {
@@ -781,8 +983,9 @@
                     }
                 }, 100);
             },
-            onConnectionChange: (connected) => {
+            onConnectionChange: (connected, connection) => {
                 isConnecting = false; // Reset flag khi connection thay đổi
+                updateRealtimeStatus(connected, connection || {});
 
                 if (connected) {
                     console.log('✅ WebSocket connected');
@@ -813,9 +1016,29 @@
     function disconnectWebSocket() {
         if (wsClient) {
             console.log('⏸️ Disconnecting WebSocket');
-            wsClient.disconnect();
+            if (typeof wsClient.destroy === 'function') wsClient.destroy();
+            else wsClient.disconnect();
             wsClient = null;
         }
+    }
+
+    function updateRealtimeStatus(connected, connection) {
+        const status = document.getElementById('realtimeStatus');
+        if (!status) return;
+        const state = connected ? 'connected' : (connection.state || 'disconnected');
+        const labels = {
+            connected: 'Trực tiếp',
+            connecting: 'Đang kết nối',
+            reconnecting: connection.attempt ? `Đang nối lại (${connection.attempt})` : 'Đang nối lại',
+            offline: 'Mất mạng',
+            exhausted: 'Mất kết nối',
+            unauthorized: 'Hết phiên đăng nhập',
+            not_found: 'Hội thoại không tồn tại',
+            disconnected: 'Đã ngắt kết nối'
+        };
+        status.dataset.state = state;
+        const text = status.querySelector('.realtime-status__text');
+        if (text) text.textContent = labels[state] || 'Mất kết nối';
     }
 
     // Append new messages to UI
@@ -850,6 +1073,13 @@
                 return; // Skip this message
             }
 
+            // Tin này chính là tin mình vừa gửi (bubble optimistic đang chờ id)?
+            // Gắn id vào bubble đó thay vì append thêm một bubble nữa.
+            if (window.ChatThread && window.ChatThread.claimPending(msg)) {
+                displayedMessageIds.add(msg.id);
+                return;
+            }
+
             // ✅ Track message ID TRƯỚC KHI append để tránh duplicate
             displayedMessageIds.add(msg.id);
             newMessages.push(msg);
@@ -872,7 +1102,7 @@
             messageDiv.setAttribute('data-message-id', msg.id); // ✅ Đánh dấu message ID để track
 
             // ✅ Xác định label dựa trên direction và source - giống zalo_messages
-            let directionLabel = '💬 Hệ thống';
+            let directionLabel = 'Hệ thống';
             if (msg.direction === 'in') {
                 // Hiển thị tên giống zalo_messages: user_name hoặc User {user_id 8 ký tự đầu}
                 if (conversationMetadata.user_name) {
@@ -882,20 +1112,13 @@
                     directionLabel = `User ${userId.substring(0, 8)}`;
                 }
             } else if (msg.direction === 'out') {
-                directionLabel = senderKind === 'human' ? '👤 Nhân viên' : (conversationMetadata.oa_name || '🤖 Bot');
+                directionLabel = senderKind === 'human' ? 'Nhân viên' : (conversationMetadata.oa_name || 'Bot');
             }
 
             const ts = new Date(msg.ts);
             const timeStr = ts.toLocaleString('vi-VN');
 
-            // ✅ Xây dựng HTML không cần avatar
-            messageDiv.innerHTML = `
-                <div class="message-content">
-                    <div class="message-direction">${directionLabel}</div>
-                    <div class="message-bubble">${renderMessageContent(msg)}</div>
-                    <div class="message-time">${timeStr}</div>
-                </div>
-            `;
+            messageDiv.appendChild(buildMessageContentElement(msg, directionLabel, timeStr));
 
             messagesBody.appendChild(messageDiv);
         });
@@ -905,7 +1128,10 @@
 
         // Update count
         const allMessages = messagesBody.querySelectorAll('.message');
-        document.getElementById('messageCount').textContent = `${allMessages.length} tin nhắn`;
+        const messageCount = document.getElementById('messageCount');
+        if (messageCount) {
+            messageCount.textContent = `${allMessages.length} tin nhắn`;
+        }
     }
 
     // Send message
@@ -913,103 +1139,111 @@
         event.preventDefault();
 
         const input = document.getElementById('messageInput');
-        const sendBtn = document.getElementById('sendBtn');
+        const composer = window.ChatComposer ? window.ChatComposer.get(input) : null;
         const text = input.value.trim();
 
         if (!isHumanMode()) {
-            showStatusFeedback('Can nhan Tiep quan truoc khi gui tin nhan.', 'error', 4000);
+            showStatusFeedback('Cần nhấn Tiếp quản trước khi gửi tin nhắn.', 'error', 4000);
             return;
         }
 
         if (!text) return;
 
-        sendBtn.disabled = true;
-        sendBtn.classList.add('loading');
-        document.getElementById('sendText').textContent = 'Dang gui...';
+        // Giống Messenger/Zalo: xoá ô nhập ngay để nhân viên gõ tiếp được,
+        // nếu gửi lỗi thì trả lại nguyên nội dung (không mất chữ đã gõ).
+        const restoreDraft = function () {
+            if (composer) composer.setValue(text);
+            else input.value = text;
+        };
+
+        if (composer) {
+            composer.setSending(true);
+            composer.clear();
+        } else {
+            input.value = '';
+        }
+
+        // Bubble hiện ngay với trạng thái "Đang gửi…" (Messenger/Zalo)
+        const pending = window.ChatThread ? window.ChatThread.addPending({ text: text }) : null;
 
         try {
-            const response = await fetch('/api_dashboard/send/', {
+            const data = await requestJson('/api_dashboard/send/', {
                 method: 'POST',
-                headers: {
+                credentials: 'same-origin',
+                headers: apiHeaders({
                     'Content-Type': 'application/json',
-                    'X-CSRFToken': CSRF_TOKEN,
-                    'Authorization': `Bearer ${BEARER_TOKEN}`
-                },
+                    'X-CSRFToken': CSRF_TOKEN
+                }),
                 body: JSON.stringify({
                     session_id: SESSION_ID,
                     text: text
                 })
             });
 
-            const data = await response.json();
-
             if (data.ok) {
-                input.value = '';
-                // WebSocket sẽ tự động nhận message mới, không cần polling
+                if (pending) pending.confirm({ id: data.message_id, ts: data.timestamp });
                 console.log('✅ Message sent successfully, waiting for WebSocket update');
             } else {
-                if (response.status === 409) {
-                    currentMode = 'bot';
-                    updateComposerState();
-                }
+                if (pending) pending.remove();
+                restoreDraft();
                 const errorMessage = data.details?.error || data.error || 'Không gửi được tin nhắn';
                 Toast.error('Lỗi: ' + errorMessage);
             }
         } catch (err) {
-            Toast.error('Lỗi khi gửi tin nhắn: ' + err.message);
+            if (pending) pending.remove();
+            restoreDraft();
+            if (err.status === 409) {
+                currentMode = 'bot';
+                updateComposerState();
+            }
+            const apiMessage = err.data?.details?.error || err.data?.error || err.message;
+            Toast.error('Lỗi khi gửi tin nhắn: ' + apiMessage);
         } finally {
-            sendBtn.classList.remove('loading');
             updateComposerState();
+            if (composer) {
+                composer.setSending(false);
+                composer.focus();
+            }
         }
     }
 
     // Set conversation mode
     async function setMode(mode) {
-        const btnTakeover = document.getElementById('btnTakeover');
-        const btnRelease = document.getElementById('btnRelease');
+        const takeoverButtons = Array.from(document.querySelectorAll('.btn-takeover'));
+        const releaseButtons = Array.from(document.querySelectorAll('.btn-release'));
+        const modeButtons = takeoverButtons.concat(releaseButtons);
 
         // Show loading feedback
-        const actionText = mode === 'human' ? 'tiep quan' : 'chuyen bot';
-        showStatusFeedback(`Dang ${actionText} cuoc hoi thoai...`, 'loading', 0);
+        const actionText = mode === 'human' ? 'tiếp quản' : 'chuyển bot';
+        showStatusFeedback(`Đang ${actionText} cuộc hội thoại...`, 'loading', 0);
 
-        btnTakeover.disabled = true;
-        btnRelease.disabled = true;
-
-        // Update button text to show loading
-        const originalTakeoverText = btnTakeover.innerHTML;
-        const originalReleaseText = btnRelease.innerHTML;
-        btnTakeover.innerHTML = '⏳ Đang xử lý...';
-        btnRelease.innerHTML = '⏳ Đang xử lý...';
+        modeButtons.forEach(function(button) {
+            button.dataset.originalText = button.textContent;
+            button.disabled = true;
+            button.textContent = 'Đang xử lý...';
+        });
 
         try {
-            const response = await fetch('/api_dashboard/mode/', {
+            const data = await requestJson('/api_dashboard/mode/', {
                 method: 'POST',
-                headers: {
+                credentials: 'same-origin',
+                headers: apiHeaders({
                     'Content-Type': 'application/json',
-                    'X-CSRFToken': CSRF_TOKEN,
-                    'Authorization': `Bearer ${BEARER_TOKEN}`
-                },
+                    'X-CSRFToken': CSRF_TOKEN
+                }),
                 body: JSON.stringify({
                     session_id: SESSION_ID,
                     mode: mode
                 })
             });
 
-            const data = await response.json();
-
             if (data.ok) {
                 currentMode = mode;
 
-                // Show success feedback
                 const successText = mode === 'human' ?
-                    'Da tiep quan cuoc hoi thoai.' :
-                    'Da chuyen ve che do bot.';
+                    'Đã tiếp quản cuộc hội thoại.' :
+                    'Đã chuyển về chế độ bot.';
                 showStatusFeedback(successText, 'success', 4000);
-
-                // Update UI
-                const modeDisplay = document.getElementById('modeDisplay');
-                modeDisplay.className = `status-pill mode-${mode}`;
-                modeDisplay.innerHTML = mode === 'bot' ? '🤖 Bot' : '👤 Human';
 
                 updateComposerState();
                 if (mode === 'human') {
@@ -1019,16 +1253,16 @@
                     }
                 }
             } else {
-                showStatusFeedback(`❌ Lỗi: ${data.error}`, 'error', 5000);
+                showStatusFeedback(`Lỗi: ${data.error}`, 'error', 5000);
             }
         } catch (err) {
-            showStatusFeedback(`❌ Lỗi khi thay đổi chế độ: ${err.message}`, 'error', 5000);
+            showStatusFeedback(`Lỗi khi thay đổi chế độ: ${err.message}`, 'error', 5000);
         } finally {
             // Restore button text and state
-            btnTakeover.innerHTML = originalTakeoverText;
-            btnRelease.innerHTML = originalReleaseText;
-            btnTakeover.disabled = false;
-            btnRelease.disabled = false;
+            modeButtons.forEach(function(button) {
+                button.textContent = button.dataset.originalText || button.textContent;
+                delete button.dataset.originalText;
+            });
             updateComposerState();
         }
     }
@@ -1060,19 +1294,16 @@
 
         if (loadMoreIndicator) {
             loadMoreIndicator.classList.add('loading');
-            loadMoreText.textContent = '⏳ Đang tải tin nhắn cũ...';
+            loadMoreText.textContent = 'Đang tải tin nhắn cũ...';
         }
 
         try {
             // Gọi API để lấy tin nhắn cũ hơn
-            const response = await fetch(`/api_dashboard/messages/?session_id=${SESSION_ID}&before=${oldestMessageTime}&limit=20`, {
+            const data = await requestJson(`/api_dashboard/messages/?session_id=${SESSION_ID}&before=${oldestMessageTime}&limit=20`, {
                 method: 'GET',
-                headers: {
-                    'Authorization': `Bearer ${BEARER_TOKEN}`
-                }
+                credentials: 'same-origin',
+                headers: apiHeaders()
             });
-
-            const data = await response.json();
 
             if (data.ok && data.messages && data.messages.length > 0) {
                 console.log(`📜 Loaded ${data.messages.length} older messages`);
@@ -1107,9 +1338,9 @@
             if (loadMoreIndicator) {
                 loadMoreIndicator.classList.remove('loading');
                 if (hasMoreMessages) {
-                    loadMoreText.textContent = '⬆️ Cuộn lên để xem tin nhắn cũ hơn';
+                    loadMoreText.textContent = 'Cuộn lên để xem tin nhắn cũ hơn';
                 } else {
-                    loadMoreText.textContent = '✅ Đã tải hết tin nhắn';
+                    loadMoreText.textContent = 'Đã tải hết tin nhắn';
                     setTimeout(() => {
                         loadMoreIndicator.style.display = 'none';
                     }, 2000);
@@ -1165,7 +1396,7 @@
             messageDiv.className = `message ${msg.direction}${isFromAgent ? ' agent' : ''}`;
             messageDiv.setAttribute('data-message-id', msg.id);
 
-            let directionLabel = '💬 Hệ thống';
+            let directionLabel = 'Hệ thống';
             if (msg.direction === 'in') {
                 if (conversationMetadata.user_name) {
                     directionLabel = conversationMetadata.user_name;
@@ -1174,19 +1405,13 @@
                     directionLabel = `User ${userId.substring(0, 8)}`;
                 }
             } else if (msg.direction === 'out') {
-                directionLabel = senderKind === 'human' ? '👤 Nhân viên' : (conversationMetadata.oa_name || '🤖 Bot');
+                directionLabel = senderKind === 'human' ? 'Nhân viên' : (conversationMetadata.oa_name || 'Bot');
             }
 
             const ts = new Date(msg.ts);
             const timeStr = ts.toLocaleString('vi-VN');
 
-            messageDiv.innerHTML = `
-                <div class="message-content">
-                    <div class="message-direction">${directionLabel}</div>
-                    <div class="message-bubble">${renderMessageContent(msg)}</div>
-                    <div class="message-time">${timeStr}</div>
-                </div>
-            `;
+            messageDiv.appendChild(buildMessageContentElement(msg, directionLabel, timeStr));
 
             fragment.appendChild(messageDiv);
         });
@@ -1200,7 +1425,10 @@
 
         // Update count
         const allMessages = messagesBody.querySelectorAll('.message');
-        document.getElementById('messageCount').textContent = `💬 ${allMessages.length} tin nhắn`;
+        const messageCount = document.getElementById('messageCount');
+        if (messageCount) {
+            messageCount.textContent = `${allMessages.length} tin nhắn`;
+        }
     }
 
     // ✅ Setup scroll event listener to load more messages
@@ -1344,21 +1572,16 @@
         // Start WebSocket connection for real-time updates
         connectWebSocket();
 
-        // Auto-resize textarea
-        const messageInput = document.getElementById('messageInput');
+        // Auto-resize, Enter-to-send (có chặn IME tiếng Việt), draft, emoji:
+        // xem core/static/js/composer.js
         updateComposerState();
-        messageInput.addEventListener('input', function () {
-            this.style.height = 'auto';
-            this.style.height = Math.min(this.scrollHeight, 120) + 'px';
-        });
-
-        // Submit on Enter (Shift+Enter for new line)
-        messageInput.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                sendMessage(e);
-            }
-        });
+        if (window.ChatComposer) {
+            window.ChatComposer.mount(document);
+            window.ChatComposer.refreshAll();
+        }
+        if (window.ChatThread) {
+            window.ChatThread.mount(document);
+        }
     });
 
     // Disconnect WebSocket when leaving page
@@ -1379,14 +1602,11 @@
      */
     async function loadLabels() {
         try {
-            const response = await fetch('/api_dashboard/labels/', {
+            const data = await requestJson('/api_dashboard/labels/', {
                 method: 'GET',
-                headers: {
-                    'Authorization': `Bearer ${BEARER_TOKEN}`
-                }
+                credentials: 'same-origin',
+                headers: apiHeaders()
             });
-
-            const data = await response.json();
 
             if (data.ok) {
                 allLabels = data.labels;
@@ -1415,7 +1635,11 @@
         });
 
         if (filteredLabels.length === 0) {
-            labelList.innerHTML = '<div class="label-empty">Không tìm thấy nhãn nào</div>';
+            labelList.textContent = '';
+            const empty = document.createElement('div');
+            empty.className = 'label-empty';
+            empty.textContent = 'Không tìm thấy nhãn nào';
+            labelList.appendChild(empty);
             return;
         }
 
@@ -1427,13 +1651,26 @@
             labelItem.className = `label-item ${isSelected ? 'selected' : ''}`;
             labelItem.onclick = () => toggleLabel(label.name);
 
-            labelItem.innerHTML = `
-                <div class="label-item-icon">🏷️</div>
-                <div class="label-item-text">
-                    <div class="label-item-name">${label.name}</div>
-                    ${label.description ? `<div class="label-item-desc">${label.description}</div>` : ''}
-                </div>
-            `;
+            const icon = document.createElement('div');
+            icon.className = 'label-item-icon';
+            icon.textContent = isSelected ? '✓' : '';
+
+            const text = document.createElement('div');
+            text.className = 'label-item-text';
+            const name = document.createElement('div');
+            name.className = 'label-item-name';
+            name.textContent = label.name;
+            text.appendChild(name);
+
+            if (label.description) {
+                const desc = document.createElement('div');
+                desc.className = 'label-item-desc';
+                desc.textContent = label.description;
+                text.appendChild(desc);
+            }
+
+            labelItem.appendChild(icon);
+            labelItem.appendChild(text);
 
             labelList.appendChild(labelItem);
         });
@@ -1498,32 +1735,30 @@
      */
     async function addLabel(labelName) {
         try {
-            const response = await fetch('/api_dashboard/conversation/label/add/', {
+            const data = await requestJson('/api_dashboard/conversation/label/add/', {
                 method: 'POST',
-                headers: {
+                credentials: 'same-origin',
+                headers: apiHeaders({
                     'Content-Type': 'application/json',
-                    'X-CSRFToken': CSRF_TOKEN,
-                    'Authorization': `Bearer ${BEARER_TOKEN}`
-                },
+                    'X-CSRFToken': CSRF_TOKEN
+                }),
                 body: JSON.stringify({
                     session_id: SESSION_ID,
                     label: labelName
                 })
             });
 
-            const data = await response.json();
-
             if (data.ok) {
                 currentLabels = data.labels || [];
                 updateLabelsUI();
                 renderLabelList(document.getElementById('labelSearchInput')?.value || '');
-                showStatusFeedback(`✅ Đã thêm nhãn "${labelName}"`, 'success', 2000);
+                showStatusFeedback(`Đã thêm nhãn "${labelName}"`, 'success', 2000);
             } else {
-                showStatusFeedback(`❌ Lỗi: ${data.error}`, 'error', 3000);
+                showStatusFeedback(`Lỗi: ${data.error}`, 'error', 3000);
             }
         } catch (err) {
             console.error('❌ Error adding label:', err);
-            showStatusFeedback(`❌ Lỗi: ${err.message}`, 'error', 3000);
+            showStatusFeedback(`Lỗi: ${err.message}`, 'error', 3000);
         }
     }
 
@@ -1536,32 +1771,30 @@
         }
 
         try {
-            const response = await fetch('/api_dashboard/conversation/label/remove/', {
+            const data = await requestJson('/api_dashboard/conversation/label/remove/', {
                 method: 'POST',
-                headers: {
+                credentials: 'same-origin',
+                headers: apiHeaders({
                     'Content-Type': 'application/json',
-                    'X-CSRFToken': CSRF_TOKEN,
-                    'Authorization': `Bearer ${BEARER_TOKEN}`
-                },
+                    'X-CSRFToken': CSRF_TOKEN
+                }),
                 body: JSON.stringify({
                     session_id: SESSION_ID,
                     label: labelName
                 })
             });
 
-            const data = await response.json();
-
             if (data.ok) {
                 currentLabels = data.labels || [];
                 updateLabelsUI();
                 renderLabelList(document.getElementById('labelSearchInput')?.value || '');
-                showStatusFeedback(`✅ Đã xóa nhãn "${labelName}"`, 'success', 2000);
+                showStatusFeedback(`Đã xóa nhãn "${labelName}"`, 'success', 2000);
             } else {
-                showStatusFeedback(`❌ Lỗi: ${data.error}`, 'error', 3000);
+                showStatusFeedback(`Lỗi: ${data.error}`, 'error', 3000);
             }
         } catch (err) {
             console.error('❌ Error removing label:', err);
-            showStatusFeedback(`❌ Lỗi: ${err.message}`, 'error', 3000);
+            showStatusFeedback(`Lỗi: ${err.message}`, 'error', 3000);
         }
     }
 
@@ -1584,10 +1817,18 @@
                 const labelTag = document.createElement('span');
                 labelTag.className = 'label-tag';
                 labelTag.setAttribute('data-label', label);
-                labelTag.innerHTML = `
-                    <span>🏷️ ${label}</span>
-                    <span class="remove-label" onclick="removeLabel('${label}', event)">×</span>
-                `;
+                const labelText = document.createElement('span');
+                labelText.textContent = label;
+                const removeButton = document.createElement('button');
+                removeButton.type = 'button';
+                removeButton.className = 'remove-label';
+                removeButton.setAttribute('aria-label', `Xóa nhãn ${label}`);
+                removeButton.textContent = '×';
+                removeButton.addEventListener('click', function(event) {
+                    removeLabel(label, event);
+                });
+                labelTag.appendChild(labelText);
+                labelTag.appendChild(removeButton);
 
                 if (addBtn) {
                     labelsContainer.insertBefore(labelTag, addBtn);
@@ -1661,13 +1902,13 @@
             if (!noResultsMsg) {
                 noResultsMsg = document.createElement('div');
                 noResultsMsg.className = 'thread-no-results';
-                noResultsMsg.innerHTML = `
-                    <div style="font-size: 1.15rem; margin-bottom: 0.5rem;">🔍</div>
-                    <div>Không tìm thấy hội thoại nào</div>
-                    <div style="font-size: 0.75rem; margin-top: 0.5rem; color: #94a3b8;">
-                        Thử tìm theo tên, nội dung hoặc nhãn
-                    </div>
-                `;
+                const title = document.createElement('div');
+                const note = document.createElement('div');
+                title.textContent = 'Không tìm thấy hội thoại nào';
+                note.textContent = 'Thử tìm theo tên, nội dung hoặc nhãn';
+                note.style.cssText = 'font-size: 0.75rem; margin-top: 0.5rem; color: #94a3b8;';
+                noResultsMsg.appendChild(title);
+                noResultsMsg.appendChild(note);
                 if (emptyMessage) {
                     threadScroll.insertBefore(noResultsMsg, emptyMessage);
                 } else {

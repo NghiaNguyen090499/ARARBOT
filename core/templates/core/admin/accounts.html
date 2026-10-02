@@ -1,0 +1,223 @@
+{% extends "core/base.html" %}
+
+{% block title %}Admin Console - Quản lý tài khoản{% endblock %}
+{% block topbar_title %}Quản lý tài khoản{% endblock %}
+
+{% block extra_css %}
+<style>
+    .account-page { display:flex; flex-direction:column; gap:1rem; }
+    .account-stats { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.8rem; }
+    .account-stat, .account-panel {
+        background:var(--card,#fff); border:1px solid rgba(148,163,184,.25);
+        border-radius:1rem; box-shadow:0 10px 24px rgba(15,23,42,.06);
+    }
+    .account-stat { padding:1rem; }
+    .account-stat span { display:block; color:#64748b; font-size:.75rem; font-weight:700; text-transform:uppercase; }
+    .account-stat strong { display:block; margin-top:.3rem; color:#0f172a; font-size:1.55rem; }
+    .account-panel { padding:1rem; }
+    .account-note {
+        padding:.85rem 1rem; border-radius:.8rem; background:#eff6ff;
+        border:1px solid #bfdbfe; color:#1e3a8a; font-size:.84rem; line-height:1.5;
+    }
+    .account-filter { display:grid; grid-template-columns:minmax(240px,1fr) 190px auto; gap:.7rem; }
+    .account-filter input, .account-filter select {
+        width:100%; min-height:42px; padding:.65rem .8rem; border:1px solid #cbd5e1;
+        border-radius:.7rem; background:#fff; font:inherit;
+    }
+    .account-btn {
+        display:inline-flex; align-items:center; justify-content:center; min-height:38px;
+        padding:.55rem .8rem; border:0; border-radius:.65rem; cursor:pointer;
+        font:inherit; font-size:.8rem; font-weight:700; text-decoration:none;
+        background:#114473; color:#fff;
+    }
+    .account-btn.secondary { background:#e2e8f0; color:#1e293b; }
+    .account-btn.warning { background:#fff7ed; color:#9a3412; border:1px solid #fed7aa; }
+    .account-btn.danger { background:#fef2f2; color:#b91c1c; border:1px solid #fecaca; }
+    .account-btn:disabled { cursor:not-allowed; opacity:.45; }
+    .account-table-wrap { overflow-x:auto; margin-top:1rem; border:1px solid #e2e8f0; border-radius:.8rem; }
+    .account-table { width:100%; min-width:1000px; border-collapse:collapse; }
+    .account-table th {
+        padding:.7rem .8rem; text-align:left; background:#f8fafc; color:#475569;
+        font-size:.72rem; text-transform:uppercase; letter-spacing:.04em;
+    }
+    .account-table td { padding:.8rem; border-top:1px solid #e2e8f0; vertical-align:top; }
+    .account-name { color:#0f172a; font-weight:750; }
+    .account-email { margin-top:.15rem; color:#475569; font-size:.82rem; }
+    .account-meta { margin-top:.25rem; color:#64748b; font-size:.75rem; }
+    .badges { display:flex; flex-wrap:wrap; gap:.3rem; }
+    .badge {
+        display:inline-flex; padding:.25rem .5rem; border-radius:999px; background:#e2e8f0;
+        color:#334155; font-size:.7rem; font-weight:750; white-space:nowrap;
+    }
+    .badge.root { background:#fef3c7; color:#92400e; }
+    .badge.staff { background:#dbeafe; color:#1d4ed8; }
+    .badge.active { background:#dcfce7; color:#166534; }
+    .badge.inactive { background:#fee2e2; color:#991b1b; }
+    .role-list { display:flex; flex-direction:column; gap:.3rem; }
+    .role-item { color:#334155; font-size:.78rem; }
+    .role-item.inactive { color:#94a3b8; text-decoration:line-through; }
+    .account-actions { display:flex; flex-wrap:wrap; gap:.35rem; }
+    .account-actions form { margin:0; }
+    .account-empty { padding:2rem !important; text-align:center; color:#64748b; }
+    .pagination { display:flex; align-items:center; justify-content:center; gap:.6rem; margin-top:1rem; }
+    @media (max-width:900px) {
+        .account-stats { grid-template-columns:repeat(2,minmax(0,1fr)); }
+        .account-filter { grid-template-columns:1fr; }
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="account-page">
+    <header class="pg-header">
+        <div class="pg-header__main">
+            <span class="pg-eyebrow">Admin Console</span>
+            <h1 class="pg-title">Quản lý tài khoản</h1>
+            <p class="pg-sub">Quản lý đăng nhập, trạng thái và quyền quản trị toàn hệ thống. Vai trò trong từng workspace vẫn được quản lý tại trang công ty.</p>
+        </div>
+        <div class="pg-actions">
+            <a class="account-btn secondary" href="{% url 'admin_dashboard' %}">Tổng quan</a>
+            <a class="account-btn" href="{% url 'admin_companies' %}">Công ty &amp; phân quyền</a>
+        </div>
+    </header>
+
+    <section class="account-stats" aria-label="Thống kê tài khoản">
+        <article class="account-stat"><span>Tổng tài khoản</span><strong>{{ total_accounts }}</strong></article>
+        <article class="account-stat"><span>Đang hoạt động</span><strong>{{ active_accounts }}</strong></article>
+        <article class="account-stat"><span>Django Admin</span><strong>{{ staff_accounts }}</strong></article>
+        <article class="account-stat"><span>Root hoạt động</span><strong>{{ root_accounts }}</strong></article>
+    </section>
+
+    {% if system_root_email %}
+    <div class="account-note">
+        Root được bảo vệ: <strong>{{ system_root_email }}</strong>. Tài khoản này không thể bị khóa hoặc hạ quyền từ màn hình này.
+    </div>
+    {% endif %}
+
+    <section class="account-panel">
+        <form method="get" class="account-filter">
+            <input type="search" name="q" value="{{ query }}" placeholder="Tìm email hoặc tên…" aria-label="Tìm tài khoản">
+            <select name="status" aria-label="Lọc trạng thái">
+                <option value="">Tất cả tài khoản</option>
+                <option value="active" {% if status_filter == "active" %}selected{% endif %}>Đang hoạt động</option>
+                <option value="inactive" {% if status_filter == "inactive" %}selected{% endif %}>Đã khóa</option>
+                <option value="root" {% if status_filter == "root" %}selected{% endif %}>Root</option>
+                <option value="staff" {% if status_filter == "staff" %}selected{% endif %}>Django Admin</option>
+            </select>
+            <button class="account-btn" type="submit">Tìm kiếm</button>
+        </form>
+
+        <div class="account-table-wrap">
+            <table class="account-table">
+                <thead>
+                    <tr>
+                        <th>Tài khoản</th>
+                        <th>Trạng thái</th>
+                        <th>Workspace &amp; vai trò</th>
+                        <th>Đăng nhập gần nhất</th>
+                        <th>Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for account in page_obj %}
+                    <tr>
+                        <td>
+                            <div class="account-name">{{ account.get_full_name|default:account.username }}</div>
+                            <div class="account-email">{{ account.email|default:account.username }}</div>
+                            <div class="account-meta">{{ account.ui_login_method }} · Tạo {{ account.date_joined|date:"d/m/Y" }}</div>
+                        </td>
+                        <td>
+                            <div class="badges">
+                                <span class="badge {% if account.is_active %}active{% else %}inactive{% endif %}">
+                                    {{ account.is_active|yesno:"Hoạt động,Đã khóa" }}
+                                </span>
+                                {% if account.is_superuser %}<span class="badge root">Root</span>{% endif %}
+                                {% if account.is_staff and not account.is_superuser %}<span class="badge staff">Django Admin</span>{% endif %}
+                                {% if account.ui_is_system_root %}<span class="badge root">Được bảo vệ</span>{% endif %}
+                            </div>
+                        </td>
+                        <td>
+                            <div class="role-list">
+                                {% for role in account.ui_roles %}
+                                <span class="role-item {% if not role.is_active %}inactive{% endif %}">
+                                    {{ role.company.name }} — {{ role.get_role_display }}
+                                </span>
+                                {% empty %}
+                                <span class="account-meta">Chưa có workspace</span>
+                                {% endfor %}
+                            </div>
+                        </td>
+                        <td>
+                            {% if account.last_login %}
+                            <span class="account-email">{{ account.last_login|date:"d/m/Y H:i" }}</span>
+                            {% else %}
+                            <span class="account-meta">Chưa đăng nhập</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <div class="account-actions">
+                                {% if account.is_active %}
+                                <form method="post">{% csrf_token %}
+                                    <input type="hidden" name="user_id" value="{{ account.pk }}">
+                                    <input type="hidden" name="action" value="deactivate">
+                                    <button class="account-btn danger" type="submit" onclick="return confirm('Khóa tài khoản này?')" {% if account.pk == request.user.pk or account.ui_is_system_root %}disabled title="Root được bảo vệ"{% endif %}>Khóa</button>
+                                </form>
+                                {% else %}
+                                <form method="post">{% csrf_token %}
+                                    <input type="hidden" name="user_id" value="{{ account.pk }}">
+                                    <input type="hidden" name="action" value="activate">
+                                    <button class="account-btn" type="submit">Mở khóa</button>
+                                </form>
+                                {% endif %}
+
+                                {% if account.is_superuser %}
+                                <form method="post">{% csrf_token %}
+                                    <input type="hidden" name="user_id" value="{{ account.pk }}">
+                                    <input type="hidden" name="action" value="revoke_root">
+                                    <button class="account-btn warning" type="submit" onclick="return confirm('Hạ quyền root của tài khoản này?')" {% if account.pk == request.user.pk or account.ui_is_system_root %}disabled title="Root được bảo vệ"{% endif %}>Hạ root</button>
+                                </form>
+                                {% else %}
+                                <form method="post">{% csrf_token %}
+                                    <input type="hidden" name="user_id" value="{{ account.pk }}">
+                                    <input type="hidden" name="action" value="grant_root">
+                                    <button class="account-btn warning" type="submit" onclick="return confirm('Cấp toàn quyền root cho tài khoản này?')">Cấp root</button>
+                                </form>
+                                {% endif %}
+
+                                {% if account.is_staff and not account.is_superuser %}
+                                <form method="post">{% csrf_token %}
+                                    <input type="hidden" name="user_id" value="{{ account.pk }}">
+                                    <input type="hidden" name="action" value="revoke_staff">
+                                    <button class="account-btn secondary" type="submit">Bỏ Admin</button>
+                                </form>
+                                {% elif not account.is_staff %}
+                                <form method="post">{% csrf_token %}
+                                    <input type="hidden" name="user_id" value="{{ account.pk }}">
+                                    <input type="hidden" name="action" value="grant_staff">
+                                    <button class="account-btn secondary" type="submit">Cấp Admin</button>
+                                </form>
+                                {% endif %}
+                            </div>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="5" class="account-empty">Không tìm thấy tài khoản phù hợp.</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if page_obj.has_other_pages %}
+        <nav class="pagination" aria-label="Phân trang">
+            {% if page_obj.has_previous %}
+            <a class="account-btn secondary" href="?q={{ query|urlencode }}&status={{ status_filter|urlencode }}&page={{ page_obj.previous_page_number }}">Trang trước</a>
+            {% endif %}
+            <span class="account-meta">Trang {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+            {% if page_obj.has_next %}
+            <a class="account-btn secondary" href="?q={{ query|urlencode }}&status={{ status_filter|urlencode }}&page={{ page_obj.next_page_number }}">Trang sau</a>
+            {% endif %}
+        </nav>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

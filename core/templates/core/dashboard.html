@@ -2,9 +2,26 @@
 {% load static %}
 
 {% block title %}Bảng điều khiển - Quản lý hội thoại{% endblock %}
+{% block topbar_title %}Hội thoại{% endblock %}
+{% block topbar_actions %}
+{% if user.is_authenticated %}
+{% if is_company_dashboard %}
+<span class="dashboard-topbar-company">{{ company.name }}</span>
+<a class="dashboard-topbar-link" href="/company/{{ company.slug }}/permissions/">Phân quyền</a>
+<a class="dashboard-topbar-link dashboard-topbar-link--primary" href="/facebook/pages/">Nền tảng</a>
+{% endif %}
+<span class="realtime-status" id="dashboardRealtimeStatus" data-state="connecting" role="status" aria-live="polite">
+    <span class="realtime-status__dot" aria-hidden="true"></span>
+    <span class="realtime-status__text">Đang kết nối</span>
+</span>
+{% endif %}
+{% endblock %}
+{% block body_class %}{% if user.is_authenticated %}chat-dashboard-body{% endif %}{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/dashboard.css' %}">
+<link rel="stylesheet" href="{% static 'css/dashboard.css' %}?v=20260717-9">
+<link rel="stylesheet" href="{% static 'css/composer.css' %}?v=20260903-2">
+<link rel="stylesheet" href="{% static 'css/chat-thread.css' %}?v=20260903-1">
 {% endblock %}
 
 {% block content %}
@@ -14,8 +31,7 @@
     <div class="hero-section welcome">
         <div class="hero-content">
             <h1 class="hero-title">
-                <span class="hero-icon">🔐</span>
-                Chào mừng đến ChatDash
+                Chào mừng đến ARARBOT
             </h1>
             <p class="hero-subtitle">
                 Hệ thống quản lý hội thoại đa kênh chuyên nghiệp<br>
@@ -23,7 +39,7 @@
             </p>
             <div class="hero-actions">
                 <button onclick="openLoginModal()" class="hero-btn primary">
-                    <span>🚀</span> Đăng nhập ngay
+                    <span>Đăng nhập ngay</span>
                 </button>
             </div>
         </div>
@@ -32,123 +48,86 @@
     <!-- Features Preview -->
     <div class="stats features-preview">
         <div class="stat-card feature-card">
-            <div class="feature-icon">💬</div>
             <div class="stat-label">Quản lý hội thoại</div>
             <p>Theo dõi tất cả cuộc hội thoại từ nhiều kênh</p>
         </div>
         <div class="stat-card feature-card">
-            <div class="feature-icon">🤖</div>
             <div class="stat-label">Chế độ bot tự động</div>
             <p>Chuyển đổi linh hoạt giữa bot và nhân viên</p>
         </div>
         <div class="stat-card feature-card">
-            <div class="feature-icon">📊</div>
             <div class="stat-label">Thống kê chi tiết</div>
             <p>Báo cáo và phân tích hiệu suất</p>
         </div>
         <div class="stat-card feature-card">
-            <div class="feature-icon">⚡</div>
             <div class="stat-label">Thời gian thực</div>
             <p>Cập nhật tin nhắn ngay lập tức</p>
         </div>
     </div>
     {% else %}
+    <div class="chat-app-shell">
+        {% include 'core/includes/chat_app_sidebar.html' %}
+        <div class="chat-app-main">
     {% if is_company_dashboard %}
     <!-- Collapsible Company Header -->
     <div class="dashboard-header-collapsible" id="dashboardHeaderCollapsible">
     <!-- Company Info Section -->
-    <div class="hero-section" style="background: linear-gradient(135deg, #114473 0%, #16625d 100%);">
+    <div class="hero-section company-hero">
         <div class="hero-content">
             <div class="hero-header">
                 <h1 class="hero-title">
-                    <span class="hero-icon">🏢</span>
                     <span>{{ company.name }}</span>
                 </h1>
                 <div class="hero-actions">
                     <a href="/company/{{ company.slug }}/permissions/" class="hero-btn secondary">
-                        <span>🔐</span> Quản lý phân quyền
+                        <span>Phân quyền</span>
                     </a>
-                    {% if zalo_oas %}
-                    <span class="hero-btn zalo is-disabled">
-                        <span>💙</span> Đã kết nối Zalo OA
-                    </span>
-                    {% else %}
-                    <a href="/zalo/oauth/connect/" class="hero-btn zalo">
-                        <span>💙</span> Kết nối Zalo OA
-                    </a>
-                    {% endif %}
-                    {% if facebook_pages %}
-                    <span class="hero-btn facebook is-disabled">
-                        <span>📘</span> Đã kết nối Facebook Page
-                    </span>
-                    {% else %}
-                    <a href="/facebook/oauth/connect/" class="hero-btn facebook">
-                        <span>📘</span> Kết nối Facebook Page
-                    </a>
-                    {% endif %}
+                    <details class="platform-action-menu" id="platformConnections" {% if request.GET.connect %}open{% endif %}>
+                        <summary class="hero-btn primary" aria-label="Kết nối nền tảng">
+                            <span>Nền tảng</span>
+                        </summary>
+                        <div class="platform-action-menu-list">
+                            <div class="platform-action-row">
+                                <span class="platform-action-icon facebook" aria-hidden="true">f</span>
+                                <span class="platform-action-copy">
+                                    <span class="platform-action-title">Facebook Page</span>
+                                    <span class="platform-action-meta">
+                                        {% if connection_stats.facebook.active %}
+                                        {{ connection_stats.facebook.active }} đang hoạt động
+                                        {% else %}
+                                        Chưa kết nối
+                                        {% endif %}
+                                    </span>
+                                </span>
+                                <a href="/facebook/oauth/connect/?company_id={{ company.id }}" class="platform-action-link">
+                                    {% if facebook_pages %}Thêm Page{% else %}Kết nối Page{% endif %}
+                                </a>
+                            </div>
+                            <div class="platform-action-row">
+                                <span class="platform-action-icon zalo" aria-hidden="true">Z</span>
+                                <span class="platform-action-copy">
+                                    <span class="platform-action-title">Zalo OA</span>
+                                    <span class="platform-action-meta">
+                                        {% if connection_stats.zalo.active %}
+                                        {{ connection_stats.zalo.active }} đang hoạt động
+                                        {% else %}
+                                        Chưa kết nối
+                                        {% endif %}
+                                    </span>
+                                </span>
+                                <a href="/zalo/oauth/connect/?company_id={{ company.id }}" class="platform-action-link">
+                                    {% if zalo_oas %}Thêm OA{% else %}Kết nối OA{% endif %}
+                                </a>
+                            </div>
+                            <a href="/facebook/pages/" class="platform-action-manage">Quản lý tất cả &rarr;</a>
+                        </div>
+                    </details>
                 </div>
             </div>
 
         </div>
     </div>
-
-    <!-- Connected Pages Section -->
-    {% if facebook_pages or zalo_oas %}
-    <div class="connected-pages-section">
-        <div class="connected-pages-header">
-            <h3 class="connected-pages-title">🔗 Trang đang kết nối</h3>
-            <a href="/facebook/pages/" class="connected-pages-manage">Quản lý kết nối →</a>
-        </div>
-
-        <div class="connected-pages-list">
-            {% for page in facebook_pages %}
-            <div class="connected-pill facebook">
-                <span class="connected-avatar">
-                    {% if page.page_avatar %}
-                    <img src="{{ page.page_avatar }}" alt="{{ page.page_name }}"
-                        onerror="this.style.display='none'; this.nextElementSibling.classList.remove('is-hidden');">
-                    {% endif %}
-                    <span class="connected-avatar-fallback facebook {% if page.page_avatar %}is-hidden{% endif %}">
-                        {{ page.page_name|first|upper }}
-                    </span>
-                </span>
-                <span class="connected-name facebook">{{ page.page_name|truncatechars:25 }}</span>
-                {% if page.is_token_valid %}
-                <span class="connected-dot active" title="Token hợp lệ"></span>
-                {% else %}
-                <span class="connected-dot inactive" title="Token hết hạn"></span>
-                {% endif %}
-            </div>
-            {% endfor %}
-
-            {% for oa in zalo_oas %}
-            <div class="connected-pill zalo">
-                <span class="connected-avatar">
-                    {% if oa.oa_avatar %}
-                    <img src="{{ oa.oa_avatar }}" alt="{{ oa.oa_name }}"
-                        onerror="this.style.display='none'; this.nextElementSibling.classList.remove('is-hidden');">
-                    {% endif %}
-                    <span class="connected-avatar-fallback zalo {% if oa.oa_avatar %}is-hidden{% endif %}">
-                        {{ oa.oa_name|first|upper }}
-                    </span>
-                </span>
-                <span class="connected-name zalo">{{ oa.oa_name|truncatechars:25 }}</span>
-                {% if oa.is_active %}
-                <span class="connected-dot active" title="Đang hoạt động"></span>
-                {% else %}
-                <span class="connected-dot inactive" title="Không hoạt động"></span>
-                {% endif %}
-            </div>
-            {% endfor %}
-
-            <a href="/facebook/oauth/connect/" class="connected-add facebook">➕ Thêm Facebook Page</a>
-            <a href="/zalo/oauth/connect/" class="connected-add zalo">➕ Thêm Zalo OA</a>
-        </div>
-    </div>
-    </div>
-    </div>
-    {% endif %}
-    </div><!-- end dashboard-header-collapsible -->
+	    </div><!-- end dashboard-header-collapsible -->
 
     <!-- Toggle Button -->
     <button type="button" class="dashboard-header-toggle" id="dashboardHeaderToggle" 
@@ -160,17 +139,49 @@
     </button>
     {% endif %}
 
-    <!-- Dashboard 3-Column Layout -->
-    <div class="dashboard-shell" id="dashboardShell" data-mobile-panel="chat">
-        <div class="dashboard-mobile-toggles">
+    <!-- Dashboard multi-column chat layout -->
+    <div class="dashboard-shell" id="dashboardShell" data-mobile-panel="conversations">
+        <div class="dashboard-mobile-toggles" role="tablist" aria-label="Khu vực làm việc">
             <button type="button" class="btn btn-secondary dashboard-mobile-toggle" data-panel="conversations"
-                aria-pressed="false" onclick="toggleDashboardPanel('conversations')">Hội thoại</button>
+                role="tab" aria-selected="true" aria-controls="conversationsPanel" onclick="toggleDashboardPanel('conversations')">Hội thoại</button>
+            <button type="button" class="btn btn-secondary dashboard-mobile-toggle" data-panel="chat"
+                role="tab" aria-selected="false" aria-controls="chatPanel" onclick="toggleDashboardPanel('chat')">Chat</button>
             <button type="button" class="btn btn-secondary dashboard-mobile-toggle" data-panel="info"
-                aria-pressed="false" onclick="toggleDashboardPanel('info')">Thông tin</button>
+                role="tab" aria-selected="false" aria-controls="infoPanel" onclick="toggleDashboardPanel('info')">Thông tin</button>
         </div>
         <div class="dashboard-layout">
+        <nav class="channel-rail" aria-label="Lọc hội thoại theo nền tảng">
+            <button type="button" class="channel-rail-btn all {% if not channel_filter %}active{% endif %}"
+                data-channel-filter="" aria-pressed="{% if not channel_filter %}true{% else %}false{% endif %}"
+                title="Tất cả hội thoại" onclick="filterByChannel('', this)">
+                <span class="channel-rail-icon">All</span>
+                <span class="channel-rail-label">Tất cả</span>
+                <span class="channel-rail-count">{{ total_count }}</span>
+            </button>
+            <button type="button" class="channel-rail-btn web {% if channel_filter == 'web' %}active{% endif %}"
+                data-channel-filter="web" aria-pressed="{% if channel_filter == 'web' %}true{% else %}false{% endif %}"
+                title="Website" onclick="filterByChannel('web', this)">
+                <span class="channel-rail-icon">W</span>
+                <span class="channel-rail-label">Web</span>
+                <span class="channel-rail-count">{{ channel_stats.web }}</span>
+            </button>
+            <button type="button" class="channel-rail-btn facebook {% if channel_filter == 'facebook' %}active{% endif %}"
+                data-channel-filter="facebook" aria-pressed="{% if channel_filter == 'facebook' %}true{% else %}false{% endif %}"
+                title="Facebook" onclick="filterByChannel('facebook', this)">
+                <span class="channel-rail-icon">f</span>
+                <span class="channel-rail-label">Facebook</span>
+                <span class="channel-rail-count">{{ channel_stats.facebook }}</span>
+            </button>
+            <button type="button" class="channel-rail-btn zalo {% if channel_filter == 'zalo' %}active{% endif %}"
+                data-channel-filter="zalo" aria-pressed="{% if channel_filter == 'zalo' %}true{% else %}false{% endif %}"
+                title="Zalo" onclick="filterByChannel('zalo', this)">
+                <span class="channel-rail-icon">Z</span>
+                <span class="channel-rail-label">Zalo</span>
+                <span class="channel-rail-count">{{ channel_stats.zalo }}</span>
+            </button>
+        </nav>
         <!-- Left Panel: Conversations List -->
-        <div class="conversations-panel">
+        <div class="conversations-panel" id="conversationsPanel" role="tabpanel">
             <div class="conversations-header">
                 <div class="conversations-title">
                     <span class="panel-title-inline">
@@ -186,23 +197,27 @@
 
                 <!-- Channel Filters - Single row horizontal -->
                 <div class="conversations-filters">
-                    <button class="filter-btn {% if not channel_filter %}active{% endif %}"
-                        onclick="filterByChannel('')">
+                    <button type="button" class="filter-btn {% if not channel_filter %}active{% endif %}" data-channel-filter=""
+                        aria-pressed="{% if not channel_filter %}true{% else %}false{% endif %}"
+                        onclick="filterByChannel('', this)">
                         <span>Tất cả</span>
                         <span class="filter-count">{{ total_count }}</span>
                     </button>
-                    <button class="filter-btn {% if channel_filter == 'zalo' %}active{% endif %}"
-                        onclick="filterByChannel('zalo')">
+                    <button type="button" class="filter-btn {% if channel_filter == 'zalo' %}active{% endif %}" data-channel-filter="zalo"
+                        aria-pressed="{% if channel_filter == 'zalo' %}true{% else %}false{% endif %}"
+                        onclick="filterByChannel('zalo', this)">
                         <span>Zalo</span>
                         <span class="filter-count">{{ channel_stats.zalo }}</span>
                     </button>
-                    <button class="filter-btn {% if channel_filter == 'facebook' %}active{% endif %}"
-                        onclick="filterByChannel('facebook')">
+                    <button type="button" class="filter-btn {% if channel_filter == 'facebook' %}active{% endif %}" data-channel-filter="facebook"
+                        aria-pressed="{% if channel_filter == 'facebook' %}true{% else %}false{% endif %}"
+                        onclick="filterByChannel('facebook', this)">
                         <span>Facebook</span>
                         <span class="filter-count">{{ channel_stats.facebook }}</span>
                     </button>
-                    <button class="filter-btn {% if channel_filter == 'web' %}active{% endif %}"
-                        onclick="filterByChannel('web')">
+                    <button type="button" class="filter-btn {% if channel_filter == 'web' %}active{% endif %}" data-channel-filter="web"
+                        aria-pressed="{% if channel_filter == 'web' %}true{% else %}false{% endif %}"
+                        onclick="filterByChannel('web', this)">
                         <span>Web</span>
                         <span class="filter-count">{{ channel_stats.web }}</span>
                     </button>
@@ -210,9 +225,10 @@
 
                 <!-- Search and Label Filter -->
                 <div class="conversations-search">
-                    <input type="text" id="conversationSearch" placeholder="Tìm kiếm..."
+                    <input type="search" id="conversationSearch" placeholder="Tìm tên, SĐT, mã hội thoại"
+                        aria-label="Tìm kiếm hội thoại"
                         onkeyup="searchConversations()">
-                    <select id="labelFilter" onchange="filterByLabel()">
+                    <select id="labelFilter" aria-label="Lọc hội thoại theo nhãn" onchange="filterByLabel()">
                         <option value="">Tất cả nhãn</option>
                         <!-- Labels will be loaded dynamically -->
                     </select>
@@ -225,7 +241,6 @@
                 {% include 'core/includes/dashboard_conversation_items.html' with conversations=page_obj %}
                 {% else %}
                 <div class="thread-empty compact-empty">
-                    <div class="compact-empty-icon">💬</div>
                     <div class="compact-empty-title">Không có hội thoại nào</div>
                     <div class="compact-empty-subtitle">Hãy tạo hội thoại mới hoặc kiểm tra bộ lọc</div>
                 </div>
@@ -251,7 +266,7 @@
         </div>
 
         <!-- Middle Panel: Chat -->
-        <div class="chat-panel" id="chatPanel">
+        <div class="chat-panel" id="chatPanel" role="tabpanel">
             <div class="chat-empty">
                 <div class="chat-empty-icon" aria-hidden="true">
                     <svg viewBox="0 0 24 24" focusable="false">
@@ -264,7 +279,8 @@
         </div>
 
         <!-- Right Panel: Info -->
-        <div class="info-panel" id="infoPanel">
+        <div class="info-panel" id="infoPanel" role="tabpanel">
+            <button type="button" class="crm-drawer-close" onclick="toggleCrmPane(false)">Đóng</button>
             <div class="info-empty">
                 <div class="info-empty-icon" aria-hidden="true">
                     <svg viewBox="0 0 24 24" focusable="false">
@@ -277,6 +293,8 @@
         </div>
     </div>
     </div>
+        </div>
+    </div>
     {% endif %}
 
     <div id="dashboardAnnouncement" class="sr-only" aria-live="polite" aria-atomic="true"></div>
@@ -286,12 +304,11 @@
         aria-modal="true" aria-labelledby="dashboardNeedsModalTitle">
         <div class="needs-modal-content" onclick="event.stopPropagation()">
             <div class="needs-modal-header">
-                <h3 id="dashboardNeedsModalTitle"><span>💬</span> Nhu cầu khách hàng</h3>
+                <h3 id="dashboardNeedsModalTitle">Nhu cầu khách hàng</h3>
                 <button class="needs-modal-close" onclick="closeCustomerNeedsModal()" aria-label="Đóng hộp thoại nhu cầu khách hàng">×</button>
             </div>
             <div class="needs-modal-body" id="customerNeedsModalBody">
                 <div style="text-align: center; padding: 2rem; color: var(--text-light);">
-                    <div style="font-size: 2rem; margin-bottom: 0.5rem;">📭</div>
                     <div>Đang tải...</div>
                 </div>
             </div>
@@ -300,6 +317,12 @@
 </div>
 
 <!-- WebSocket Integration for Real-time Dashboard Updates -->
+<script src="{% static 'js/websocket-client.js' %}?v=20260717-3"></script>
+<script src="{% static 'js/composer.js' %}?v=20260903-2"></script>
+<script src="{% static 'js/chat-thread.js' %}?v=20260903-1"></script>
+<script src="{% static 'js/composer-quickreply.js' %}?v=20260903-1"></script>
+<script src="{% static 'js/composer-attachment.js' %}?v=20260903-1"></script>
+<script src="{% static 'js/composer-typing.js' %}?v=20260903-1"></script>
 <script>
     /**
      * Dashboard Functions
@@ -316,11 +339,55 @@
     let currentSessionId = null;
     let currentConversationMode = null;
     let allLabels = [];
-    const BEARER_TOKEN = '{{ api_bearer_token|default:""|escapejs }}';
     let displayedMessageIds = new Set();
+
+    // chat-thread.js gọi hàm này khi bubble optimistic nhận được id thật, để
+    // tin nhắn đến sau qua WebSocket không bị append thành bản thứ hai.
+    window.registerDisplayedMessageId = function (id) {
+        if (id) displayedMessageIds.add(String(id));
+    };
+
+    function apiHeaders(headers) {
+        return Object.assign({}, headers || {});
+    }
+
+    async function dashboardRequestJson(url, options) {
+        if (window.ARAR && typeof window.ARAR.api === 'function') {
+            return window.ARAR.api(url, options);
+        }
+        const response = await fetch(url, options);
+        let data = null;
+        try {
+            data = await response.json();
+        } catch (parseError) {
+            const invalidResponseError = new Error('Phản hồi máy chủ không hợp lệ');
+            invalidResponseError.status = response.status;
+            invalidResponseError.cause = parseError;
+            throw invalidResponseError;
+        }
+        if (!response.ok) {
+            const requestError = new Error(data.error || response.statusText || 'Yêu cầu thất bại');
+            requestError.status = response.status;
+            requestError.data = data;
+            throw requestError;
+        }
+        return data;
+    }
 
     function isDashboardMobileViewport() {
         return window.matchMedia('(max-width: 768px)').matches;
+    }
+
+    function toggleCrmPane(forceOpen) {
+        const shouldOpen = typeof forceOpen === 'boolean'
+            ? forceOpen
+            : !document.body.classList.contains('crm-pane-open');
+
+        document.body.classList.toggle('crm-pane-open', shouldOpen);
+
+        if (shouldOpen && isDashboardMobileViewport()) {
+            setDashboardMobilePanel('info');
+        }
     }
 
     function setDashboardMobilePanel(panel) {
@@ -329,13 +396,18 @@
             return;
         }
 
-        const nextPanel = panel === 'conversations' || panel === 'info' ? panel : 'chat';
+        const nextPanel = panel === 'conversations' || panel === 'info' || panel === 'chat' ? panel : 'chat';
         dashboardShell.dataset.mobilePanel = nextPanel;
 
+        if (nextPanel !== 'info') {
+            document.body.classList.remove('crm-pane-open');
+        }
+
         dashboardShell.querySelectorAll('.dashboard-mobile-toggle').forEach(button => {
-            const isActive = nextPanel !== 'chat' && button.dataset.panel === nextPanel;
+            const isActive = button.dataset.panel === nextPanel;
             button.classList.toggle('is-active', isActive);
-            button.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+            button.setAttribute('aria-selected', isActive ? 'true' : 'false');
+            button.tabIndex = isActive ? 0 : -1;
         });
     }
 
@@ -349,8 +421,11 @@
             return;
         }
 
-        const currentPanel = dashboardShell.dataset.mobilePanel || 'chat';
-        setDashboardMobilePanel(currentPanel === panel ? 'chat' : panel);
+        const previousPanel = dashboardShell.dataset.mobilePanel;
+        setDashboardMobilePanel(panel);
+        if (panel !== previousPanel) {
+            history.pushState({ dashboardPanel: panel }, '', window.location.href);
+        }
     }
 
     function syncDashboardResponsiveState() {
@@ -366,6 +441,13 @@
         const dashboardShell = document.getElementById('dashboardShell');
         setDashboardMobilePanel(dashboardShell.dataset.mobilePanel || 'chat');
     }
+
+    window.addEventListener('popstate', function (event) {
+        if (!isDashboardMobileViewport()) return;
+        setDashboardMobilePanel(event.state && event.state.dashboardPanel
+            ? event.state.dashboardPanel
+            : 'conversations');
+    });
 
     function decodeHtmlEntities(text) {
         const textarea = document.createElement('textarea');
@@ -582,15 +664,15 @@
         const sendBtn = document.getElementById('sendBtn');
         const sendText = document.getElementById('sendText');
         const modeAlert = document.getElementById('composerModeAlert');
-        const btnTakeover = document.getElementById('btnTakeover');
-        const btnRelease = document.getElementById('btnRelease');
+        const takeoverButtons = document.querySelectorAll('.btn-takeover');
+        const releaseButtons = document.querySelectorAll('.btn-release');
         const modeDisplay = document.getElementById('modeDisplay');
+        const headerModeDisplay = document.getElementById('headerModeDisplay');
 
         if (modeAlert) {
-            modeAlert.className = `mode-alert${humanMode ? ' human' : ''}`;
-            modeAlert.innerHTML = humanMode
-                ? '<span>👤</span><div><strong>Chế độ Human</strong> - Nhân viên có thể chat trực tiếp với khách hàng.</div>'
-                : '<span>🤖</span><div><strong>Chế độ Bot</strong> - Nhấn "Tiếp quản" để nhân viên có thể gửi tin nhắn.</div>';
+            // Banner chỉ hiện ở chế độ Bot (CSS ẩn biến thể .human) nên chỉ cần
+            // đổi class, không rebuild innerHTML để giữ nút "Tiếp quản" bên trong.
+            modeAlert.className = `mode-alert composer-alert${humanMode ? ' human' : ''}`;
         }
 
         if (messageInput) {
@@ -611,22 +693,23 @@
             sendText.textContent = humanMode ? 'Gửi' : 'Chưa tiếp quản';
         }
 
-        if (btnTakeover) {
-            btnTakeover.disabled = humanMode;
-        }
+        takeoverButtons.forEach(function(button) {
+            button.disabled = humanMode;
+        });
 
-        if (btnRelease) {
-            btnRelease.disabled = !humanMode;
-        }
+        releaseButtons.forEach(function(button) {
+            button.disabled = !humanMode;
+        });
 
-        if (modeDisplay) {
-            modeDisplay.className = `status-pill mode-${currentConversationMode}`;
-            modeDisplay.innerHTML = currentConversationMode === 'bot' ? '🤖 Bot' : '👤 Human';
-        }
+        [modeDisplay, headerModeDisplay].forEach(function(display) {
+            if (!display) return;
+            display.className = `status-pill mode-${currentConversationMode}`;
+            display.textContent = currentConversationMode === 'bot' ? 'Bot' : 'Human';
+        });
 
         document.querySelectorAll('.header-tags .status-pill.mode-bot, .header-tags .status-pill.mode-human').forEach(pill => {
             pill.className = `status-pill mode-${currentConversationMode}`;
-            pill.innerHTML = currentConversationMode === 'bot' ? '🤖 Bot' : '👤 Human';
+            pill.textContent = currentConversationMode === 'bot' ? 'Bot' : 'Human';
         });
 
         if (currentSessionId) {
@@ -639,6 +722,9 @@
                 }
             }
         }
+
+        // Nút gửi chỉ sáng khi có nội dung -> đồng bộ lại sau mỗi lần đổi mode.
+        if (window.ChatComposer) window.ChatComposer.refreshAll();
     }
 
     // Load conversation detail when clicked
@@ -646,6 +732,12 @@
         if (currentSessionId === sessionId) return;
 
         currentSessionId = sessionId;
+        if (isDashboardMobileViewport()) {
+            const dashboardShell = document.getElementById('dashboardShell');
+            const wasChatPanel = dashboardShell && dashboardShell.dataset.mobilePanel === 'chat';
+            setDashboardMobilePanel('chat');
+            if (!wasChatPanel) history.pushState({ dashboardPanel: 'chat' }, '', window.location.href);
+        }
         currentConversationMode = null;
         clearUnreadCount(sessionId);
         setDashboardMobilePanel('chat');
@@ -745,9 +837,9 @@
             console.error('Error loading conversation:', error);
             currentConversationMode = null;
             chatPanel.innerHTML = `
-            <div style="display: flex; align-items: center; justify-content: center; height: 100%; flex-direction: column; gap: 1rem; color: #ef4444;">
-                <div style="font-size: 2rem;">❌</div>
-                <div>Không thể tải cuộc hội thoại</div>
+            <div class="chat-empty">
+                <div class="chat-empty-text">Không thể tải cuộc hội thoại</div>
+                <div class="chat-empty-subtext">Kiểm tra kết nối rồi thử lại.</div>
                 <button onclick="loadConversation('${sessionId}')" class="btn btn-primary">Thử lại</button>
             </div>
         `;
@@ -767,62 +859,87 @@
             Array.from(document.querySelectorAll('.message[data-message-id]')).map(el => el.getAttribute('data-message-id'))
         );
 
+        // Chat panel vừa được render lại -> mount composer (auto-grow, Enter-to-send
+        // có chặn IME, draft theo hội thoại, emoji). Xem js/composer.js
+        if (window.ChatComposer) {
+            window.ChatComposer.mount(document.getElementById('chatPanel') || document);
+        }
+        if (window.ChatThread) {
+            window.ChatThread.mount(document.getElementById('chatPanel') || document);
+        }
+
         // Add event listener for send message form
         const sendForm = document.querySelector('.composer-form');
         if (sendForm) {
             sendForm.onsubmit = async function (e) {
                 e.preventDefault();
                 const messageInput = document.querySelector('.composer-input');
-                const sendText = document.getElementById('sendText');
+                const composer = window.ChatComposer ? window.ChatComposer.get(messageInput) : null;
                 const message = messageInput.value.trim();
 
                 if (!message) return;
 
                 if (!isDashboardHumanMode()) {
                     updateDashboardComposerState(currentConversationMode);
-                    showStatusFeedback('❌ Cần tiếp quản trước khi gửi tin nhắn.', 'error', 4000);
+                    showStatusFeedback('Cần tiếp quản trước khi gửi tin nhắn.', 'error', 4000);
                     return;
                 }
 
-                const sendBtn = document.querySelector('.composer-send');
-                if (sendBtn) {
-                    sendBtn.disabled = true;
-                }
-                if (sendText) {
-                    sendText.textContent = 'Đang gửi...';
+                // Xoá ô nhập ngay (như Messenger/Zalo), lỗi thì trả lại nội dung.
+                const restoreDraft = function () {
+                    if (composer) composer.setValue(message);
+                    else messageInput.value = message;
+                };
+
+                if (composer) {
+                    composer.setSending(true);
+                    composer.clear();
+                } else {
+                    messageInput.value = '';
                 }
 
+                // Bubble hiện ngay với trạng thái "Đang gửi…" (Messenger/Zalo)
+                const pending = window.ChatThread
+                    ? window.ChatThread.addPending({ text: message })
+                    : null;
+
                 try {
-                    const response = await fetch(`/api_dashboard/send/`, {
+                    const data = await dashboardRequestJson('/api_dashboard/send/', {
                         method: 'POST',
-                        headers: {
+                        credentials: 'same-origin',
+                        headers: apiHeaders({
                             'Content-Type': 'application/json',
-                            'X-CSRFToken': getCookie('csrftoken'),
-                            'Authorization': `Bearer ${BEARER_TOKEN}`
-                        },
+                            'X-CSRFToken': getCookie('csrftoken')
+                        }),
                         body: JSON.stringify({
                             session_id: sessionId,
                             text: message
                         })
                     });
 
-                    if (response.ok) {
-                        messageInput.value = '';
-                        // Message will be added via WebSocket
+                    if (data.ok) {
+                        if (pending) pending.confirm({ id: data.message_id, ts: data.timestamp });
                         console.log('✅ Message sent successfully');
                     } else {
-                        const data = await response.json();
-                        if (response.status === 409) {
-                            currentConversationMode = 'bot';
-                            updateDashboardComposerState(currentConversationMode);
-                        }
+                        if (pending) pending.remove();
+                        restoreDraft();
                         Toast.error('Không thể gửi tin nhắn: ' + (data.error || 'Unknown error'));
                     }
                 } catch (error) {
+                    if (pending) pending.remove();
+                    restoreDraft();
+                    if (error.status === 409) {
+                        currentConversationMode = 'bot';
+                        updateDashboardComposerState(currentConversationMode);
+                    }
                     console.error('Error sending message:', error);
-                    Toast.error('Lỗi khi gửi tin nhắn: ' + error.message);
+                    Toast.error('Lỗi khi gửi tin nhắn: ' + (error.data?.error || error.message));
                 } finally {
                     updateDashboardComposerState(currentConversationMode);
+                    if (composer) {
+                        composer.setSending(false);
+                        composer.focus();
+                    }
                 }
             };
         }
@@ -840,14 +957,11 @@
      */
     async function loadLabels() {
         try {
-            const response = await fetch('/api_dashboard/labels/', {
+            const data = await dashboardRequestJson('/api_dashboard/labels/', {
                 method: 'GET',
-                headers: {
-                    'Authorization': `Bearer ${BEARER_TOKEN}`
-                }
+                credentials: 'same-origin',
+                headers: apiHeaders()
             });
-
-            const data = await response.json();
 
             if (data.ok) {
                 allLabels = data.labels || [];
@@ -874,7 +988,11 @@
         });
 
         if (filteredLabels.length === 0) {
-            labelList.innerHTML = '<div class="label-empty">Không tìm thấy nhãn nào</div>';
+            labelList.textContent = '';
+            const empty = document.createElement('div');
+            empty.className = 'label-empty';
+            empty.textContent = 'Không tìm thấy nhãn nào';
+            labelList.appendChild(empty);
             return;
         }
 
@@ -891,13 +1009,26 @@
             labelItem.className = `label-item ${isSelected ? 'selected' : ''}`;
             labelItem.onclick = () => toggleLabel(label.name);
 
-            labelItem.innerHTML = `
-            <div class="label-item-icon">🏷️</div>
-            <div class="label-item-text">
-                <div class="label-item-name">${label.name}</div>
-                ${label.description ? `<div class="label-item-desc">${label.description}</div>` : ''}
-            </div>
-        `;
+            const icon = document.createElement('div');
+            icon.className = 'label-item-icon';
+            icon.textContent = isSelected ? '✓' : '';
+
+            const text = document.createElement('div');
+            text.className = 'label-item-text';
+            const name = document.createElement('div');
+            name.className = 'label-item-name';
+            name.textContent = label.name;
+            text.appendChild(name);
+
+            if (label.description) {
+                const desc = document.createElement('div');
+                desc.className = 'label-item-desc';
+                desc.textContent = label.description;
+                text.appendChild(desc);
+            }
+
+            labelItem.appendChild(icon);
+            labelItem.appendChild(text);
 
             labelList.appendChild(labelItem);
         });
@@ -967,31 +1098,29 @@
         if (!currentSessionId) return;
 
         try {
-            const response = await fetch('/api_dashboard/conversation/label/add/', {
+            const data = await dashboardRequestJson('/api_dashboard/conversation/label/add/', {
                 method: 'POST',
-                headers: {
+                credentials: 'same-origin',
+                headers: apiHeaders({
                     'Content-Type': 'application/json',
-                    'X-CSRFToken': getCookie('csrftoken'),
-                    'Authorization': `Bearer ${BEARER_TOKEN}`
-                },
+                    'X-CSRFToken': getCookie('csrftoken')
+                }),
                 body: JSON.stringify({
                     session_id: currentSessionId,
                     label: labelName
                 })
             });
 
-            const data = await response.json();
-
             if (data.ok) {
                 updateLabelsUI(data.labels || []);
                 renderLabelList(document.getElementById('labelSearchInput')?.value || '');
-                showStatusFeedback(`✅ Đã thêm nhãn "${labelName}"`, 'success', 2000);
+                showStatusFeedback(`Đã thêm nhãn "${labelName}"`, 'success', 2000);
             } else {
-                showStatusFeedback(`❌ Lỗi: ${data.error}`, 'error', 3000);
+                showStatusFeedback(`Lỗi: ${data.error}`, 'error', 3000);
             }
         } catch (err) {
             console.error('❌ Error adding label:', err);
-            showStatusFeedback(`❌ Lỗi: ${err.message}`, 'error', 3000);
+            showStatusFeedback(`Lỗi: ${err.message}`, 'error', 3000);
         }
     }
 
@@ -1006,31 +1135,29 @@
         if (!currentSessionId) return;
 
         try {
-            const response = await fetch('/api_dashboard/conversation/label/remove/', {
+            const data = await dashboardRequestJson('/api_dashboard/conversation/label/remove/', {
                 method: 'POST',
-                headers: {
+                credentials: 'same-origin',
+                headers: apiHeaders({
                     'Content-Type': 'application/json',
-                    'X-CSRFToken': getCookie('csrftoken'),
-                    'Authorization': `Bearer ${BEARER_TOKEN}`
-                },
+                    'X-CSRFToken': getCookie('csrftoken')
+                }),
                 body: JSON.stringify({
                     session_id: currentSessionId,
                     label: labelName
                 })
             });
 
-            const data = await response.json();
-
             if (data.ok) {
                 updateLabelsUI(data.labels || []);
                 renderLabelList(document.getElementById('labelSearchInput')?.value || '');
-                showStatusFeedback(`✅ Đã xóa nhãn "${labelName}"`, 'success', 2000);
+                showStatusFeedback(`Đã xóa nhãn "${labelName}"`, 'success', 2000);
             } else {
-                showStatusFeedback(`❌ Lỗi: ${data.error}`, 'error', 3000);
+                showStatusFeedback(`Lỗi: ${data.error}`, 'error', 3000);
             }
         } catch (err) {
             console.error('❌ Error removing label:', err);
-            showStatusFeedback(`❌ Lỗi: ${err.message}`, 'error', 3000);
+            showStatusFeedback(`Lỗi: ${err.message}`, 'error', 3000);
         }
     }
 
@@ -1053,10 +1180,18 @@
                 const labelTag = document.createElement('span');
                 labelTag.className = 'label-tag';
                 labelTag.setAttribute('data-label', label);
-                labelTag.innerHTML = `
-                <span>🏷️ ${label}</span>
-                <span class="remove-label" onclick="removeLabel('${label}', event)">×</span>
-            `;
+                const labelText = document.createElement('span');
+                labelText.textContent = label;
+                const removeButton = document.createElement('button');
+                removeButton.type = 'button';
+                removeButton.className = 'remove-label';
+                removeButton.setAttribute('aria-label', `Xóa nhãn ${label}`);
+                removeButton.textContent = '×';
+                removeButton.addEventListener('click', function(event) {
+                    removeLabel(label, event);
+                });
+                labelTag.appendChild(labelText);
+                labelTag.appendChild(removeButton);
 
                 if (addBtn) {
                     labelsContainer.insertBefore(labelTag, addBtn);
@@ -1085,12 +1220,15 @@
         feedback.className = `status-feedback ${type}`;
         feedback.setAttribute('role', 'status');
         feedback.setAttribute('aria-live', 'polite');
-        feedback.innerHTML = `
-        <div style="display: flex; align-items: center; gap: 0.5rem;">
-            <span>${type === 'success' ? '✅' : type === 'error' ? '❌' : '⏳'}</span>
-            <span>${message}</span>
-        </div>
-    `;
+        const feedbackInner = document.createElement('div');
+        feedbackInner.style.cssText = 'display: flex; align-items: center; gap: 0.5rem;';
+        const marker = document.createElement('span');
+        marker.textContent = type === 'success' ? 'OK' : type === 'error' ? 'Lỗi' : '...';
+        const messageNode = document.createElement('span');
+        messageNode.textContent = message;
+        feedbackInner.appendChild(marker);
+        feedbackInner.appendChild(messageNode);
+        feedback.appendChild(feedbackInner);
 
         feedback.style.cssText = `
         position: fixed;
@@ -1124,48 +1262,44 @@
      */
     async function setMode(mode) {
         if (!currentSessionId) {
-            showStatusFeedback('❌ Vui lòng chọn cuộc hội thoại trước', 'error', 3000);
+            showStatusFeedback('Vui lòng chọn cuộc hội thoại trước', 'error', 3000);
             return;
         }
 
-        const btnTakeover = document.getElementById('btnTakeover');
-        const btnRelease = document.getElementById('btnRelease');
+        const takeoverButtons = Array.from(document.querySelectorAll('.btn-takeover'));
+        const releaseButtons = Array.from(document.querySelectorAll('.btn-release'));
+        const modeButtons = takeoverButtons.concat(releaseButtons);
 
         // Show loading feedback
         const actionText = mode === 'human' ? 'tiếp quản' : 'chuyển bot';
         showStatusFeedback(`Đang ${actionText} cuộc hội thoại...`, 'loading', 0);
 
-        if (btnTakeover) btnTakeover.disabled = true;
-        if (btnRelease) btnRelease.disabled = true;
-
-        // Update button text to show loading
-        const originalTakeoverText = btnTakeover ? btnTakeover.innerHTML : '';
-        const originalReleaseText = btnRelease ? btnRelease.innerHTML : '';
-        if (btnTakeover) btnTakeover.innerHTML = '⏳ Đang xử lý...';
-        if (btnRelease) btnRelease.innerHTML = '⏳ Đang xử lý...';
+        modeButtons.forEach(function(button) {
+            button.dataset.originalText = button.textContent;
+            button.disabled = true;
+            button.textContent = 'Đang xử lý...';
+        });
 
         try {
-            const response = await fetch('/api_dashboard/mode/', {
+            const data = await dashboardRequestJson('/api_dashboard/mode/', {
                 method: 'POST',
-                headers: {
+                credentials: 'same-origin',
+                headers: apiHeaders({
                     'Content-Type': 'application/json',
-                    'X-CSRFToken': getCookie('csrftoken'),
-                    'Authorization': `Bearer ${BEARER_TOKEN}`
-                },
+                    'X-CSRFToken': getCookie('csrftoken')
+                }),
                 body: JSON.stringify({
                     session_id: currentSessionId,
                     mode: mode
                 })
             });
 
-            const data = await response.json();
-
             if (data.ok) {
                 currentConversationMode = mode;
 
                 // Show success feedback
                 const successText = mode === 'human' ?
-                    'Đã tiếp quản  cuộc hội thoại thành công!' :
+                    'Đã tiếp quản cuộc hội thoại thành công!' :
                     'Đã chuyển về chế độ bot thành công!';
                 showStatusFeedback(successText, 'success', 4000);
 
@@ -1173,7 +1307,7 @@
                 const headerModePills = document.querySelectorAll('.header-tags .status-pill.mode-bot, .header-tags .status-pill.mode-human');
                 headerModePills.forEach(pill => {
                     pill.className = `status-pill mode-${mode}`;
-                    pill.innerHTML = mode === 'bot' ? '🤖 Bot' : '👤 Human';
+                    pill.textContent = mode === 'bot' ? 'Bot' : 'Human';
                 });
 
                 updateDashboardComposerState(currentConversationMode);
@@ -1184,35 +1318,54 @@
                     }
                 }
             } else {
-                showStatusFeedback(`❌ Lỗi: ${data.error}`, 'error', 5000);
+                showStatusFeedback(`Lỗi: ${data.error}`, 'error', 5000);
             }
         } catch (err) {
-            showStatusFeedback(`❌ Lỗi khi thay đổi chế độ: ${err.message}`, 'error', 5000);
+            showStatusFeedback(`Lỗi khi thay đổi chế độ: ${err.message}`, 'error', 5000);
         } finally {
             // Restore button text and state
-            if (btnTakeover) {
-                btnTakeover.innerHTML = originalTakeoverText;
-            }
-            if (btnRelease) {
-                btnRelease.innerHTML = originalReleaseText;
-            }
+            modeButtons.forEach(function(button) {
+                button.textContent = button.dataset.originalText || button.textContent;
+                delete button.dataset.originalText;
+            });
             updateDashboardComposerState(currentConversationMode);
         }
     }
 
     // Store current channel filter
-    let currentChannelFilter = '';
+    let currentChannelFilter = '{{ channel_filter|default:""|escapejs }}';
+
+    function renderDashboardChatEmpty() {
+        return `
+            <div class="chat-empty">
+                <div class="chat-empty-text">Chọn một hội thoại</div>
+                <div class="chat-empty-subtext">Danh sách đang được lọc. Chọn hội thoại phù hợp để xem nội dung.</div>
+            </div>
+        `;
+    }
+
+    function renderDashboardInfoEmpty() {
+        return `
+            <div class="info-empty">
+                <div class="info-empty-title">Thông tin khách hàng</div>
+                <div class="info-empty-subtitle">Chọn hội thoại để xem chi tiết</div>
+            </div>
+        `;
+    }
 
     // Filter conversations by channel
-    function filterByChannel(channel) {
+    function filterByChannel(channel, triggerButton) {
         currentChannelFilter = channel;
-        const buttons = document.querySelectorAll('.filter-btn');
+        companyConversationState.channelFilter = channel;
+        const buttons = document.querySelectorAll('[data-channel-filter]');
 
         // Update button states
-        buttons.forEach(btn => btn.classList.remove('active'));
-        if (event && event.target) {
-            event.target.closest('.filter-btn')?.classList.add('active');
-        }
+        buttons.forEach(btn => {
+            const buttonChannel = btn.getAttribute('data-channel-filter') || '';
+            const isActive = buttonChannel === channel;
+            btn.classList.toggle('active', isActive);
+            btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+        });
 
         // Clear current conversation if channel changed
         const chatPanel = document.getElementById('chatPanel');
@@ -1229,20 +1382,10 @@
 
                 // Clear chat and info panels
                 if (chatPanel) {
-                    chatPanel.innerHTML = `
-                        <div style="display: flex; align-items: center; justify-content: center; height: 100%; flex-direction: column; gap: 1rem; color: #64748b;">
-                            <div style="font-size: 3rem;">💬</div>
-                            <div style="font-size: 1.1rem; font-weight: 500;">Chọn một hội thoại để xem</div>
-                        </div>
-                    `;
+                    chatPanel.innerHTML = renderDashboardChatEmpty();
                 }
                 if (infoPanel) {
-                    infoPanel.innerHTML = `
-                        <div style="display: flex; align-items: center; justify-content: center; height: 100%; flex-direction: column; gap: 1rem; color: #64748b;">
-                            <div style="font-size: 3rem;">ℹ️</div>
-                            <div style="font-size: 1.1rem; font-weight: 500;">Chọn một hội thoại để xem thông tin</div>
-                        </div>
-                    `;
+                    infoPanel.innerHTML = renderDashboardInfoEmpty();
                 }
             }
         } else if (channel) {
@@ -1250,20 +1393,10 @@
             currentSessionId = null;
             currentConversationMode = null;
             if (chatPanel) {
-                chatPanel.innerHTML = `
-                    <div style="display: flex; align-items: center; justify-content: center; height: 100%; flex-direction: column; gap: 1rem; color: #64748b;">
-                        <div style="font-size: 3rem;">💬</div>
-                        <div style="font-size: 1.1rem; font-weight: 500;">Chọn một hội thoại để xem</div>
-                    </div>
-                `;
+                chatPanel.innerHTML = renderDashboardChatEmpty();
             }
             if (infoPanel) {
-                infoPanel.innerHTML = `
-                    <div style="display: flex; align-items: center; justify-content: center; height: 100%; flex-direction: column; gap: 1rem; color: #64748b;">
-                        <div style="font-size: 3rem;">ℹ️</div>
-                        <div style="font-size: 1.1rem; font-weight: 500;">Chọn một hội thoại để xem thông tin</div>
-                    </div>
-                `;
+                infoPanel.innerHTML = renderDashboardInfoEmpty();
             }
         }
 
@@ -1332,20 +1465,10 @@
             currentSessionId = null;
             currentConversationMode = null;
             if (chatPanel) {
-                chatPanel.innerHTML = `
-                    <div style="display: flex; align-items: center; justify-content: center; height: 100%; flex-direction: column; gap: 1rem; color: #64748b;">
-                        <div style="font-size: 3rem;">💬</div>
-                        <div style="font-size: 1.1rem; font-weight: 500;">Chọn một hội thoại để xem</div>
-                    </div>
-                `;
+                chatPanel.innerHTML = renderDashboardChatEmpty();
             }
             if (infoPanel) {
-                infoPanel.innerHTML = `
-                    <div style="display: flex; align-items: center; justify-content: center; height: 100%; flex-direction: column; gap: 1rem; color: #64748b;">
-                        <div style="font-size: 3rem;">ℹ️</div>
-                        <div style="font-size: 1.1rem; font-weight: 500;">Chọn một hội thoại để xem thông tin</div>
-                    </div>
-                `;
+                infoPanel.innerHTML = renderDashboardInfoEmpty();
             }
         }
     }
@@ -1364,6 +1487,7 @@
         endpoint: '',
         nextPage: null,
         isLoading: false,
+        isRefreshing: false,
         loadedCount: 0,
         totalCount: 0,
         query: '',
@@ -1438,18 +1562,16 @@
                 params.set('q', companyConversationState.query);
             }
 
-            if (companyConversationState.channelFilter) {
-                params.set('channel', companyConversationState.channelFilter);
+            if (currentChannelFilter) {
+                params.set('channel', currentChannelFilter);
             }
 
-            const response = await fetch(`${companyConversationState.endpoint}?${params.toString()}`, {
+            const data = await dashboardRequestJson(`${companyConversationState.endpoint}?${params.toString()}`, {
                 headers: {
                     'X-Requested-With': 'XMLHttpRequest'
                 }
             });
-            const data = await response.json();
-
-            if (!response.ok || !data.ok) {
+            if (!data.ok) {
                 throw new Error(data.error || 'Không thể tải thêm hội thoại');
             }
 
@@ -1483,29 +1605,89 @@
         }
     }
 
+    async function refreshConversationsList(options = {}) {
+        const conversationsList = document.getElementById('conversationsList');
+        if (!conversationsList || !companyConversationState.endpoint || companyConversationState.isRefreshing) {
+            return false;
+        }
+
+        companyConversationState.isRefreshing = true;
+
+        try {
+            const params = new URLSearchParams({ page: '1' });
+            if (currentChannelFilter) {
+                params.set('channel', currentChannelFilter);
+            }
+
+            const data = await dashboardRequestJson(`${companyConversationState.endpoint}?${params.toString()}`, {
+                credentials: 'same-origin',
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            });
+            if (!data.ok) {
+                throw new Error(data.error || 'Không thể cập nhật danh sách hội thoại');
+            }
+
+            conversationsList.innerHTML = data.html || `
+                <div class="thread-empty compact-empty">
+                    <div class="compact-empty-title">Không có hội thoại nào</div>
+                    <div class="compact-empty-subtitle">Hãy tạo hội thoại mới hoặc kiểm tra bộ lọc</div>
+                </div>
+            `;
+
+            companyConversationState.loadedCount = data.loaded_count || 0;
+            companyConversationState.totalCount = data.total_count ?? companyConversationState.totalCount;
+            companyConversationState.nextPage = data.next_page || null;
+
+            updateLoadMoreConversationsUI();
+
+            if (currentSessionId) {
+                const activeItem = document.querySelector(`.conversation-item[data-session-id="${currentSessionId}"]`);
+                if (activeItem) {
+                    activeItem.classList.add('active');
+                }
+            }
+
+            applyAllFilters();
+
+            if (options.highlightSessionId) {
+                updateConversationLastMessage(options.highlightSessionId, options.timestamp, options.messageText);
+            }
+
+            return true;
+        } catch (error) {
+            console.error('❌ Failed to refresh conversations:', error);
+            return false;
+        } finally {
+            companyConversationState.isRefreshing = false;
+        }
+    }
+
     // Load labels for filter dropdown
     async function loadLabelsForFilter() {
         try {
-            const response = await fetch('/api_dashboard/labels/', {
+            const data = await dashboardRequestJson('/api_dashboard/labels/', {
                 method: 'GET',
-                headers: {
-                    'Authorization': `Bearer ${BEARER_TOKEN}`
-                }
+                credentials: 'same-origin',
+                headers: apiHeaders()
             });
-
-            const data = await response.json();
 
             if (data.ok && data.labels) {
                 const labelFilter = document.getElementById('labelFilter');
                 if (labelFilter) {
                     // Clear existing options except "Tất cả nhãn"
-                    labelFilter.innerHTML = '<option value="">🏷️ Tất cả nhãn</option>';
+                    labelFilter.textContent = '';
+                    const allOption = document.createElement('option');
+                    allOption.value = '';
+                    allOption.textContent = 'Tất cả nhãn';
+                    labelFilter.appendChild(allOption);
 
                     // Add label options
                     data.labels.forEach(label => {
                         const option = document.createElement('option');
                         option.value = label.name;
-                        option.textContent = `🏷️ ${label.name}`;
+                        option.textContent = label.name;
                         labelFilter.appendChild(option);
                     });
                 }
@@ -1534,7 +1716,7 @@
     /**
      * WebSocket Client for Dashboard Real-time Updates
      */
-    class DashboardWebSocketClient {
+    class LegacyDashboardWebSocketClient {
         constructor(options = {}) {
             this.options = {
                 reconnectInterval: 5000,
@@ -1677,7 +1859,7 @@
                     const modeBadge = modeCell.querySelector('.badge');
                     if (modeBadge) {
                         modeBadge.className = `badge badge-${conversation.mode}`;
-                        modeBadge.innerHTML = conversation.mode === 'bot' ? '🤖 Bot' : '👨‍💼 Human';
+                        modeBadge.textContent = conversation.mode === 'bot' ? 'Bot' : 'Human';
                     }
                 }
 
@@ -1773,6 +1955,65 @@
         }
     }
 
+    class DashboardWebSocketClient extends WebSocketClient {
+        constructor(options = {}) {
+            super(null, {
+                ...options,
+                path: '/ws/dashboard/',
+                requestRecentOnConnect: false
+            });
+            this.onEvent = (data) => this.handleDashboardEvent(data);
+            this.onNewConversation = options.onNewConversation || (() => {});
+            this.onNewMessage = options.onNewMessage || (() => {});
+            this.onConversationUpdate = options.onConversationUpdate || (() => {});
+        }
+
+        handleDashboardEvent(data) {
+            if (window.ChatTyping && window.ChatTyping.handleEvent(data)) return;
+            switch (data.type) {
+                case 'new_conversation':
+                    this.onNewConversation(data.conversation);
+                    break;
+                case 'new_message':
+                    this.onNewMessage(data.message);
+                    break;
+                case 'conversation_update':
+                    this.updateConversationInTable(data.conversation);
+                    this.onConversationUpdate(data.conversation);
+                    break;
+                default:
+                    if (window.ARAR && window.ARAR.debug) {
+                        window.ARAR.debug.warn('[dashboard-ws] Unknown event', data.type);
+                    }
+            }
+        }
+    }
+
+    DashboardWebSocketClient.prototype.updateConversationInTable =
+        LegacyDashboardWebSocketClient.prototype.updateConversationInTable;
+
+    function updateDashboardRealtimeStatus(connected, connection = {}) {
+        const status = document.getElementById('dashboardRealtimeStatus');
+        if (!status) return;
+
+        const state = connected ? 'connected' : (connection.state || 'offline');
+        const labels = {
+            connected: 'Đang cập nhật trực tiếp',
+            connecting: 'Đang kết nối',
+            reconnecting: connection.delay
+                ? `Kết nối lại sau ${Math.ceil(connection.delay / 1000)} giây`
+                : 'Đang kết nối lại',
+            offline: 'Mất kết nối',
+            exhausted: 'Không thể kết nối',
+            unauthorized: 'Phiên đăng nhập hết hạn',
+            not_found: 'Kênh realtime không tồn tại'
+        };
+
+        status.dataset.state = state;
+        const label = status.querySelector('.realtime-status__text');
+        if (label) label.textContent = labels[state] || labels.offline;
+    }
+
     // Initialize Dashboard WebSocket when page loads
     document.addEventListener('DOMContentLoaded', function () {
         // Load labels for filter dropdown
@@ -1790,13 +2031,23 @@
             const dashboardWS = new DashboardWebSocketClient({
                 onNewConversation: (conversation) => {
                     console.log('🆕 New conversation:', conversation);
-                    // Có thể thêm notification hoặc cập nhật UI
                     showNotification(`Cuộc hội thoại mới: ${conversation.session_id}`, 'info');
+                    refreshConversationsList({
+                        highlightSessionId: conversation.session_id,
+                        timestamp: conversation.last_message_at,
+                    });
                 },
                 onNewMessage: (message) => {
                     console.log('New message:', message);
                     // Cập nhật conversation trong danh sách
-                    updateConversationLastMessage(message.session_id, message.ts, message.text);
+                    const conversationFound = updateConversationLastMessage(message.session_id, message.ts, message.text);
+                    if (!conversationFound) {
+                        refreshConversationsList({
+                            highlightSessionId: message.session_id,
+                            timestamp: message.ts,
+                            messageText: message.text,
+                        });
+                    }
                     if (message.direction === 'in') {
                         if (message.session_id !== currentSessionId) {
                             incrementUnreadCount(message.session_id, 1);
@@ -1808,21 +2059,32 @@
                         appendRealtimeMessage(message);
                     }
                 },
-                onConnectionChange: (connected) => {
+                onConnectionChange: (connected, connection) => {
                     console.log('🔌 Dashboard WebSocket connection changed:', connected);
-                    // Có thể hiển thị connection status
+                    updateDashboardRealtimeStatus(connected, connection);
                 },
                 onError: (error) => {
                     console.error('❌ Dashboard WebSocket error:', error);
                 }
             });
 
+            // Kênh gửi cho composer-typing.js: panel chat trong dashboard chỉ có
+            // socket dashboard, consumer sẽ chuyển tiếp sang group của hội thoại.
+            window.ChatRealtime = {
+                send: function (payload) {
+                    return dashboardWS.send(payload);
+                },
+                getSessionId: function () {
+                    return currentSessionId || '';
+                }
+            };
+
             // Connect WebSocket
             dashboardWS.connect();
 
             // Disconnect when leaving page
             window.addEventListener('beforeunload', function () {
-                dashboardWS.disconnect();
+                dashboardWS.destroy();
             });
         }
     });
@@ -1839,12 +2101,15 @@
         notification.className = `notification notification-${type}`;
         notification.setAttribute('role', 'status');
         notification.setAttribute('aria-live', 'polite');
-        notification.innerHTML = `
-        <div style="display: flex; align-items: center; gap: 0.5rem;">
-            <span>${type === 'info' ? 'ℹ️' : type === 'success' ? '✅' : '❌'}</span>
-            <span>${message}</span>
-        </div>
-    `;
+        const body = document.createElement('div');
+        body.style.cssText = 'display: flex; align-items: center; gap: 0.5rem;';
+        const marker = document.createElement('span');
+        marker.textContent = type === 'info' ? 'Info' : type === 'success' ? 'OK' : 'Lỗi';
+        const text = document.createElement('span');
+        text.textContent = message;
+        body.appendChild(marker);
+        body.appendChild(text);
+        notification.appendChild(body);
 
         // Style notification
         notification.style.cssText = `
@@ -1919,7 +2184,7 @@
         if (conversationItem) {
             const timeElement = conversationItem.querySelector('.conversation-time');
             if (timeElement) {
-                const date = new Date(timestamp);
+                const date = timestamp ? new Date(timestamp) : new Date();
                 timeElement.textContent = date.toLocaleString('vi-VN', {
                     day: '2-digit',
                     month: '2-digit',
@@ -1953,7 +2218,9 @@
             setTimeout(() => {
                 conversationItem.style.backgroundColor = '';
             }, 2000);
+            return true;
         }
+        return false;
     }
 
     function appendRealtimeMessage(message) {
@@ -1979,6 +2246,14 @@
         if (displayedMessageIds.has(dedupKey)) {
             return;
         }
+
+        // Tin này chính là tin mình vừa gửi (bubble optimistic đang chờ id)?
+        // Gắn id vào bubble đó thay vì append thêm một bubble nữa.
+        if (window.ChatThread && window.ChatThread.claimPending(message)) {
+            displayedMessageIds.add(dedupKey);
+            return;
+        }
+
         displayedMessageIds.add(dedupKey);
 
         const direction = message.direction || 'out';
@@ -2038,7 +2313,7 @@
         }
 
         if (isAgent) {
-            return '👤 Nhân viên';
+            return 'Nhân viên';
         }
 
         const channel = (message.channel || '').toLowerCase();
@@ -2047,7 +2322,7 @@
             return channelPill.textContent.trim();
         }
 
-        return '🤖 Bot';
+        return 'Bot';
     }
 
     function updateMessageCount() {
@@ -2055,7 +2330,7 @@
         const messagesBody = document.querySelector('.message-scroll');
         if (countEl && messagesBody) {
             const total = messagesBody.querySelectorAll('.message').length;
-            countEl.textContent = '💬 ' + total + ' tin nhắn';
+            countEl.textContent = total + ' tin nhắn';
         }
     }
 
@@ -2127,7 +2402,7 @@
 
             if (shouldBypassThrottle) {
                 console.log('Auto-syncing Facebook conversations...');
-                fetch('/facebook/sync-conversations/', {
+                dashboardRequestJson('/facebook/sync-conversations/', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -2139,7 +2414,6 @@
                         sync_profiles: true
                     })
                 })
-                    .then(response => response.json())
                     .then(data => {
                         if (data.success) {
                             console.log('Facebook sync completed, reloading...');
@@ -2158,14 +2432,13 @@
             }
 
             console.log('🔄 Auto-syncing Facebook profiles...');
-            fetch('/facebook/sync-profiles/?force=false', {
+            dashboardRequestJson('/facebook/sync-profiles/?force=false', {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json',
                     'X-CSRFToken': '{{ csrf_token }}'
                 }
             })
-                .then(response => response.json())
                 .then(data => {
                     if (data.success && data.data && data.data.updated > 0) {
                         console.log('✅ Synced ' + data.data.updated + ' profiles, reloading...');
@@ -2229,14 +2502,14 @@
 
         // Persist in localStorage
         try {
-            localStorage.setItem('dashboard_header_collapsed', isCollapsed ? '1' : '0');
+            localStorage.setItem('dashboard_header_collapsed_v2', isCollapsed ? '1' : '0');
         } catch (e) { /* ignore */ }
     }
 
     // Restore saved state on load
     (function restoreDashboardHeaderState() {
         try {
-            const saved = localStorage.getItem('dashboard_header_collapsed');
+            const saved = localStorage.getItem('dashboard_header_collapsed_v2');
             if (saved === '1') {
                 toggleDashboardHeader();
             }

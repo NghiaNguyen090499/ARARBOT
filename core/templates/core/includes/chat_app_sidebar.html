@@ -1,0 +1,58 @@
+<aside class="chat-app-sidebar" aria-label="Điều hướng chính">
+    <a href="/" class="chat-sidebar-brand" aria-label="ARARBOT">
+        <span class="chat-sidebar-logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24" focusable="false">
+                <path d="M4.75 4h14.5A2.75 2.75 0 0 1 22 6.75v7.5A2.75 2.75 0 0 1 19.25 17H9.68l-4.48 3.36A.75.75 0 0 1 4 19.76V6.75A2.75 2.75 0 0 1 6.75 4h-2Zm2 1.5A1.25 1.25 0 0 0 5.5 6.75v11.5l3.46-2.6a.75.75 0 0 1 .45-.15h9.84a1.25 1.25 0 0 0 1.25-1.25v-7.5a1.25 1.25 0 0 0-1.25-1.25H6.75Z"></path>
+            </svg>
+        </span>
+    </a>
+
+    <nav class="chat-sidebar-nav">
+        <a href="/" class="chat-sidebar-link {% if request.path == '/' %}active{% endif %}" title="Hội thoại" aria-label="Hội thoại"{% if request.path == '/' %} aria-current="page"{% endif %}>
+            <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
+                <path d="M4 5.75A2.75 2.75 0 0 1 6.75 3h10.5A2.75 2.75 0 0 1 20 5.75v7.5A2.75 2.75 0 0 1 17.25 16H9.81l-4.28 3.28A.75.75 0 0 1 4 18.69V5.75Z"></path>
+            </svg>
+            <span>Hội thoại</span>
+        </a>
+        <a href="{% url 'statistics' %}" class="chat-sidebar-link {% if request.path == '/statistics/' %}active{% endif %}" title="Thống kê" aria-label="Thống kê"{% if request.path == '/statistics/' %} aria-current="page"{% endif %}>
+            <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
+                <path d="M5.75 4A1.75 1.75 0 0 0 4 5.75v12.5C4 19.22 4.78 20 5.75 20h12.5A1.75 1.75 0 0 0 20 18.25V5.75A1.75 1.75 0 0 0 18.25 4H5.75Zm1.5 11.25A.75.75 0 0 1 8 14.5h.5V9.75a.75.75 0 0 1 1.5 0v4.75h1V7.75a.75.75 0 0 1 1.5 0v6.75h1v-3a.75.75 0 0 1 1.5 0v3h.5a.75.75 0 0 1 0 1.5H8a.75.75 0 0 1-.75-.75Z"></path>
+            </svg>
+            <span>Thống kê</span>
+        </a>
+        <a href="{% url 'kpi_dashboard' %}" class="chat-sidebar-link {% if request.path == '/kpi-dashboard/' %}active{% endif %}" title="KPI" aria-label="KPI"{% if request.path == '/kpi-dashboard/' %} aria-current="page"{% endif %}>
+            <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
+                <path d="M4.75 4A1.75 1.75 0 0 0 3 5.75v12.5C3 19.22 3.78 20 4.75 20h14.5A1.75 1.75 0 0 0 21 18.25V5.75A1.75 1.75 0 0 0 19.25 4H4.75Zm.75 3.25a.75.75 0 0 1 .75-.75h3.5a.75.75 0 0 1 0 1.5h-3.5a.75.75 0 0 1-.75-.75Zm0 3.5a.75.75 0 0 1 .75-.75h6.5a.75.75 0 0 1 0 1.5h-6.5a.75.75 0 0 1-.75-.75ZM15 8a1 1 0 1 1 2 0v6.5a1 1 0 1 1-2 0V8Zm3 3a1 1 0 1 1 2 0v3.5a1 1 0 1 1-2 0V11Z"></path>
+            </svg>
+            <span>KPI</span>
+        </a>
+        <a href="{% url 'flowise_intents' %}" class="chat-sidebar-link {% if '/flowise-intents/' in request.path %}active{% endif %}" title="Intent" aria-label="Intent Review"{% if '/flowise-intents/' in request.path %} aria-current="page"{% endif %}>
+            <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
+                <path d="M12 3.5A8.5 8.5 0 1 0 12 20.5 8.5 8.5 0 0 0 12 3.5Zm0 1.5a7 7 0 1 1 0 14 7 7 0 0 1 0-14Zm-3.5 6A1.5 1.5 0 1 0 8.5 8a1.5 1.5 0 0 0 0 3Zm7 0A1.5 1.5 0 1 0 15.5 8a1.5 1.5 0 0 0 0 3Zm-6.66 3a.75.75 0 0 0-.68 1.07 4.25 4.25 0 0 0 7.68 0A.75.75 0 0 0 14.16 14H8.84Z"></path>
+            </svg>
+            <span>Intent</span>
+        </a>
+        <a href="{% url 'sales_dashboard' %}" class="chat-sidebar-link {% if '/sales/' in request.path %}active{% endif %}" title="Sales" aria-label="Sales"{% if '/sales/' in request.path %} aria-current="page"{% endif %}>
+            <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
+                <path d="M12 3.75a.75.75 0 0 1 .75.75v.69c1.89.27 3.25 1.41 3.25 3.06a.75.75 0 0 1-1.5 0c0-.8-.81-1.56-2.25-1.77v4.03C14.53 10.87 16 12.1 16 14c0 1.93-1.58 3.21-3.75 3.49v.76a.75.75 0 0 1-1.5 0v-.77C8.55 17.18 7 15.84 7 13.75a.75.75 0 0 1 1.5 0c0 1.24.95 2.16 2.25 2.36V12C8.48 11.99 7 10.84 7 8.94c0-1.87 1.45-3.09 3.75-3.39V4.5a.75.75 0 0 1 .75-.75Z"></path>
+            </svg>
+            <span>Sales</span>
+        </a>
+        <a href="{% url 'bot_settings' %}" class="chat-sidebar-link {% if request.path == '/settings/' %}active{% endif %}" title="Cài đặt" aria-label="Cài đặt"{% if request.path == '/settings/' %} aria-current="page"{% endif %}>
+            <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
+                <path d="M10.6 3.18a1.75 1.75 0 0 1 2.8 0l.55.74a1.75 1.75 0 0 0 1.81.65l.91-.21a1.75 1.75 0 0 1 1.97 1.98l-.21.9a1.75 1.75 0 0 0 .65 1.81l.75.56a1.75 1.75 0 0 1 0 2.79l-.75.56a1.75 1.75 0 0 0-.65 1.81l.21.9a1.75 1.75 0 0 1-1.97 1.98l-.91-.22a1.75 1.75 0 0 0-1.81.65l-.55.75a1.75 1.75 0 0 1-2.8 0l-.55-.75a1.75 1.75 0 0 0-1.81-.65l-.91.22a1.75 1.75 0 0 1-1.97-1.98l.21-.9a1.75 1.75 0 0 0-.65-1.81l-.75-.56a1.75 1.75 0 0 1 0-2.79l.75-.56a1.75 1.75 0 0 0 .65-1.81l-.21-.9A1.75 1.75 0 0 1 7.33 4.36l.91.21a1.75 1.75 0 0 0 1.81-.65l.55-.74ZM12 15.25a3.25 3.25 0 1 0 0-6.5 3.25 3.25 0 0 0 0 6.5Z"></path>
+            </svg>
+            <span>Cài đặt</span>
+        </a>
+    </nav>
+
+    {% if user.is_authenticated %}
+    <form method="post" action="{% url 'logout' %}" class="chat-sidebar-logout">
+        {% csrf_token %}
+        <button type="submit" class="chat-sidebar-link" title="Đăng xuất" aria-label="Đăng xuất">
+            <span class="chat-sidebar-user">{{ user.get_full_name|default:user.username|first|upper }}</span>
+            <span>Đăng xuất</span>
+        </button>
+    </form>
+    {% endif %}
+</aside>

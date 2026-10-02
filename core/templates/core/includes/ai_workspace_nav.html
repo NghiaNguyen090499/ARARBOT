@@ -1,0 +1,18 @@
+<nav class="ai-workspace-nav" aria-label="Điều hướng Bot và AI">
+    <div class="ai-workspace-nav__group">
+        <span class="ai-workspace-nav__label">Workspace</span>
+        <a href="{% url 'bot_ai_hub' %}" class="{% if request.path == '/bot-ai/' %}active{% endif %}">Tổng quan</a>
+    </div>
+    <div class="ai-workspace-nav__group">
+        <span class="ai-workspace-nav__label">Xây dựng</span>
+        <a href="{% url 'bot_settings' %}" class="{% if request.path == '/settings/' %}active{% endif %}">Bot</a>
+        <a href="{% url 'knowledge_hub' %}" class="{% if request.path == '/knowledge/' %}active{% endif %}">Tri thức</a>
+        <a href="{% url 'intent_studio' %}" class="{% if '/intent-studio/' in request.path %}active{% endif %}">Ý định</a>
+        <a href="{% url 'automation_hub' %}" class="{% if request.path == '/automations/' %}active{% endif %}">Tự động hoá</a>
+    </div>
+    <div class="ai-workspace-nav__group">
+        <span class="ai-workspace-nav__label">Đánh giá</span>
+        <a href="{% url 'flowise_intents' %}" class="{% if '/flowise-intents/' in request.path %}active{% endif %}">Nhận diện</a>
+        <a href="{% url 'flowise_logs' %}" class="{% if '/flowise-logs/' in request.path %}active{% endif %}">Nhật ký AI</a>
+    </div>
+</nav>

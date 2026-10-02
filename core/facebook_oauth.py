@@ -10,15 +10,48 @@ from django.utils import timezone
 from datetime import timedelta
 
 
+DEFAULT_WEBHOOK_SUBSCRIBED_FIELDS = (
+    'messages',
+    'message_echoes',
+    'messaging_postbacks',
+    'message_template_status_update',
+)
+
+
+def get_facebook_graph_api_version():
+    version = str(getattr(settings, 'FACEBOOK_GRAPH_API_VERSION', 'v25.0') or 'v25.0').strip()
+    return version if version.startswith('v') else f'v{version}'
+
+
+def facebook_graph_url(path):
+    return f"https://graph.facebook.com/{get_facebook_graph_api_version()}/{str(path).lstrip('/')}"
+
+
+def facebook_dialog_url(path):
+    return f"https://www.facebook.com/{get_facebook_graph_api_version()}/{str(path).lstrip('/')}"
+
+
 class FacebookOAuthClient:
     """
     Facebook OAuth 2.0 Client
     Handles authorization flow and token management
     """
     
-    # Facebook OAuth endpoints
-    AUTHORIZE_URL = 'https://www.facebook.com/v19.0/dialog/oauth'
-    TOKEN_URL = 'https://graph.facebook.com/v19.0/oauth/access_token'
+    DEFAULT_PAGE_MESSAGING_SCOPES = (
+        'public_profile',
+        'pages_show_list',
+        'pages_manage_metadata',
+        'pages_messaging',
+    )
+
+    GRANULAR_PAGE_SCOPES = {
+        'pages_show_list',
+        'pages_manage_metadata',
+        'pages_messaging',
+        'pages_read_engagement',
+        'pages_read_user_content',
+        'pages_utility_messaging',
+    }
     
     def __init__(self, app_id, app_secret, redirect_uri=None):
         """
@@ -76,15 +109,20 @@ class FacebookOAuthClient:
         if state is None:
             state = secrets.token_urlsafe(32)
         
+        scopes = getattr(settings, 'FACEBOOK_OAUTH_SCOPES', self.DEFAULT_PAGE_MESSAGING_SCOPES)
+        if isinstance(scopes, str):
+            scopes = [scope.strip() for scope in scopes.split(',')]
+        scopes = [str(scope).strip() for scope in scopes if str(scope).strip()]
+
         params = {
             'client_id': self.app_id,
             'redirect_uri': self.redirect_uri,
             'state': state,
-            'scope': 'pages_show_list,pages_messaging,pages_read_engagement,pages_read_user_content',
+            'scope': ','.join(scopes),
             'response_type': 'code',
         }
         
-        url = f"{self.AUTHORIZE_URL}?{urlencode(params)}"
+        url = f"{facebook_dialog_url('dialog/oauth')}?{urlencode(params)}"
         return url, state
     
     def exchange_code_for_token(self, code):
@@ -109,7 +147,7 @@ class FacebookOAuthClient:
                 'code': code,
             }
             
-            response = requests.get(self.TOKEN_URL, params=params, timeout=10)
+            response = requests.get(facebook_graph_url('oauth/access_token'), params=params, timeout=10)
             
             if response.status_code == 200:
                 data = response.json()
@@ -159,7 +197,7 @@ class FacebookOAuthClient:
         
         try:
             response = requests.get(
-                'https://graph.facebook.com/v19.0/me/accounts',
+                facebook_graph_url('me/accounts'),
                 params={'access_token': access_token},
                 timeout=10
             )
@@ -196,6 +234,188 @@ class FacebookOAuthClient:
                 'error': str(e)
             }
 
+    def debug_user_token(self, access_token):
+        """
+        Inspect a user token and return token metadata, including granular page targets.
+
+        Facebook can grant a page in granular permissions without returning that page
+        from /me/accounts. The debug_token endpoint exposes those target page IDs.
+        """
+        import logging
+        logger = logging.getLogger(__name__)
+
+        try:
+            response = requests.get(
+                facebook_graph_url('debug_token'),
+                params={
+                    'input_token': access_token,
+                    'access_token': f'{self.app_id}|{self.app_secret}',
+                },
+                timeout=10,
+            )
+
+            try:
+                data = response.json()
+            except ValueError:
+                data = {'raw': response.text[:200]}
+
+            if response.status_code == 200 and 'error' not in data:
+                return {
+                    'success': True,
+                    'data': data.get('data') or {},
+                }
+
+            error_msg = data.get('error', {}).get('message') if isinstance(data.get('error'), dict) else data
+            logger.warning(
+                'Failed to debug Facebook user token: status=%s response=%s',
+                response.status_code,
+                data,
+            )
+            return {
+                'success': False,
+                'error': error_msg or f'HTTP {response.status_code}',
+            }
+        except Exception as e:
+            logger.warning('Exception in debug_user_token: %s', e)
+            return {
+                'success': False,
+                'error': str(e),
+            }
+
+    def get_pages_from_granular_scopes(self, access_token):
+        """
+        Fetch pages listed in debug_token granular_scopes target_ids.
+
+        This fills the gap where a user ticks a Page in Meta's granular permissions
+        dialog but Facebook does not include that Page in /me/accounts.
+        """
+        import logging
+        logger = logging.getLogger(__name__)
+
+        debug_response = self.debug_user_token(access_token)
+        if not debug_response.get('success'):
+            return {
+                'success': False,
+                'error': debug_response.get('error') or 'Failed to inspect token',
+                'pages': [],
+                'target_ids': [],
+            }
+
+        token_data = debug_response.get('data') or {}
+        granular_scopes = token_data.get('granular_scopes') or []
+        target_ids = []
+        seen_target_ids = set()
+
+        for scope_data in granular_scopes:
+            if not isinstance(scope_data, dict):
+                continue
+            scope_name = scope_data.get('scope')
+            if scope_name not in self.GRANULAR_PAGE_SCOPES:
+                continue
+            for target_id in scope_data.get('target_ids') or []:
+                target_id = str(target_id).strip()
+                if target_id and target_id not in seen_target_ids:
+                    seen_target_ids.add(target_id)
+                    target_ids.append(target_id)
+
+        if not target_ids:
+            return {
+                'success': True,
+                'pages': [],
+                'target_ids': [],
+                'failed_targets': [],
+            }
+
+        pages = []
+        failed_targets = []
+        for target_id in target_ids:
+            try:
+                response = requests.get(
+                    facebook_graph_url(target_id),
+                    params={
+                        'fields': 'id,name,access_token',
+                        'access_token': access_token,
+                    },
+                    timeout=10,
+                )
+                try:
+                    data = response.json()
+                except ValueError:
+                    data = {'raw': response.text[:200]}
+
+                if response.status_code == 200 and 'error' not in data:
+                    if data.get('id'):
+                        pages.append(data)
+                    else:
+                        failed_targets.append({
+                            'target_id': target_id,
+                            'error': 'Missing page id in response',
+                        })
+                    continue
+
+                error_msg = data.get('error', {}).get('message') if isinstance(data.get('error'), dict) else data
+                failed_targets.append({
+                    'target_id': target_id,
+                    'error': error_msg or f'HTTP {response.status_code}',
+                })
+            except Exception as e:
+                failed_targets.append({
+                    'target_id': target_id,
+                    'error': str(e),
+                })
+
+        if failed_targets:
+            logger.warning('Failed to fetch some granular Facebook pages: %s', failed_targets)
+
+        return {
+            'success': True,
+            'pages': pages,
+            'target_ids': target_ids,
+            'failed_targets': failed_targets,
+        }
+
+    def subscribe_page_to_webhooks(self, page_id, page_access_token, fields=None):
+        """
+        Subscribe this app to Page webhook fields required for Messenger realtime.
+        """
+        import logging
+        logger = logging.getLogger(__name__)
+
+        subscribed_fields = fields or DEFAULT_WEBHOOK_SUBSCRIBED_FIELDS
+        try:
+            response = requests.post(
+                facebook_graph_url(f'{page_id}/subscribed_apps'),
+                data={
+                    'subscribed_fields': ','.join(subscribed_fields),
+                    'access_token': page_access_token,
+                },
+                timeout=15,
+            )
+            try:
+                data = response.json()
+            except ValueError:
+                data = {'raw': response.text[:200]}
+
+            if response.status_code == 200 and data.get('success'):
+                logger.info('Subscribed Facebook Page %s to webhook fields=%s', page_id, subscribed_fields)
+                return {'success': True, 'fields': list(subscribed_fields)}
+
+            error_msg = data.get('error', {}).get('message') if isinstance(data.get('error'), dict) else data
+            logger.warning(
+                'Failed to subscribe Facebook Page %s to webhooks: status=%s response=%s',
+                page_id,
+                response.status_code,
+                data,
+            )
+            return {
+                'success': False,
+                'error': error_msg or f'HTTP {response.status_code}',
+                'response': data,
+            }
+        except Exception as e:
+            logger.warning('Exception subscribing Facebook Page %s to webhooks: %s', page_id, e)
+            return {'success': False, 'error': str(e)}
+
 
     def get_user_permissions(self, access_token):
         """
@@ -212,7 +432,7 @@ class FacebookOAuthClient:
         
         try:
             response = requests.get(
-                'https://graph.facebook.com/v19.0/me/permissions',
+                facebook_graph_url('me/permissions'),
                 params={'access_token': access_token},
                 timeout=10
             )
@@ -312,22 +532,87 @@ def create_or_update_page_from_oauth(app_id, app_secret, code, page_id=None, use
             return None, 'User access token is None after exchange'
         
         logger.info(f'User access token obtained successfully, expires_in={expires_in}')
+
+        oauth_user = {}
+        try:
+            user_response = requests.get(
+                facebook_graph_url('me'),
+                params={'fields': 'id,name', 'access_token': user_access_token},
+                timeout=10
+            )
+            if user_response.status_code == 200:
+                oauth_user = user_response.json()
+            else:
+                logger.warning(
+                    'Could not fetch Facebook OAuth user profile: status=%s response=%s',
+                    user_response.status_code,
+                    user_response.text[:200],
+                )
+        except Exception as user_error:
+            logger.warning('Could not fetch Facebook OAuth user profile: %s', user_error)
         
-        # Get user's pages
+        # Get user's pages from both /me/accounts and granular permission targets.
+        # Meta can expose a ticked Page only through debug_token.granular_scopes.
         logger.info('Getting user pages...')
         pages_response = oauth_client.get_user_pages(user_access_token)
-        
-        if not pages_response.get('success'):
-            error_msg = pages_response.get('error') or 'Failed to get pages'
-            logger.error(f'Failed to get pages: {error_msg}')
-            return None, f'Failed to get pages: {error_msg}'
-        
-        pages = pages_response.get('pages', [])
+
+        account_pages = []
+        pages_error = None
+        if pages_response.get('success'):
+            account_pages = pages_response.get('pages', [])
+        else:
+            pages_error = pages_response.get('error') or 'Failed to get pages'
+            logger.warning(f'Failed to get pages from me/accounts: {pages_error}')
+
+        granular_pages_response = oauth_client.get_pages_from_granular_scopes(user_access_token)
+        granular_pages = []
+        granular_target_ids = []
+        granular_failed_targets = []
+        if granular_pages_response.get('success'):
+            granular_pages = granular_pages_response.get('pages', [])
+            granular_target_ids = granular_pages_response.get('target_ids', [])
+            granular_failed_targets = granular_pages_response.get('failed_targets', [])
+        else:
+            logger.warning(
+                'Could not get granular Facebook Page targets: %s',
+                granular_pages_response.get('error'),
+            )
+
+        pages = []
+        pages_by_id = {}
+        for source_pages in (account_pages, granular_pages):
+            for page_data in source_pages:
+                current_page_id = str(page_data.get('id') or '').strip()
+                if not current_page_id:
+                    continue
+                existing_page = pages_by_id.get(current_page_id)
+                if existing_page:
+                    if page_data.get('access_token') and not existing_page.get('access_token'):
+                        existing_page['access_token'] = page_data.get('access_token')
+                    if page_data.get('name') and not existing_page.get('name'):
+                        existing_page['name'] = page_data.get('name')
+                    continue
+
+                merged_page = dict(page_data)
+                pages_by_id[current_page_id] = merged_page
+                pages.append(merged_page)
+
+        if not pages and pages_error:
+            logger.error(f'Failed to get pages: {pages_error}')
+            return None, f'Failed to get pages: {pages_error}'
+
         if not pages:
             logger.error('No pages found for user')
             return None, 'No pages found. Please make sure you have at least one Facebook Page.'
 
-        logger.info(f'Found {len(pages)} Facebook Page(s) for user: {[p.get("name", p.get("id")) for p in pages]}')
+        logger.info(
+            'Found %s Facebook Page(s) for user: %s (me/accounts=%s, granular=%s, granular_targets=%s)',
+            len(pages),
+            [p.get('name', p.get('id')) for p in pages],
+            len(account_pages),
+            len(granular_pages),
+            len(granular_target_ids),
+        )
 
         # Get user permissions
         logger.info('Getting user permissions...')
@@ -364,11 +649,19 @@ def create_or_update_page_from_oauth(app_id, app_secret, code, page_id=None, use
             if not current_page_id:
                 logger.warning('Skipping page with missing ID')
                 continue
+            if not page_access_token:
+                logger.warning('Skipping page %s because no page access token was returned', current_page_id)
+                skipped_pages.append({
+                    'page_id': current_page_id,
+                    'page_name': page_name or current_page_id,
+                    'reason': 'Missing page access token',
+                })
+                continue
 
             # Get page picture
             try:
                 picture_response = requests.get(
-                    f'https://graph.facebook.com/v19.0/{current_page_id}/picture',
+                    facebook_graph_url(f'{current_page_id}/picture'),
                     params={'access_token': page_access_token, 'redirect': 'false'},
                     timeout=10
                 )
@@ -414,6 +707,12 @@ def create_or_update_page_from_oauth(app_id, app_secret, code, page_id=None, use
                         'metadata': {
                             'pages_count': len(pages),
                             'total_pages_available': len(pages),
+                            'account_pages_count': len(account_pages),
+                            'granular_pages_count': len(granular_pages),
+                            'granular_page_target_ids_count': len(granular_target_ids),
+                            'granular_failed_targets_count': len(granular_failed_targets),
+                            'oauth_user_id': oauth_user.get('id', ''),
+                            'oauth_user_name': oauth_user.get('name', ''),
                             'granted_permissions': granted_permissions,
                             'declined_permissions': declined_permissions,
                         },
@@ -422,6 +721,22 @@ def create_or_update_page_from_oauth(app_id, app_secret, code, page_id=None, use
                 )
                 action = 'Created' if created else 'Updated'
                 logger.info(f'✅ {action} Page successfully: page_id={page_obj.page_id}, name={page_obj.page_name}, company={page_obj.company.name if page_obj.company else "N/A"}')
+
+                subscribe_result = oauth_client.subscribe_page_to_webhooks(
+                    current_page_id,
+                    page_access_token,
+                )
+                metadata = page_obj.metadata or {}
+                metadata['webhook_subscription'] = {
+                    'success': bool(subscribe_result.get('success')),
+                    'fields': subscribe_result.get('fields') or list(DEFAULT_WEBHOOK_SUBSCRIBED_FIELDS),
+                    'updated_at': timezone.now().isoformat(),
+                }
+                if not subscribe_result.get('success'):
+                    metadata['webhook_subscription']['error'] = str(subscribe_result.get('error') or 'Unknown error')[:300]
+                page_obj.metadata = metadata
+                page_obj.save(update_fields=['metadata'])
+
                 processed_pages.append(page_obj)
             except Exception as db_error:
                 error_str = str(db_error)
@@ -437,8 +752,11 @@ def create_or_update_page_from_oauth(app_id, app_secret, code, page_id=None, use
 
         if not processed_pages:
             if skipped_pages:
-                skipped_info = ', '.join([f"{p['page_name']} ({p['page_id']})" for p in skipped_pages])
-                return None, f'No new Facebook Pages were connected. The following pages already exist: {skipped_info}. Please try connecting a different page.'
+                skipped_info = ', '.join([
+                    f"{p['page_name']} ({p['page_id']}): {p.get('reason', 'Skipped')}"
+                    for p in skipped_pages
+                ])
+                return None, f'No Facebook Pages were connected. Skipped pages: {skipped_info}.'
             return None, 'No Facebook Pages were connected. Please check permissions and try again.'
 
         # Log summary

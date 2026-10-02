@@ -230,7 +230,26 @@ def analyze_flowise_log(question, response_text, response_status, is_error, erro
     return list(flags), summary
 
 
-def save_flowise_log(session_id, question, response_data, response_status=200, 
+def _company_id_for_session(session_id):
+    """
+    Công ty sở hữu log, suy từ hội thoại cùng session.
+
+    Trả ``None`` khi không tra được — log vẫn được lưu để debug nhưng sẽ không
+    hiện trên UI của bất kỳ công ty nào (fail-closed), thay vì rơi về công ty
+    mặc định và lộ dữ liệu sang tenant khác.
+    """
+    if not session_id:
+        return None
+    from core.models import Conversation
+
+    return (
+        Conversation.objects.filter(session_id=session_id)
+        .values_list('company_id', flat=True)
+        .first()
+    )
+
+
+def save_flowise_log(session_id, question, response_data, response_status=200,
                      response_time_ms=0, is_error=False, error_message=''):
     """
     Lưu Flowise execution log vào database
@@ -310,6 +329,7 @@ def save_flowise_log(session_id, question, response_data, response_status=200,
 
         # Create log entry
         log = FlowiseLog.objects.create(
+            company_id=_company_id_for_session(session_id),
             session_id=session_id or '',
             zalo_user_id=zalo_user_id,
             channel=channel,

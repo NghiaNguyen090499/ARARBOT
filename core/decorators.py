@@ -2,14 +2,34 @@
 Custom decorators for authentication and authorization
 """
 from functools import wraps
+import hashlib
 import logging
 from django.http import JsonResponse
+from django.middleware.csrf import CsrfViewMiddleware
 from django.views.decorators.csrf import csrf_exempt
 from django.core.cache import cache
 from django.conf import settings
 from .models import ApiToken
 
 logger = logging.getLogger(__name__)
+
+
+def _validate_authenticated_session(request, view_func):
+    """Allow same-origin dashboard calls to use the logged-in session plus CSRF."""
+    user = getattr(request, 'user', None)
+    if not user or not user.is_authenticated:
+        return False, None
+
+    if request.method not in ('GET', 'HEAD', 'OPTIONS', 'TRACE'):
+        csrf_check = CsrfViewMiddleware(lambda req: None)
+        csrf_failure = csrf_check.process_view(request, view_func, (), {})
+        if csrf_failure is not None:
+            return False, JsonResponse({
+                'ok': False,
+                'error': 'CSRF verification failed'
+            }, status=403)
+
+    return True, None
 
 
 def require_bearer_token(view_func):
@@ -21,8 +41,20 @@ def require_bearer_token(view_func):
     @csrf_exempt  # API endpoints don't need CSRF
     def wrapped_view(request, *args, **kwargs):
         auth_header = request.headers.get('Authorization', '')
-        
+
+        def allow_session_fallback():
+            is_valid_session, csrf_error = _validate_authenticated_session(request, view_func)
+            if csrf_error is not None:
+                return csrf_error
+            if is_valid_session:
+                request.api_token = None
+                return view_func(request, *args, **kwargs)
+            return None
+
         if not auth_header.startswith('Bearer '):
+            session_response = allow_session_fallback()
+            if session_response is not None:
+                return session_response
             return JsonResponse({
                 'ok': False,
                 'error': 'Missing or invalid Authorization header'
@@ -30,13 +62,17 @@ def require_bearer_token(view_func):
         
         token = auth_header[7:].strip()  # Remove 'Bearer ' prefix
         if not token:
+            session_response = allow_session_fallback()
+            if session_response is not None:
+                return session_response
             return JsonResponse({
                 'ok': False,
                 'error': 'Missing bearer token'
             }, status=401)
         
-        token_cache_key = f"api_token:active:{token}"
-        invalid_cache_key = f"api_token:invalid:{token}"
+        token_digest = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        token_cache_key = f"api_token:active:{token_digest}"
+        invalid_cache_key = f"api_token:invalid:{token_digest}"
 
         if cache.get(invalid_cache_key):
             return JsonResponse({
@@ -57,6 +93,9 @@ def require_bearer_token(view_func):
                 cache.set(token_cache_key, str(api_token.id), timeout=60)
             except ApiToken.DoesNotExist:
                 cache.set(invalid_cache_key, 1, timeout=30)
+                session_response = allow_session_fallback()
+                if session_response is not None:
+                    return session_response
                 return JsonResponse({
                     'ok': False,
                     'error': 'Invalid or inactive token'
@@ -134,8 +173,8 @@ def rate_limit(key_prefix: str, limit: int = 60, period: int = 60, identity_gett
                 remaining = max(0, limit - int(current))
                 response['X-RateLimit-Limit'] = str(limit)
                 response['X-RateLimit-Remaining'] = str(remaining)
-            except Exception:
-                pass
+            except Exception as header_exc:
+                logger.debug("Could not attach rate limit headers: %s", header_exc)
             return response
 
         return wrapped_view

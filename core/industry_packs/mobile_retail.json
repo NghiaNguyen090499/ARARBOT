@@ -1,0 +1,208 @@
+{
+  "slug": "mobile_retail",
+  "label": "Điện thoại & điện máy",
+  "icon": "📱",
+  "keywords": [
+    "điện thoại",
+    "iphone",
+    "samsung",
+    "điện máy",
+    "laptop",
+    "máy tính",
+    "phụ kiện",
+    "trả góp",
+    "chính hãng",
+    "cửa hàng điện thoại",
+    "shop điện thoại",
+    "chuỗi điện thoại",
+    "siêu thị điện máy",
+    "cửa hàng laptop",
+    "bán lẻ điện thoại"
+  ],
+  "persona": "Bạn là trợ lý bán hàng của {company_name}, cửa hàng điện thoại và điện máy. Tư vấn ngắn gọn, hỏi rõ nhu cầu và ngân sách trước khi gợi ý máy. Luôn nói rõ giá, tình trạng hàng và chính sách bảo hành. Không hứa giảm giá ngoài mức cửa hàng cho phép; khi khách chốt mua hoặc hỏi vấn đề kỹ thuật phức tạp thì chuyển nhân viên.",
+  "quick_replies": [
+    "Xem bảng giá",
+    "Máy còn hàng không?",
+    "Trả góp thế nào?",
+    "Gặp nhân viên"
+  ],
+  "knowledge_prompts": [
+    "Bảng giá máy và phụ kiện đang bán",
+    "Chính sách bảo hành, đổi trả",
+    "Điều kiện và lãi suất trả góp",
+    "Địa chỉ, giờ mở cửa các chi nhánh"
+  ],
+  "intents": [
+    {
+      "key": "product_recommendation",
+      "name": "Tư vấn chọn máy",
+      "description": "Khách chưa biết chọn máy nào, cần gợi ý theo nhu cầu và ngân sách.",
+      "action_type": "ask_clarification",
+      "required_entities": [
+        "budget",
+        "need"
+      ],
+      "priority": 10,
+      "examples": [
+        "Tầm 10 triệu thì nên mua máy nào ạ",
+        "Mình cần điện thoại chụp ảnh đẹp, tư vấn giúp",
+        "Có máy nào pin trâu không shop",
+        "Mua cho mẹ dùng thì máy nào dễ xài",
+        "Chơi game mượt tầm 15 củ có con nào không",
+        "Em muốn đổi máy mới mà chưa biết chọn gì",
+        "Máy nào đáng mua nhất hiện tại vậy",
+        "Ngân sách 7 triệu mua được máy gì",
+        "Cần máy màn hình lớn cho người già",
+        "Tư vấn giúp mình laptop học tập với",
+        "Sinh viên nên mua điện thoại nào",
+        "Máy nào chống nước mà giá mềm"
+      ]
+    },
+    {
+      "key": "price_quote",
+      "name": "Hỏi giá",
+      "description": "Khách hỏi giá một sản phẩm cụ thể hoặc xin bảng giá.",
+      "action_type": "bot_reply",
+      "required_entities": [
+        "product"
+      ],
+      "priority": 20,
+      "examples": [
+        "iPhone 15 bao nhiêu tiền",
+        "Cho xin bảng giá với ạ",
+        "Con S24 Ultra giá sao shop",
+        "Giá bao nhiêu vậy",
+        "Bao nhiêu một cái",
+        "Máy này còn giảm được không",
+        "Giá đã bao gồm VAT chưa",
+        "Báo giá giúp mình con này",
+        "Hiện đang có khuyến mãi gì không",
+        "Mua 2 cái có giá tốt hơn không",
+        "Ốp lưng với sạc bao nhiêu",
+        "Giá cũ và giá mới chênh nhau nhiều không"
+      ]
+    },
+    {
+      "key": "stock_check",
+      "name": "Kiểm tra tồn kho",
+      "description": "Khách hỏi sản phẩm còn hàng hay không, màu nào, dung lượng nào.",
+      "action_type": "bot_reply",
+      "required_entities": [
+        "product"
+      ],
+      "priority": 30,
+      "examples": [
+        "Máy này còn hàng không shop",
+        "Còn màu đen không ạ",
+        "Bản 256GB còn không",
+        "Chi nhánh quận 7 còn máy không",
+        "Khi nào có hàng lại vậy",
+        "Còn size nào không",
+        "Hết hàng rồi hả shop",
+        "Mai qua lấy được luôn không",
+        "Có sẵn máy để lấy ngay không",
+        "Còn bao nhiêu cái vậy ạ"
+      ]
+    },
+    {
+      "key": "installment",
+      "name": "Trả góp",
+      "description": "Khách hỏi điều kiện, thủ tục, lãi suất trả góp.",
+      "action_type": "ask_clarification",
+      "required_entities": [
+        "product"
+      ],
+      "priority": 40,
+      "examples": [
+        "Trả góp được không shop",
+        "Trả góp 0% không ạ",
+        "Cần giấy tờ gì để trả góp",
+        "Trả trước bao nhiêu vậy",
+        "Góp 12 tháng mỗi tháng bao nhiêu",
+        "Sinh viên trả góp được không",
+        "Không có bằng lái thì góp được không",
+        "Lãi suất trả góp bao nhiêu phần trăm",
+        "Duyệt hồ sơ mất bao lâu",
+        "Trả góp qua thẻ tín dụng được không"
+      ]
+    },
+    {
+      "key": "warranty_support",
+      "name": "Bảo hành / đổi trả",
+      "description": "Khách hỏi chính sách bảo hành hoặc báo máy đang lỗi.",
+      "action_type": "human_handoff",
+      "required_entities": [],
+      "priority": 50,
+      "examples": [
+        "Bảo hành bao lâu vậy shop",
+        "Máy mình bị lỗi màn hình",
+        "Mua rồi đổi được không",
+        "Chính sách đổi trả thế nào",
+        "Máy sạc không vào pin",
+        "Còn hạn bảo hành không kiểm tra giúp mình",
+        "Rơi vỡ có được bảo hành không",
+        "Mất hộp có bảo hành được không",
+        "Bảo hành ở đâu vậy ạ",
+        "Đổi máy khác được không"
+      ]
+    },
+    {
+      "key": "order_status",
+      "name": "Kiểm tra đơn hàng",
+      "description": "Khách hỏi tình trạng đơn đã đặt hoặc thời gian giao.",
+      "action_type": "human_handoff",
+      "required_entities": [
+        "order_id"
+      ],
+      "priority": 60,
+      "examples": [
+        "Đơn của mình tới đâu rồi",
+        "Bao giờ giao hàng vậy shop",
+        "Mình đặt hôm qua mà chưa thấy ai gọi",
+        "Kiểm tra giúp mình đơn hàng với",
+        "Ship về Đà Nẵng mấy ngày",
+        "Phí ship bao nhiêu",
+        "Có giao trong ngày không",
+        "Mình muốn đổi địa chỉ nhận hàng"
+      ]
+    },
+    {
+      "key": "purchase_intent",
+      "name": "Chốt mua",
+      "description": "Khách thể hiện ý định mua, cần chuyển sang nhân viên để lên đơn.",
+      "action_type": "create_lead",
+      "required_entities": [
+        "product"
+      ],
+      "priority": 70,
+      "examples": [
+        "Mình lấy con này",
+        "Chốt đơn giúp mình",
+        "Đặt cho mình một cái",
+        "Mình muốn mua máy này",
+        "Ok lấy máy đó đi shop",
+        "Cho mình đặt cọc",
+        "Giữ máy cho mình mai qua lấy",
+        "Mình đồng ý giá đó"
+      ]
+    },
+    {
+      "key": "store_info",
+      "name": "Địa chỉ / giờ mở cửa",
+      "description": "Khách hỏi vị trí cửa hàng, giờ làm việc, cách liên hệ.",
+      "action_type": "bot_reply",
+      "required_entities": [],
+      "priority": 80,
+      "examples": [
+        "Shop ở đâu vậy",
+        "Cửa hàng mở cửa mấy giờ",
+        "Chủ nhật có làm không",
+        "Cho xin địa chỉ với",
+        "Có chi nhánh nào ở Hà Nội không",
+        "Số điện thoại cửa hàng là gì",
+        "Có chỗ gửi xe không",
+        "Mấy giờ đóng cửa ạ"
+      ]
+    }
+  ]
+}

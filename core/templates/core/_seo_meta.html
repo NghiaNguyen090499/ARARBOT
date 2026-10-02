@@ -1,0 +1,24 @@
+{% comment %} ---- Metadata dùng chung cho trang KHÔNG extend core/base.html ----
+   base.html tự dựng khối này bằng block để từng trang override được. Các trang
+   độc lập (pháp lý, dữ liệu) không có cơ chế block đó nên include file này vào
+   thẻ head, truyền biến vào nếu muốn đổi: page_title, page_description,
+   page_locale, page_og_type.
+
+   Giá trị mặc định đến từ core.context_processors.seo.
+{% endcomment %}
+<meta name="description" content="{{ page_description|default:seo_default_description }}">
+<link rel="canonical" href="{{ seo_canonical_url }}">
+
+<meta property="og:type" content="{{ page_og_type|default:'website' }}">
+<meta property="og:site_name" content="{{ seo_site_name }}">
+<meta property="og:locale" content="{{ page_locale|default:seo_locale }}">
+<meta property="og:title" content="{{ page_title|default:seo_default_title }}">
+<meta property="og:description" content="{{ page_description|default:seo_default_description }}">
+<meta property="og:url" content="{{ seo_canonical_url }}">
+{% if seo_default_image %}
+<meta property="og:image" content="{{ seo_default_image }}">
+<meta property="og:image:width" content="{{ seo_default_image_width }}">
+<meta property="og:image:height" content="{{ seo_default_image_height }}">
+{% endif %}
+<meta name="twitter:card" content="{{ seo_twitter_card }}">
+{% if seo_twitter_site %}<meta name="twitter:site" content="{{ seo_twitter_site }}">{% endif %}

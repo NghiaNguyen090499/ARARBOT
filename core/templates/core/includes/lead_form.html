@@ -1,0 +1,85 @@
+{% comment %} ---- Form nhận yêu cầu tư vấn cho trang public ----
+   Dùng trên trang chủ và 10 trang theo lĩnh vực.
+
+   Biến truyền vào (tuỳ chọn):
+     lead_form_industry  slug lĩnh vực; có thì ẩn ô chọn và ghim sẵn giá trị
+     industry_pages      danh sách lĩnh vực để dựng ô chọn khi không ghim
+     lead_form_title     tiêu đề riêng cho từng trang
+
+   Hoạt động không cần JavaScript: khi không có JS, form post thường và view
+   redirect về ?lead=ok. lead-form.js chỉ thêm phần gửi bằng fetch, điền UTM và
+   bắn event chuyển đổi.
+{% endcomment %}
+<form class="lead-form" id="leadForm" method="post" action="{% url 'submit_lead' %}" novalidate>
+    {% csrf_token %}
+    <input type="hidden" name="landing_path" value="{{ request.path }}">
+    <input type="hidden" name="referrer" value="">
+    <input type="hidden" name="utm_source" value="">
+    <input type="hidden" name="utm_medium" value="">
+    <input type="hidden" name="utm_campaign" value="">
+    <input type="hidden" name="utm_term" value="">
+    <input type="hidden" name="utm_content" value="">
+    {% if lead_form_industry %}<input type="hidden" name="industry" value="{{ lead_form_industry }}">{% endif %}
+
+    {% comment %} Honeypot: người thật không thấy và không điền ô này. {% endcomment %}
+    <div class="lead-form__trap" aria-hidden="true">
+        <label>Website<input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+    </div>
+
+    <p class="lead-form__title">{{ lead_form_title|default:"Để lại số, bên em gọi lại tư vấn" }}</p>
+
+    <div class="lead-form__grid">
+        <label class="lead-field">
+            <span>Tên của bạn <i aria-hidden="true">*</i></span>
+            <input type="text" name="name" required maxlength="120" autocomplete="name" placeholder="Nguyễn Văn A">
+        </label>
+
+        <label class="lead-field">
+            <span>Số điện thoại <i aria-hidden="true">*</i></span>
+            <input type="tel" name="phone" required maxlength="20" inputmode="tel" autocomplete="tel"
+                placeholder="0912345678">
+        </label>
+
+        <label class="lead-field">
+            <span>Cửa hàng / doanh nghiệp</span>
+            <input type="text" name="business_name" maxlength="160" autocomplete="organization"
+                placeholder="Không bắt buộc">
+        </label>
+
+        {% if not lead_form_industry %}
+        <label class="lead-field">
+            <span>Lĩnh vực</span>
+            <select name="industry">
+                <option value="">Chọn lĩnh vực</option>
+                {% for item in industry_pages %}
+                <option value="{{ item.url_slug }}">{{ item.label }}</option>
+                {% endfor %}
+            </select>
+        </label>
+        {% endif %}
+
+        <label class="lead-field">
+            <span>Lượng tin nhắn mỗi ngày</span>
+            <select name="volume">
+                <option value="unknown">Chưa rõ</option>
+                <option value="under_50">Dưới 50 tin</option>
+                <option value="50_200">50 – 200 tin</option>
+                <option value="200_1000">200 – 1.000 tin</option>
+                <option value="over_1000">Trên 1.000 tin</option>
+            </select>
+        </label>
+
+        <label class="lead-field lead-field--wide">
+            <span>Đang vướng ở đâu?</span>
+            <textarea name="note" rows="2" maxlength="2000"
+                placeholder="Ví dụ: 3 fanpage, khách nhắn nhiều lúc tối, nhân viên trả lời không kịp"></textarea>
+        </label>
+    </div>
+
+    <button type="submit" class="lead-form__submit">Nhận tư vấn miễn phí</button>
+
+    <p class="lead-form__status" id="leadFormStatus" role="status" aria-live="polite"></p>
+    <p class="lead-form__fine">
+        Bên em gọi lại trong giờ làm việc. Không gửi tin quảng cáo, không chia sẻ số cho bên thứ ba.
+    </p>
+</form>

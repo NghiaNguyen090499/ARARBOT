@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ app_name }} Data Deletion Instructions</title>
+    {% comment %} page_title/page_description đến từ view — xem core/views.py.
+   Truyền trực tiếp ở đây thì "{{ app_name }}" bị hiểu là chuỗi thuần.
+{% endcomment %}
+    {% include "core/_seo_meta.html" with page_locale="en_US" %}
+    {% include "core/includes/analytics.html" %}
+    <style>
+        :root {
+            color-scheme: light;
+            --bg: #f7f8fb;
+            --panel: #ffffff;
+            --text: #172033;
+            --muted: #5b6475;
+            --border: #d8deea;
+            --accent: #0f766e;
+        }
+        body {
+            margin: 0;
+            font-family: var(--font-sans);
+            line-height: 1.6;
+            background: var(--bg);
+            color: var(--text);
+        }
+        main {
+            max-width: 860px;
+            margin: 0 auto;
+            padding: 48px 20px 72px;
+        }
+        .panel {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 36px;
+        }
+        h1 {
+            margin: 0 0 8px;
+            font-size: 34px;
+            line-height: 1.2;
+        }
+        h2 {
+            margin-top: 32px;
+            font-size: 20px;
+        }
+        p, li {
+            color: var(--muted);
+        }
+        a {
+            color: var(--accent);
+        }
+        .updated {
+            color: var(--muted);
+            margin-top: 0;
+        }
+        @media (max-width: 640px) {
+            main {
+                padding: 20px 12px 48px;
+            }
+            .panel {
+                padding: 24px;
+            }
+            h1 {
+                font-size: 28px;
+            }
+        }
+    </style>
+</head>
+<body>
+<main>
+    <article class="panel">
+        <h1>{{ app_name }} Data Deletion Instructions</h1>
+        <p class="updated">Last updated: June 18, 2026</p>
+
+        <p>
+            {{ company_name }} provides the following ways to request deletion of data associated with your
+            {{ app_name }} account or Facebook connection.
+        </p>
+
+        <h2>Delete Data by Contacting Us</h2>
+        <ol>
+            <li>Email <a href="mailto:{{ contact_email }}">{{ contact_email }}</a> from the email address associated with your account, if possible.</li>
+            <li>Include your {{ app_name }} username, business name, Facebook Page name, and Facebook Page ID if available.</li>
+            <li>We will verify the request and delete the matching account, Page connection, access tokens, and stored Facebook conversation data where applicable.</li>
+            <li>After deletion, we will send a confirmation or explain if we must retain limited records for legal, security, or fraud-prevention reasons.</li>
+        </ol>
+
+        <h2>Delete Data Through Facebook</h2>
+        <ol>
+            <li>Open Facebook settings and go to Apps and Websites.</li>
+            <li>Find {{ app_name }} and remove the app from your account.</li>
+            <li>When Meta sends {{ app_name }} a valid data deletion callback, we process the request and return a confirmation URL and confirmation code.</li>
+        </ol>
+
+        <h2>What We Delete</h2>
+        <p>
+            We delete or disable matching Facebook identifiers, Page access tokens, Page connection metadata, stored
+            Facebook conversation records, and related customer service records where they are linked to the verified
+            request.
+        </p>
+
+        <h2>Contact</h2>
+        <p>
+            For privacy or deletion questions, contact
+            <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.
+        </p>
+    </article>
+</main>
+</body>
+</html>

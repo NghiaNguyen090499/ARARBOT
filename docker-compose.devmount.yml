@@ -1,0 +1,5 @@
+services:
+  web:
+    volumes:
+      - ./core:/app/core
+      - ./chatdash:/app/chatdash

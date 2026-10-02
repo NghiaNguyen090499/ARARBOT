@@ -1,0 +1,133 @@
+{% extends "core/public_base.html" %}
+
+{% block page_title %}{{ article.title }}{% endblock %}
+{% block meta_description %}{{ article.description }}{% endblock %}
+
+{% block extra_head %}
+<meta name="description" content="{{ article.description }}">
+{% comment %} Article cho Google hiểu đây là nội dung biên tập có ngày tháng.
+   FAQPage lấy đúng khối faq trong file bài — không bịa thêm câu hỏi.
+{% endcomment %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "Giải pháp", "item": "{{ request.scheme }}://{{ request.get_host }}{% url 'home' %}"},
+        {"@type": "ListItem", "position": 2, "name": "Hướng dẫn", "item": "{{ request.scheme }}://{{ request.get_host }}{% url 'article_index' %}"},
+        {"@type": "ListItem", "position": 3, "name": "{{ article.title|escapejs }}", "item": "{{ seo_canonical_url }}"}
+      ]
+    },
+    {
+      "@type": "Article",
+      "headline": "{{ article.title|escapejs }}",
+      "description": "{{ article.description|escapejs }}",
+      "inLanguage": "vi-VN",
+      {% if article.published %}"datePublished": "{{ article.published }}",{% endif %}
+      {% if article.updated %}"dateModified": "{{ article.updated }}",{% endif %}
+      "mainEntityOfPage": "{{ seo_canonical_url }}",
+      "publisher": {"@type": "Organization", "name": "{{ seo_site_name }}"}
+    }{% if article.faqs %},
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {% for item in article.faqs %}{
+          "@type": "Question",
+          "name": "{{ item.q|escapejs }}",
+          "acceptedAnswer": {"@type": "Answer", "text": "{{ item.a|escapejs }}"}
+        }{% if not forloop.last %},{% endif %}{% endfor %}
+      ]
+    }{% endif %}
+  ]
+}
+</script>
+{% endblock %}
+
+{% block content %}
+<section class="ind-hero">
+    <div class="container">
+        <nav class="ind-crumbs" aria-label="Đường dẫn">
+            <a href="{% url 'home' %}">Giải pháp</a>
+            <span aria-hidden="true">›</span>
+            <a href="{% url 'article_index' %}">Hướng dẫn</a>
+        </nav>
+
+        <h1 class="ind-hero-title">{{ article.title }}</h1>
+        {% if article.lead %}<p class="ind-hero-desc">{{ article.lead }}</p>{% endif %}
+        {% if article.updated %}
+        <p class="art-meta">Cập nhật {{ article.updated }}</p>
+        {% endif %}
+    </div>
+</section>
+
+<section class="ind-section">
+    <div class="container">
+        <article class="art-body">
+            {% for block in article.blocks %}
+                {% if block.type == 'h2' %}
+                    <h2>{{ block.text }}</h2>
+                {% elif block.type == 'h3' %}
+                    <h3>{{ block.text }}</h3>
+                {% elif block.type == 'p' %}
+                    <p>{{ block.text }}</p>
+                {% elif block.type == 'list' %}
+                    <ul class="art-list">
+                        {% for item in block.items %}<li>{{ item }}</li>{% endfor %}
+                    </ul>
+                {% elif block.type == 'steps' %}
+                    <ol class="art-steps">
+                        {% for item in block.items %}<li>{{ item }}</li>{% endfor %}
+                    </ol>
+                {% elif block.type == 'template' %}
+                    <figure class="art-template">
+                        <figcaption>
+                            {% if block.shortcut %}<code>/{{ block.shortcut }}</code>{% endif %}
+                            <span>{{ block.title }}</span>
+                        </figcaption>
+                        <blockquote>{{ block.text }}</blockquote>
+                        {% if block.note %}<p class="art-template-note">{{ block.note }}</p>{% endif %}
+                    </figure>
+                {% elif block.type == 'callout' %}
+                    <aside class="art-callout">{{ block.text }}</aside>
+                {% elif block.type == 'faq' %}
+                    <h2>Câu hỏi thường gặp</h2>
+                    <div class="ind-faq">
+                        {% for item in block.items %}
+                        <h3>{{ item.q }}</h3>
+                        <p>{{ item.a }}</p>
+                        {% endfor %}
+                    </div>
+                {% endif %}
+            {% endfor %}
+        </article>
+    </div>
+</section>
+
+{% if industry_links %}
+<section class="ind-section ind-section--alt">
+    <div class="container">
+        <h2 class="section-title">Bộ tình huống cho ngành của bạn</h2>
+        <p class="section-desc">Những mẫu câu ở trên đã nằm sẵn trong các bộ dựng theo lĩnh vực.</p>
+        <div class="ind-related">
+            {% for page in industry_links %}
+            <a href="{% url 'industry_landing' page.url_slug %}" class="ind-related-card">
+                <span aria-hidden="true">{{ page.icon }}</span>
+                <b>{{ page.label }}</b>
+                <small>{{ page.intent_count }} tình huống · {{ page.example_count }} câu khách hỏi</small>
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+{% endif %}
+
+<section class="cta" id="contact">
+    <div class="container cta-content">
+        <h2>Muốn cả đội dùng chung một bộ câu?</h2>
+        <p>Để lại số, bên em gọi tư vấn cách dựng bộ mẫu và kịch bản bot cho đúng ngành của bạn.</p>
+        {% include "core/includes/lead_form.html" with lead_form_title="Nhận tư vấn bộ mẫu cho ngành của bạn" %}
+    </div>
+</section>
+{% endblock %}

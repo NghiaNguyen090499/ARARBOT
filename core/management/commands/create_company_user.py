@@ -2,7 +2,7 @@
 Management command để tạo user mới cho công ty và gán quyền Admin
 Usage: python manage.py create_company_user --company-code "MC001" --username "mobilecity_admin" --email "admin@mobilecity.vn"
 """
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from core.admin_models import Company, UserRole
@@ -15,13 +15,13 @@ class Command(BaseCommand):
         parser.add_argument(
             '--company-code',
             type=str,
-            required=True,
+            required=False,  # lệnh đã ngừng dùng, xem _deprecated(),
             help='Mã công ty'
         )
         parser.add_argument(
             '--username',
             type=str,
-            required=True,
+            required=False,  # lệnh đã ngừng dùng, xem _deprecated(),
             help='Username cho user mới'
         )
         parser.add_argument(
@@ -61,7 +61,18 @@ class Command(BaseCommand):
             help='Không hỏi password, tự tạo ngẫu nhiên'
         )
 
+    def _deprecated(self):
+        raise CommandError(
+            'Lệnh này đã ngừng dùng: danh tính người dùng nay là email '
+            '(xem core/accounts.py), tạo user theo username sẽ sinh tài khoản '
+            'không đăng nhập được bằng Google.\n'
+            'Dùng thay thế:\n'
+            '  python manage.py grant_access <email> --company <slug> --role admin\n'
+            '  python manage.py grant_access <email> --superuser'
+        )
+
     def handle(self, *args, **options):
+        self._deprecated()
         company_code = options['company_code']
         username = options['username']
         email = options['email']

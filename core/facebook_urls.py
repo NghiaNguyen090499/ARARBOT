@@ -13,6 +13,8 @@ urlpatterns = [
     path('pages/', facebook_views.facebook_pages_manage, name='facebook_pages_manage'),
     path('pages/<str:page_id>/bot-toggle/', facebook_views.facebook_page_bot_toggle, name='page_bot_toggle'),
     path('pages/<str:page_id>/review-toggle/', facebook_views.facebook_page_review_toggle, name='page_review_toggle'),
+    path('pages/schedule/', facebook_views.facebook_workspace_schedule_update, name='workspace_schedule_update'),
+    path('pages/<str:page_id>/schedule/', facebook_views.facebook_page_schedule_update, name='page_schedule_update'),
     # Page conversations - Đặt trước API URLs để tránh conflict
     path('pages/<str:page_id>/conversations/', facebook_views.facebook_page_conversations, name='facebook_page_conversations'),
     

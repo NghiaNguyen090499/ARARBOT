@@ -1,0 +1,106 @@
+{% comment %}
+Standalone error page shell.
+
+Deliberately does NOT extend core/base.html: the 500 handler renders its
+template with an empty context (no context processors, no `user`, no request),
+so anything relying on the app shell would raise a second exception. Styles are
+inline for the same reason - if the failure is in static file serving, the page
+must still look intentional.
+
+Values come from the project's design tokens in core/static/css/base.css.
+{% endcomment %}<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="light">
+<title>{% block title %}Lỗi{% endblock %} · ARARBOT</title>
+<style>
+  :root{
+    --primary:#114473; --accent:#16625d; --danger:#c2413b; --warning:#a86212;
+    --bg:#f4f7fa; --card:#ffffff; --border:#dce4eb;
+    --text:#152337; --text-light:#5b6a7d;
+    --radius-lg:12px; --radius-md:8px;
+    --shadow:0 1px 2px rgba(16,36,58,.06), 0 3px 10px rgba(16,36,58,.035);
+    --font-sans:'Inter',ui-sans-serif,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+    --font-mono:ui-monospace,'SFMono-Regular',Consolas,Menlo,monospace;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; min-height:100vh; background:var(--bg); color:var(--text);
+    font-family:var(--font-sans); font-size:15px; line-height:1.6;
+    display:flex; align-items:center; justify-content:center; padding:1.5rem;
+    -webkit-font-smoothing:antialiased;
+  }
+  .err{
+    background:var(--card); border:1px solid var(--border); border-radius:var(--radius-lg);
+    box-shadow:var(--shadow); max-width:560px; width:100%; padding:2.25rem 2rem;
+  }
+  .brand{
+    display:flex; align-items:center; gap:.6rem; margin-bottom:1.75rem;
+    padding-bottom:1.25rem; border-bottom:1px solid var(--border);
+  }
+  .brand-mark{
+    width:32px; height:32px; flex:none; border-radius:var(--radius-md);
+    background:var(--primary); color:#fff; font-weight:800; font-size:1rem;
+    display:flex; align-items:center; justify-content:center; letter-spacing:-.02em;
+  }
+  .brand-name{font-weight:700; letter-spacing:-.01em}
+  .brand-sub{display:block; font-size:.75rem; color:var(--text-light); font-weight:500}
+  .code{
+    font-family:var(--font-mono); font-size:.75rem; font-weight:600;
+    letter-spacing:.12em; text-transform:uppercase; margin:0 0 .6rem;
+  }
+  h1{font-size:1.5rem; line-height:1.25; margin:0 0 .75rem; letter-spacing:-.015em}
+  p{margin:0 0 1rem; color:var(--text-light)}
+  p:last-of-type{margin-bottom:0}
+  .actions{display:flex; flex-wrap:wrap; gap:.6rem; margin-top:1.75rem}
+  .btn{
+    display:inline-flex; align-items:center; justify-content:center;
+    padding:.55rem 1.1rem; border-radius:var(--radius-md); font-size:.9rem;
+    font-weight:600; text-decoration:none; border:1px solid transparent;
+    transition:background .15s ease, border-color .15s ease;
+  }
+  .btn-primary{background:var(--primary); color:#fff}
+  .btn-primary:hover{background:#0c3357}
+  .btn-ghost{background:transparent; color:var(--text); border-color:var(--border)}
+  .btn-ghost:hover{border-color:var(--text-light)}
+  .btn:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+  .meta{
+    margin-top:1.75rem; padding-top:1.1rem; border-top:1px solid var(--border);
+    font-family:var(--font-mono); font-size:.72rem; color:var(--text-light);
+    word-break:break-all;
+  }
+  .meta b{font-weight:600; color:var(--text)}
+  @media (max-width:480px){
+    .err{padding:1.75rem 1.35rem}
+    h1{font-size:1.3rem}
+    .actions .btn{flex:1 1 100%}
+  }
+</style>
+</head>
+<body>
+  <main class="err" role="main">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">A</span>
+      <span>
+        <span class="brand-name">ARARBOT</span>
+        <span class="brand-sub">Omnichannel Console</span>
+      </span>
+    </div>
+
+    <p class="code" style="color:{% block code_color %}var(--text-light){% endblock %}">{% block code %}Lỗi{% endblock %}</p>
+    <h1>{% block heading %}Đã có lỗi xảy ra{% endblock %}</h1>
+    {% block body %}{% endblock %}
+
+    <div class="actions">
+      {% block actions %}
+      <a class="btn btn-primary" href="/">Về trang chủ</a>
+      {% endblock %}
+    </div>
+
+    {% block meta %}{% endblock %}
+  </main>
+</body>
+</html>

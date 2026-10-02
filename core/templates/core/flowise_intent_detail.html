@@ -1,6 +1,7 @@
 {% extends 'core/base.html' %}
 
-{% block title %}Chi tiết Intent Flowise{% endblock %}
+{% block title %}Chi tiết ý định (Intent){% endblock %}
+{% block topbar_title %}Chi tiết ý định{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -207,7 +208,7 @@
 {% block content %}
 <div class="intent-detail-page">
     <div class="top-bar">
-        <a href="{% url 'flowise_intents' %}" class="back-link">&larr; Quay lại danh sách intent Flowise</a>
+        <a href="{% url 'flowise_intents' %}" class="back-link">&larr; Quay lại danh sách nhận diện ý định</a>
         <div class="record-time">Tạo lúc: {{ record.created_at|date:"d/m/Y H:i:s" }}</div>
     </div>
 

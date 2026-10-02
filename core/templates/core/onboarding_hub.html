@@ -1,0 +1,144 @@
+{% extends "core/base.html" %}
+{% load static %}
+{% block title %}Bắt đầu - {{ company.name }}{% endblock %}
+{% block topbar_title %}Bắt đầu{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/onboarding.css' %}?v=20260727-2">{% endblock %}
+{% block content %}
+<main class="ob-page" id="onboardingPage"
+      data-industry-api="{% url 'api_intent_apply_pack' %}"
+      data-current-industry="{{ company.industry|default:'' }}">
+  <header class="ob-hero">
+    <div>
+      <span class="ob-eyebrow">Thiết lập ban đầu</span>
+      <h1>Đưa bot của {{ company.name }} vào phục vụ khách</h1>
+      <p>Tạo bản đầu thật nhanh; các thiết lập nâng cao có thể bổ sung sau.</p>
+    </div>
+    <div class="ob-progress" role="img"
+         aria-label="Hoàn thành {{ checklist.done_count }} trên {{ checklist.total_count }} bước">
+      <strong>{{ checklist.done_count }}/{{ checklist.total_count }}</strong>
+      <div class="ob-bar"><span style="width: {{ checklist.percent }}%"></span></div>
+      <small>{{ checklist.percent }}% sẵn sàng</small>
+    </div>
+  </header>
+
+  {% if checklist.completed %}
+  <div class="ob-done-banner">
+    🎉 Đã xong toàn bộ thiết lập. Bot của bạn đang sẵn sàng đón khách.
+  </div>
+  {% elif checklist.next_step %}
+  <div class="ob-next">
+    <div>
+      <small>Bước tiếp theo</small>
+      <strong>{{ checklist.next_step.title }}</strong>
+      <span>{{ checklist.next_step.description }}</span>
+    </div>
+    {% if checklist.next_step.inline_action == 'industry' %}
+    <button type="button" class="ob-btn ob-btn-primary" data-open-industry>
+      {{ checklist.next_step.cta_label }}
+    </button>
+    {% else %}
+    <a class="ob-btn ob-btn-primary" href="{{ checklist.next_step.cta_url }}">{{ checklist.next_step.cta_label }}</a>
+    {% endif %}
+  </div>
+  {% endif %}
+
+  <ol class="ob-steps">
+    {% for step in checklist.steps %}
+    <li class="ob-step{% if step.done %} ob-step-done{% endif %}">
+      <div class="ob-step-mark" aria-hidden="true">{% if step.done %}✓{% else %}{{ forloop.counter }}{% endif %}</div>
+      <div class="ob-step-body">
+        <div class="ob-step-head">
+          <h2>{{ step.title }}</h2>
+          <span class="ob-estimate">{{ step.estimate }}</span>
+        </div>
+        <p>{{ step.description }}</p>
+        {% if step.detail %}<p class="ob-detail">{{ step.detail }}</p>{% endif %}
+        {% if step.hints and not step.done %}
+        <ul class="ob-hints">
+          {% for hint in step.hints %}<li>{{ hint }}</li>{% endfor %}
+        </ul>
+        {% endif %}
+      </div>
+      {% if step.inline_action == 'industry' %}
+      <button type="button" class="ob-btn{% if not step.done %} ob-btn-primary{% endif %}" data-open-industry>
+        {{ step.cta_label }}
+      </button>
+      {% else %}
+      <a class="ob-btn{% if not step.done %} ob-btn-primary{% endif %}" href="{{ step.cta_url }}">{{ step.cta_label }}</a>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+
+  {% if not checklist.completed %}
+  <form method="post" action="{% url 'onboarding_dismiss' %}" class="ob-dismiss">
+    {% csrf_token %}
+    <button type="submit" class="ob-link">Ẩn checklist này, tôi tự thiết lập sau</button>
+  </form>
+  {% endif %}
+</main>
+
+<div class="ob-modal" id="industryPicker" hidden role="dialog" aria-modal="true"
+     aria-labelledby="industryPickerTitle">
+  {% csrf_token %}
+  <button type="button" class="ob-modal-backdrop" data-close-industry
+          aria-label="Đóng chọn lĩnh vực"></button>
+  <section class="ob-modal-panel">
+    <header class="ob-modal-head">
+      <div>
+        <span class="ob-eyebrow">Bước 1 · khoảng 10 giây</span>
+        <h2 id="industryPickerTitle">Doanh nghiệp của bạn thuộc lĩnh vực nào?</h2>
+        <p>Chọn lĩnh vực gần nhất. Hệ thống sẽ tạo bot mẫu, giọng nói và các tình huống khách thường hỏi.</p>
+      </div>
+      <button type="button" class="ob-modal-close" data-close-industry aria-label="Đóng">×</button>
+    </header>
+
+    {% if can_manage %}
+    <div class="ob-modal-body">
+      <div class="ob-industry-grid" role="listbox" aria-label="Danh sách lĩnh vực">
+        {% for pack in industry_packs %}
+        <button type="button" class="ob-industry-card{% if pack.slug == company.industry %} is-current{% endif %}"
+                data-industry="{{ pack.slug }}"
+                data-label="{{ pack.label }}"
+                role="option"
+                aria-selected="false">
+          <span class="ob-industry-icon" aria-hidden="true">{{ pack.icon|default:"•" }}</span>
+          <span class="ob-industry-copy">
+            <strong>{{ pack.label }}</strong>
+            <small>{{ pack.intent_count }} ý định · {{ pack.example_count }} câu ví dụ</small>
+          </span>
+          <span class="ob-industry-check" aria-hidden="true">✓</span>
+        </button>
+        {% endfor %}
+      </div>
+      <div class="ob-modal-status" id="industryStatus" aria-live="polite">
+        {% if company.industry %}
+        Đang dùng: <strong>{{ checklist.industry_label }}</strong>. Prompt bạn đã sửa sẽ không bị ghi đè khi đổi lĩnh vực.
+        {% else %}
+        Chưa chọn lĩnh vực.
+        {% endif %}
+      </div>
+    </div>
+    <footer class="ob-modal-foot">
+      <button type="button" class="ob-btn" data-close-industry>Để sau</button>
+      <button type="button" class="ob-btn ob-btn-primary" id="applyIndustryBtn" disabled>
+        Dùng lĩnh vực này
+      </button>
+    </footer>
+    {% else %}
+    <div class="ob-modal-body">
+      <div class="ob-readonly">
+        Bạn đang ở chế độ chỉ đọc. Chủ sở hữu hoặc người quản lý không gian có thể chọn lĩnh vực.
+      </div>
+    </div>
+    <footer class="ob-modal-foot">
+      <button type="button" class="ob-btn" data-close-industry>Đóng</button>
+    </footer>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/onboarding.js' %}?v=20260728-1"></script>
+{% endblock %}

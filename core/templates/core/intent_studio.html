@@ -1,0 +1,252 @@
+{% extends "core/base.html" %}
+{% load static %}
+
+{% block title %}Huấn luyện ý định · ARARBOT{% endblock %}
+{% block topbar_title %}Huấn luyện ý định{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/config-pages.css' %}?v=20260727-3">{% endblock %}
+
+{% block content %}
+<div class="pg-wrap" id="intentPage" data-can-manage="{{ can_manage|yesno:'1,0' }}">
+    {% include 'core/includes/ai_workspace_nav.html' %}
+    <header class="pg-header">
+        <div class="pg-header__main">
+            <span class="pg-eyebrow">Thiết lập bot{% if company %} · {{ company.name }}{% endif %}</span>
+            <h1 class="pg-title">Huấn luyện ý định</h1>
+            <p class="pg-sub">
+                Bộ ý định bot cần hiểu, kèm câu ví dụ thật của khách. Sửa thoải mái ở bản nháp —
+                chỉ khi bấm <strong>Publish</strong> thì bot đang chạy mới nhận thay đổi.
+            </p>
+        </div>
+        <div class="pg-actions">
+            <a class="cfg-btn" href="{% url 'flowise_intents' %}">Xem bot nhận diện thực tế</a>
+            {% if can_manage %}
+            <button type="button" class="cfg-btn" id="newIntentBtn">+ Intent</button>
+            <button type="button" class="cfg-btn cfg-btn--primary" id="publishBtn">Publish</button>
+            {% endif %}
+        </div>
+    </header>
+
+    {% if not company %}
+    <p class="cfg-note cfg-note--warn">
+        Superuser hãy chọn một workspace cụ thể để chỉnh intent.
+    </p>
+    {% else %}
+
+    {% if not can_manage %}
+    <p class="cfg-note cfg-note--warn" style="margin-bottom:18px">
+        Chế độ chỉ đọc — cần quyền quản trị hoặc quản lý để sửa và publish intent.
+    </p>
+    {% endif %}
+
+    {% comment %} Bộ intent gắn theo từng Page: một tài khoản chạy nhiều Page ở
+       nhiều lĩnh vực khác nhau thì mỗi Page cần catalog riêng. {% endcomment %}
+    <section class="surface-card" style="margin-bottom:18px" aria-label="Phạm vi intent">
+        <div class="surface-card__head">
+            <h2>Đang sửa bộ intent của</h2>
+            <span class="cfg-hint" style="margin-left:auto">
+                Lĩnh vực: <strong>{{ selected_industry|default:'chưa chọn' }}</strong>
+            </span>
+        </div>
+        <div class="surface-card__body">
+            <div class="cfg-card-select" id="scopeGrid">
+                <button type="button" data-page=""
+                        aria-pressed="{% if not scope.facebook_page %}true{% else %}false{% endif %}">
+                    <strong>Bộ mặc định của tài khoản</strong>
+                    <small>{{ default_intent_count }} intent · áp cho kênh chưa cấu hình riêng</small>
+                </button>
+                {% for page in pages %}
+                <button type="button" data-page="{{ page.id }}"
+                        aria-pressed="{% if page.id == scope.facebook_page %}true{% else %}false{% endif %}">
+                    <strong>{{ page.name }}</strong>
+                    <small>{{ page.intent_count }} intent · {{ page.industry|default:'chưa chọn lĩnh vực' }}</small>
+                </button>
+                {% endfor %}
+            </div>
+            {% if not pages %}
+            <p class="cfg-hint" style="margin-top:12px">
+                Chưa có Page Facebook nào trong tài khoản. Kết nối Page để đặt bộ intent riêng cho từng Page.
+            </p>
+            {% endif %}
+        </div>
+    </section>
+
+    <section class="stat-grid" aria-label="Tổng quan intent">
+        <article class="stat-tile">
+            <div class="stat-tile__k">Intent trong catalog</div>
+            <div class="stat-tile__v" id="catalogCount">{{ catalog.intents|length }}</div>
+            <div class="stat-tile__d">{{ published_count }} đang áp dụng cho bot</div>
+        </article>
+        <article class="stat-tile">
+            <div class="stat-tile__k">Câu ví dụ</div>
+            <div class="stat-tile__v" id="exampleCount">{{ example_count }}</div>
+            <div class="stat-tile__d">Càng nhiều ví dụ, nhận diện càng đúng</div>
+        </article>
+        <article class="stat-tile">
+            <div class="stat-tile__k">Chờ publish</div>
+            <div class="stat-tile__v" id="pendingCount">{{ diff.total|default:0 }}</div>
+            <div class="stat-tile__d" id="pendingDetail">Thay đổi chưa tới bot</div>
+        </article>
+        <article class="stat-tile">
+            <div class="stat-tile__k">Phiên bản hiện tại</div>
+            <div class="stat-tile__v">v{{ diff.base_version|default:0 }}</div>
+            <div class="stat-tile__d">Lĩnh vực: {{ selected_industry|default:'chưa chọn' }}</div>
+        </article>
+    </section>
+
+    <div class="cfg-grid cfg-grid--2">
+        <div class="cfg-stack">
+            <section class="surface-card">
+                <div class="surface-card__head">
+                    <h2>Danh sách intent</h2>
+                    <input type="search" class="cfg-input" id="intentFilter" placeholder="Lọc theo tên hoặc mã…"
+                           style="margin-left:auto;max-width:240px" aria-label="Lọc intent">
+                </div>
+                <div id="intentList"></div>
+            </section>
+
+            {% if can_manage %}
+            <section class="surface-card">
+                <div class="surface-card__head"><h2>Bắt đầu từ bộ mẫu theo lĩnh vực</h2></div>
+                <div class="surface-card__body">
+                    <p class="cfg-hint" style="margin-bottom:12px">
+                        Chọn lĩnh vực để nạp sẵn intent kèm câu khách thường hỏi. Intent nạp vào ở dạng
+                        <strong>nháp</strong>, không ghi đè ví dụ bạn đã tự thêm.
+                    </p>
+                    <div class="cfg-card-select" id="industryGrid">
+                        {% for pack in industry_packs %}
+                        <button type="button" data-slug="{{ pack.slug }}"
+                                aria-pressed="{% if pack.slug == selected_industry %}true{% else %}false{% endif %}">
+                            <strong>{{ pack.icon }} {{ pack.label }}</strong>
+                            <small>{{ pack.intent_count }} intent · {{ pack.example_count }} ví dụ</small>
+                        </button>
+                        {% endfor %}
+                    </div>
+                    <label class="cfg-hint" style="display:flex;gap:8px;align-items:center;margin-top:12px">
+                        <input type="checkbox" id="includeGeneral" checked>
+                        Kèm bộ intent nền (báo giá, giờ làm việc, gặp nhân viên)
+                    </label>
+                    <details style="margin-top:14px">
+                        <summary style="cursor:pointer;font-size:13px;font-weight:600">
+                            Không thấy lĩnh vực của bạn? Mô tả để hệ thống gợi ý
+                        </summary>
+                        <div class="cfg-field" style="margin-top:10px">
+                            <textarea id="businessDescription"
+                                      placeholder="Ví dụ: Tôi vận hành phòng khám nha khoa. Bệnh nhân hỏi dịch vụ, chi phí và đặt lịch khám."></textarea>
+                        </div>
+                        <button type="button" class="cfg-btn cfg-btn--primary" id="generateBtn">Gợi ý lĩnh vực</button>
+                        <div id="suggestionResult" style="margin-top:12px"></div>
+                    </details>
+                </div>
+            </section>
+            {% endif %}
+        </div>
+
+        <div class="cfg-stack">
+            <section class="surface-card">
+                <div class="surface-card__head"><h2>Thử một câu khách</h2></div>
+                <div class="surface-card__body">
+                    <div class="cfg-field">
+                        <input type="text" id="testText" value="Bên mình có giao hàng tận nơi không?">
+                    </div>
+                    <button type="button" class="cfg-btn cfg-btn--primary" id="testBtn">Phân tích</button>
+                    <div id="testResult" style="margin-top:12px">
+                        <p class="cfg-hint">Kết quả sẽ hiện ở đây, kèm các intent xếp sau để bạn biết cần thêm ví dụ vào đâu.</p>
+                    </div>
+                </div>
+            </section>
+
+            <section class="surface-card">
+                <div class="surface-card__head"><h2>Lịch sử phiên bản</h2></div>
+                <div id="versionList"></div>
+            </section>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<div class="cfg-modal" id="intentModal" hidden role="dialog" aria-modal="true" aria-labelledby="intentModalTitle">
+    <div class="cfg-modal__panel">
+        <div class="cfg-modal__head">
+            <h2 id="intentModalTitle">Intent mới</h2>
+            <button type="button" class="cfg-btn cfg-btn--sm" data-close>Đóng</button>
+        </div>
+        <div class="cfg-modal__body">
+            <input type="hidden" id="intentId">
+            <div class="cfg-inline" style="margin-bottom:14px">
+                <div class="cfg-field">
+                    <label for="intentName">Tên intent</label>
+                    <input type="text" id="intentName" maxlength="160" placeholder="Ví dụ: Hỏi phí giao hàng">
+                </div>
+                <div class="cfg-field">
+                    <label for="intentKey">Mã (key)</label>
+                    <input type="text" id="intentKey" maxlength="100" placeholder="tự sinh từ tên">
+                </div>
+            </div>
+            <div class="cfg-field">
+                <label for="intentDescription">Mô tả</label>
+                <input type="text" id="intentDescription" placeholder="Khi nào coi là intent này">
+            </div>
+            <div class="cfg-inline" style="margin-bottom:14px">
+                <div class="cfg-field">
+                    <label for="intentAction">Bot làm gì</label>
+                    <select id="intentAction">
+                        {% for value, label in action_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="cfg-field">
+                    <label for="intentThreshold">Ngưỡng tự tin</label>
+                    <input type="number" id="intentThreshold" step="0.01" min="0.1" max="0.99" value="0.72">
+                </div>
+                <div class="cfg-field">
+                    <label for="intentPriority">Ưu tiên</label>
+                    <input type="number" id="intentPriority" min="0" max="9999" value="100">
+                </div>
+            </div>
+            <div class="cfg-field">
+                <label for="intentEntities">Thông tin bắt buộc phải có</label>
+                <input type="text" id="intentEntities" placeholder="số điện thoại, địa chỉ (ngăn cách bằng dấu phẩy)">
+            </div>
+            <div class="cfg-field">
+                <label for="intentExamples">Câu ví dụ của khách (mỗi dòng một câu)</label>
+                <textarea id="intentExamples" style="min-height:160px"
+                          placeholder="Ship về Đà Nẵng bao nhiêu tiền?&#10;Phí giao hàng thế nào ạ?&#10;Có freeship không shop?"></textarea>
+                <p class="cfg-hint">Nên có ít nhất 5 câu, viết theo đúng cách khách hay gõ (cả khi sai chính tả).</p>
+            </div>
+            <label class="cfg-check"><input type="checkbox" id="intentEnabled" checked> Bật intent này</label>
+        </div>
+        <div class="cfg-modal__foot">
+            <button type="button" class="cfg-btn" data-close>Huỷ</button>
+            <button type="button" class="cfg-btn cfg-btn--primary" id="saveIntentBtn">Lưu intent</button>
+        </div>
+    </div>
+</div>
+
+<div class="cfg-modal" id="publishModal" hidden role="dialog" aria-modal="true" aria-labelledby="publishModalTitle">
+    <div class="cfg-modal__panel">
+        <div class="cfg-modal__head">
+            <h2 id="publishModalTitle">Publish cho bot</h2>
+            <button type="button" class="cfg-btn cfg-btn--sm" data-close>Đóng</button>
+        </div>
+        <div class="cfg-modal__body">
+            <div id="publishDiff"></div>
+            <div class="cfg-field" style="margin-top:14px">
+                <label for="publishNote">Ghi chú phiên bản</label>
+                <input type="text" id="publishNote" maxlength="255" placeholder="Ví dụ: Bổ sung intent hỏi phí ship">
+            </div>
+        </div>
+        <div class="cfg-modal__foot">
+            <button type="button" class="cfg-btn" data-close>Huỷ</button>
+            <button type="button" class="cfg-btn cfg-btn--primary" id="confirmPublishBtn">Publish ngay</button>
+        </div>
+    </div>
+</div>
+
+{{ catalog|json_script:"initialCatalog" }}
+{{ versions|json_script:"versionsData" }}
+{{ diff|json_script:"diffData" }}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/config-pages.js' %}?v=20260727-1"></script>
+<script src="{% static 'js/intent-studio.js' %}?v=20260727-2"></script>
+{% endblock %}

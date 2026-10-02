@@ -5,7 +5,7 @@
 {% block topbar_title %}Kênh Facebook{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/facebook-pages.css' %}">
+<link rel="stylesheet" href="{% static 'css/facebook-pages.css' %}?v=20260919-schedule1">
 {% endblock %}
 
 {% block content %}
@@ -44,6 +44,28 @@
                 <div class="stat-tile__v">{{ total_messages }}</div>
             </div>
         </section>
+
+        {% if workspace_schedule %}
+        <section class="schedule-banner">
+            <div>
+                <div class="schedule-banner__k">Khung giờ bot mặc định của workspace</div>
+                <div class="schedule-banner__v">
+                    {% if not workspace_schedule.configured %}
+                    <span class="schedule-pill off">Chưa đặt</span>
+                    {% elif not workspace_schedule.enabled %}
+                    <span class="schedule-pill off">Đang tắt</span>
+                    {% elif workspace_schedule.within %}
+                    <span class="schedule-pill open">Trong giờ</span>
+                    {% else %}
+                    <span class="schedule-pill closed">Ngoài giờ</span>
+                    {% endif %}
+                    {{ workspace_schedule.label }}
+                </div>
+            </div>
+            <button type="button" class="btn btn-secondary" onclick="openWorkspaceSchedule()">Đặt giờ mặc định</button>
+        </section>
+        {{ workspace_schedule.windows|json_script:"schedule-workspace" }}
+        {% endif %}
 
         {% if pages %}
         <div class="pages-grid">
@@ -116,6 +138,21 @@
                             </div>
                         </div>
                         <div class="info-item">
+                            <div class="info-label">Khung giờ bot</div>
+                            <div class="info-value" id="schedule-status-{{ page.page_id }}"
+                                title="{{ page.ui_schedule.label }}">
+                                {% if not page.ui_schedule.configured %}
+                                <span class="schedule-pill off">Chưa đặt</span>
+                                {% elif not page.ui_schedule.enabled %}
+                                <span class="schedule-pill off">Đang tắt</span>
+                                {% elif page.ui_schedule.within %}
+                                <span class="schedule-pill open">Trong giờ</span>
+                                {% else %}
+                                <span class="schedule-pill closed">Ngoài giờ</span>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="info-item">
                             <div class="info-label">Duyệt tin trước khi gửi</div>
                             <div class="info-value" id="review-status-{{ page.page_id }}">
                                 {% if page.ui_review_mode %}Đang bật{% else %}Đang tắt{% endif %}
@@ -165,13 +202,20 @@
                             id="bot-toggle-{{ page.page_id }}">
                             {% if page.ui_bot_enabled %}Tắt bot{% else %}Bật bot{% endif %}
                         </button>
-                        <button onclick="togglePageReview('{{ page.page_id }}', {{ page.ui_review_mode|yesno:'false,true' }})"
-                            class="btn {% if page.ui_review_mode %}btn-danger{% else %}btn-secondary{% endif %}"
+                        <button onclick="togglePageReview('{{ page.page_id }}', {{ page.ui_review_switch|yesno:'false,true' }})"
+                            class="btn {% if page.ui_review_switch %}btn-danger{% else %}btn-secondary{% endif %}"
                             id="review-toggle-{{ page.page_id }}">
-                            {% if page.ui_review_mode %}Tắt duyệt tin{% else %}Bật duyệt tin{% endif %}
+                            {% if page.ui_review_switch %}Tắt duyệt tin{% else %}Bật duyệt tin{% endif %}
+                        </button>
+                        <button onclick="openPageSchedule('{{ page.page_id }}', '{{ page.page_name|escapejs }}')"
+                            class="btn btn-secondary" id="schedule-btn-{{ page.page_id }}">
+                            Đặt giờ bot
                         </button>
                     </div>
                 </div>
+                {% with schedule_dom_id="schedule-page-"|add:page.page_id %}
+                {{ page.ui_schedule.windows|json_script:schedule_dom_id }}
+                {% endwith %}
             </div>
             {% endfor %}
         </div>
@@ -184,6 +228,31 @@
             </a>
         </div>
         {% endif %}
+    </div>
+
+    <div class="schedule-modal" id="scheduleModal" hidden>
+        <div class="schedule-modal__backdrop" data-schedule-close></div>
+        <div class="schedule-modal__panel" role="dialog" aria-modal="true" aria-labelledby="scheduleModalTitle">
+            <div class="schedule-modal__title" id="scheduleModalTitle">Khung giờ bot tự trả lời</div>
+            <p class="schedule-modal__hint">
+                Ngoài khung giờ này bot không im lặng: AI vẫn đọc tin và soạn sẵn câu trả lời,
+                nhưng câu đó nằm ở trang <strong>Duyệt tin</strong> chờ người trực bấm gửi.
+                Tới giờ mở lại, hội thoại tự quay về chế độ bot tự trả lời.
+            </p>
+            <div class="schedule-presets">
+                <span class="schedule-presets__k">Chọn nhanh</span>
+                <div class="schedule-presets__list" id="schedulePresets"></div>
+            </div>
+            <button type="button" class="schedule-linkbtn" id="scheduleCopyBtn">
+                Chép giờ Thứ Hai cho cả tuần
+            </button>
+            <div id="scheduleDays"></div>
+            <div class="schedule-modal__actions">
+                <button type="button" class="btn btn-secondary" data-schedule-close>Huỷ</button>
+                <button type="button" class="btn btn-secondary" id="scheduleClearBtn">Bỏ giới hạn giờ</button>
+                <button type="button" class="btn btn-primary" id="scheduleSaveBtn">Lưu khung giờ</button>
+            </div>
+        </div>
     </div>
 
 </div>
@@ -231,6 +300,277 @@
                 btn.innerHTML = btn.dataset.originalText;
             }
         }
+
+        // ── Khung giờ bot ───────────────────────────────────────────────
+        // Lịch chỉ chặn đường gửi thẳng: ngoài giờ, câu trả lời của AI rơi vào
+        // hàng chờ duyệt thay vì đi tới khách. Vì vậy "tắt lịch" ở đây nghĩa là
+        // gỡ giới hạn giờ, không phải tắt bot.
+        const SCHEDULE_DAYS = [
+            ['mon', 'Thứ Hai'],
+            ['tue', 'Thứ Ba'],
+            ['wed', 'Thứ Tư'],
+            ['thu', 'Thứ Năm'],
+            ['fri', 'Thứ Sáu'],
+            ['sat', 'Thứ Bảy'],
+            ['sun', 'Chủ Nhật'],
+        ];
+
+        // Mẫu sẵn cho vài ca hay gặp. Giờ ghi ở đây là giờ BOT TỰ TRẢ LỜI, không
+        // phải giờ nghỉ — "Ca đêm" nghĩa là ban đêm bot trực, ban ngày người trực.
+        const SCHEDULE_PRESETS = [
+            {
+                label: 'Ca đêm 22:00 – 08:00',
+                hint: 'Đêm bot tự trả lời, ban ngày người trực duyệt tin.',
+                windows: [['22:00', '08:00']],
+                days: 'all',
+            },
+            {
+                label: 'Giờ hành chính 08:00 – 17:30',
+                hint: 'Thứ Hai đến Thứ Sáu, cuối tuần vào hàng chờ duyệt.',
+                windows: [['08:00', '17:30']],
+                days: 'weekday',
+            },
+            {
+                label: 'Nghỉ trưa 08:00–12:00, 13:30–17:30',
+                hint: 'Thứ Hai đến Thứ Bảy, trưa và tối vào hàng chờ duyệt.',
+                windows: [['08:00', '12:00'], ['13:30', '17:30']],
+                days: 'monsat',
+            },
+            {
+                label: 'Cửa hàng 08:00 – 22:00',
+                hint: 'Cả 7 ngày.',
+                windows: [['08:00', '22:00']],
+                days: 'all',
+            },
+        ];
+
+        const PRESET_DAY_SETS = {
+            all: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
+            weekday: ['mon', 'tue', 'wed', 'thu', 'fri'],
+            monsat: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat'],
+        };
+
+        function applyPreset(preset) {
+            const days = PRESET_DAY_SETS[preset.days] || PRESET_DAY_SETS.all;
+            const windows = {};
+            SCHEDULE_DAYS.forEach(([key]) => {
+                windows[key] = days.includes(key)
+                    ? preset.windows.map((window) => window.slice())
+                    : [];
+            });
+            renderScheduleDays(windows);
+        }
+
+        function renderPresets() {
+            const host = document.getElementById('schedulePresets');
+            host.innerHTML = '';
+            SCHEDULE_PRESETS.forEach((preset) => {
+                const chip = document.createElement('button');
+                chip.type = 'button';
+                chip.className = 'schedule-preset';
+                chip.textContent = preset.label;
+                chip.title = preset.hint;
+                chip.addEventListener('click', () => applyPreset(preset));
+                host.appendChild(chip);
+            });
+        }
+
+        let scheduleTarget = null;
+
+        function readSchedule(domId) {
+            const node = document.getElementById(domId);
+            if (!node) {
+                return {};
+            }
+            try {
+                return JSON.parse(node.textContent) || {};
+            } catch (error) {
+                console.warn('[schedule] Không đọc được lịch', domId, error);
+                return {};
+            }
+        }
+
+        function scheduleState() {
+            const state = {};
+            SCHEDULE_DAYS.forEach(([key]) => {
+                state[key] = [];
+            });
+            document.querySelectorAll('#scheduleDays .schedule-range').forEach((row) => {
+                const key = row.dataset.day;
+                const inputs = row.querySelectorAll('input[type="time"]');
+                const start = inputs[0].value;
+                const end = inputs[1].value;
+                if (key && start && end) {
+                    state[key].push([start, end]);
+                }
+            });
+            return state;
+        }
+
+        function renderScheduleRange(day, start, end) {
+            const row = document.createElement('div');
+            row.className = 'schedule-range';
+            row.dataset.day = day;
+            row.innerHTML = `
+                <input type="time" value="${start}" aria-label="Giờ bắt đầu">
+                <span>đến</span>
+                <input type="time" value="${end}" aria-label="Giờ kết thúc">
+                <button type="button" class="schedule-linkbtn danger">Xoá</button>
+            `;
+            row.querySelector('button').addEventListener('click', () => {
+                const container = row.parentElement;
+                row.remove();
+                refreshEmptyHint(container, day);
+            });
+            return row;
+        }
+
+        function refreshEmptyHint(container, day) {
+            if (!container) {
+                return;
+            }
+            const hint = container.parentElement.querySelector('.schedule-empty');
+            if (hint) {
+                hint.hidden = container.querySelector('.schedule-range') !== null;
+            }
+        }
+
+        function renderScheduleDays(windows) {
+            const host = document.getElementById('scheduleDays');
+            host.innerHTML = '';
+            SCHEDULE_DAYS.forEach(([key, label]) => {
+                const dayWrap = document.createElement('div');
+                dayWrap.className = 'schedule-day';
+
+                const name = document.createElement('div');
+                name.className = 'schedule-day__name';
+                name.textContent = label;
+
+                const right = document.createElement('div');
+                const ranges = document.createElement('div');
+                ranges.className = 'schedule-ranges';
+                ranges.dataset.day = key;
+
+                (windows[key] || []).forEach(([start, end]) => {
+                    ranges.appendChild(renderScheduleRange(key, start, end));
+                });
+
+                const empty = document.createElement('div');
+                empty.className = 'schedule-empty';
+                empty.textContent = 'Nghỉ cả ngày — tin nhắn vào hàng chờ duyệt.';
+                empty.hidden = ranges.querySelector('.schedule-range') !== null;
+
+                const add = document.createElement('button');
+                add.type = 'button';
+                add.className = 'schedule-linkbtn';
+                add.textContent = '+ Thêm khung giờ';
+                add.addEventListener('click', () => {
+                    ranges.appendChild(renderScheduleRange(key, '08:00', '17:30'));
+                    refreshEmptyHint(ranges, key);
+                });
+
+                right.append(ranges, empty, add);
+                dayWrap.append(name, right);
+                host.appendChild(dayWrap);
+            });
+        }
+
+        function openScheduleModal(target, title, windows) {
+            scheduleTarget = target;
+            document.getElementById('scheduleModalTitle').textContent = title;
+            renderScheduleDays(windows || {});
+            document.getElementById('scheduleModal').hidden = false;
+        }
+
+        function closeScheduleModal() {
+            document.getElementById('scheduleModal').hidden = true;
+            scheduleTarget = null;
+        }
+
+        function openPageSchedule(pageId, pageName) {
+            openScheduleModal(
+                `/facebook/pages/${encodeURIComponent(pageId)}/schedule/`,
+                `Khung giờ bot — ${pageName || pageId}`,
+                readSchedule(`schedule-page-${pageId}`)
+            );
+        }
+
+        function openWorkspaceSchedule() {
+            openScheduleModal(
+                '/facebook/pages/schedule/',
+                'Khung giờ bot mặc định của workspace',
+                readSchedule('schedule-workspace')
+            );
+        }
+
+        async function postSchedule(payload, btn, confirmText) {
+            if (!scheduleTarget) {
+                return;
+            }
+            if (confirmText && !window.confirm(confirmText)) {
+                return;
+            }
+            setButtonLoading(btn, true);
+            try {
+                const response = await fetch(scheduleTarget, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': csrfToken,
+                    },
+                    body: JSON.stringify(payload),
+                });
+                const data = await response.json();
+                if (!response.ok || !data.success) {
+                    throw new Error(data.error || 'Không lưu được khung giờ');
+                }
+                showToast(data.message, 'success');
+                window.location.reload();
+            } catch (error) {
+                showToast(error.message || 'Không lưu được khung giờ', 'error');
+                setButtonLoading(btn, false);
+            }
+        }
+
+        function saveSchedule() {
+            const windows = scheduleState();
+            if (!SCHEDULE_DAYS.some(([key]) => windows[key].length > 0)) {
+                showToast('Chưa có khung giờ nào. Thêm ít nhất một khung, hoặc bấm "Bỏ giới hạn giờ".', 'error');
+                return;
+            }
+            return postSchedule({enabled: true, windows}, document.getElementById('scheduleSaveBtn'));
+        }
+
+        function clearSchedule() {
+            return postSchedule(
+                {enabled: false, windows: {}},
+                document.getElementById('scheduleClearBtn'),
+                'Bỏ giới hạn giờ? Bot sẽ chạy theo công tắc, không phân biệt giờ giấc nữa.'
+            );
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            renderPresets();
+            document.getElementById('scheduleSaveBtn').addEventListener('click', saveSchedule);
+            document.getElementById('scheduleClearBtn').addEventListener('click', clearSchedule);
+            document.getElementById('scheduleCopyBtn').addEventListener('click', () => {
+                const current = scheduleState();
+                const monday = current.mon || [];
+                const copied = {};
+                SCHEDULE_DAYS.forEach(([key]) => {
+                    copied[key] = monday.map((window) => window.slice());
+                });
+                renderScheduleDays(copied);
+            });
+            document.querySelectorAll('[data-schedule-close]').forEach((node) => {
+                node.addEventListener('click', closeScheduleModal);
+            });
+            document.addEventListener('keydown', (event) => {
+                if (event.key === 'Escape' && !document.getElementById('scheduleModal').hidden) {
+                    closeScheduleModal();
+                }
+            });
+        });
 
         async function togglePageBot(pageId, enabled) {
             const btn = document.getElementById(`bot-toggle-${pageId}`);

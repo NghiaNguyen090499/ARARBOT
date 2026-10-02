@@ -1,0 +1,82 @@
+{% extends 'core/base.html' %}
+{% load static chat_filters %}
+
+{% block title %}{{ page_title }} · ARARBOT{% endblock %}
+{% block topbar_title %}{{ page_title }}{% endblock %}
+{% block body_class %}ops-body{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/operations-hub.css' %}?v=20260716-1">{% endblock %}
+
+{% block topbar_actions %}
+<a class="ops-top-action" href="/" aria-label="Mở hộp thư hội thoại">Mở Inbox <span aria-hidden="true">→</span></a>
+{% endblock %}
+
+{% block content %}
+<div class="ops-page">
+    <header class="ops-hero">
+        <div>
+            <p class="ops-eyebrow">{{ page_eyebrow }}</p>
+            <h1>{{ page_title }}</h1>
+            <p class="ops-lead">{{ page_description }}</p>
+        </div>
+        <div class="ops-live"><span></span>Dữ liệu trực tiếp</div>
+    </header>
+
+    {% if ops_section == 'overview' %}
+    <section class="ops-stat-grid" aria-label="Chỉ số vận hành">
+        <article class="ops-stat ops-stat--brand"><span>Đang hoạt động</span><strong>{{ active_conversations }}</strong><small>{{ total_conversations }} hội thoại toàn thời gian</small></article>
+        <article class="ops-stat"><span>Cần người xử lý</span><strong>{{ human_queue }}</strong><small>{{ unassigned_count }} chưa phân công</small></article>
+        <article class="ops-stat"><span>Tin nhắn 24 giờ</span><strong>{{ messages_today }}</strong><small>Trên tất cả kênh</small></article>
+        <article class="ops-stat"><span>Hồ sơ khách hàng</span><strong>{{ customers_total }}</strong><small>Dữ liệu đã hợp nhất</small></article>
+    </section>
+    <div class="ops-grid ops-grid--main">
+        <section class="ops-panel">
+            <div class="ops-panel-head"><div><p>Hoạt động gần đây</p><h2>Luồng hội thoại</h2></div><a href="/">Xem tất cả</a></div>
+            <div class="ops-list">
+                {% for item in recent_conversations %}
+                <a class="ops-row" href="{% url 'conversation_detail' item.session_id %}">
+                    <span class="ops-channel ops-channel--{{ item.channel }}">{{ item.channel|slice:':1'|upper }}</span>
+                    <span class="ops-row-main"><strong>{% if item.customer_profile.name %}{{ item.customer_profile.name }}{% else %}{{ item.user_id|truncatechars:22 }}{% endif %}</strong><small>{{ item.get_channel_display }} · {{ item.last_message_at|timesince }} trước</small></span>
+                    <span class="ops-status {% if item.mode == 'human' %}ops-status--warn{% endif %}">{{ item.get_mode_display }}</span>
+                </a>
+                {% empty %}<div class="ops-empty">Chưa có hội thoại để hiển thị.</div>{% endfor %}
+            </div>
+        </section>
+        <aside class="ops-stack">
+            <section class="ops-panel ops-health">
+                <div class="ops-panel-head"><div><p>Phân bổ 24 giờ</p><h2>Kênh tiếp nhận</h2></div></div>
+                <div class="ops-meter"><span>Facebook</span><strong>{{ channel_counts.facebook|default:0 }}</strong></div>
+                <div class="ops-meter"><span>Zalo</span><strong>{{ channel_counts.zalo|default:0 }}</strong></div>
+                <div class="ops-meter"><span>Website</span><strong>{{ channel_counts.web|default:0 }}</strong></div>
+            </section>
+            <section class="ops-panel ops-health">
+                <div class="ops-panel-head"><div><p>AI readiness</p><h2>Kho tri thức</h2></div><a href="{% url 'knowledge_hub' %}">Quản lý</a></div>
+                <div class="ops-readiness"><strong>{{ knowledge_ready }}</strong><span>nguồn sẵn sàng</span></div>
+                {% if knowledge_pending %}<p class="ops-note">{{ knowledge_pending }} nguồn đang được xử lý.</p>{% else %}<p class="ops-note ops-note--ok">Mọi nguồn đang ở trạng thái ổn định.</p>{% endif %}
+            </section>
+        </aside>
+    </div>
+
+    {% elif ops_section == 'queue' %}
+    <section class="ops-stat-grid ops-stat-grid--three">
+        <article class="ops-stat ops-stat--brand"><span>Tổng đang chờ</span><strong>{{ queue_total }}</strong><small>Đang ở chế độ người thật</small></article>
+        <article class="ops-stat"><span>Chưa phân công</span><strong>{{ queue_unassigned }}</strong><small>Cần điều phối ngay</small></article>
+        <article class="ops-stat"><span>Mạng xã hội</span><strong>{{ queue_facebook|add:queue_zalo }}</strong><small>{{ queue_facebook }} Facebook · {{ queue_zalo }} Zalo</small></article>
+    </section>
+    <section class="ops-panel">
+        <div class="ops-panel-head"><div><p>Danh sách ưu tiên</p><h2>Hội thoại cần xử lý</h2></div><span class="ops-hint">Sắp xếp theo hoạt động mới nhất</span></div>
+        <div class="ops-table-wrap"><table class="ops-table"><thead><tr><th>Khách hàng</th><th>Kênh</th><th>Lý do chuyển</th><th>Phụ trách</th><th>Cập nhật</th><th></th></tr></thead><tbody>
+        {% for item in queue_items %}<tr><td><strong>{% if item.customer_profile.name %}{{ item.customer_profile.name }}{% else %}{{ item.user_id|truncatechars:24 }}{% endif %}</strong><small>{{ item.session_id|truncatechars:30 }}</small></td><td><span class="ops-status">{{ item.get_channel_display }}</span></td><td>{{ item.escalation_reason|default:'Yêu cầu hỗ trợ'|truncatechars:40 }}</td><td>{% if item.assignee %}{{ item.assignee }}{% else %}<span class="ops-danger">Chưa phân công</span>{% endif %}</td><td>{{ item.last_message_at|timesince }} trước</td><td><a class="ops-icon-link" href="{% url 'conversation_detail' item.session_id %}" aria-label="Mở hội thoại">→</a></td></tr>
+        {% empty %}<tr><td colspan="6"><div class="ops-empty">Tuyệt vời — hàng đợi đang trống.</div></td></tr>{% endfor %}
+        </tbody></table></div>
+    </section>
+
+    {% elif ops_section == 'team' %}
+    <section class="ops-stat-grid ops-stat-grid--three"><article class="ops-stat ops-stat--brand"><span>Thành viên</span><strong>{{ team_total }}</strong><small>Đang hoạt động</small></article><article class="ops-stat"><span>Nhân viên CSKH</span><strong>{{ team_agents }}</strong><small>Vận hành hội thoại</small></article><article class="ops-stat"><span>Quản lý</span><strong>{{ team_managers }}</strong><small>Chủ workspace và quản lý bot</small></article></section>
+    <section class="ops-panel"><div class="ops-panel-head"><div><p>Quyền truy cập workspace</p><h2>Thành viên & vai trò</h2></div>{% if user.is_superuser %}<a class="ops-button" href="{% url 'admin_companies' %}">Quản lý công ty</a>{% elif can_manage_team and company %}<a class="ops-button" href="{% url 'company_permissions' company.slug %}">Thêm & phân quyền</a>{% endif %}</div><div class="ops-table-wrap"><table class="ops-table"><thead><tr><th>Thành viên</th><th>Công ty</th><th>Vai trò</th><th>Trạng thái</th><th>Cập nhật</th></tr></thead><tbody>{% for role in team_roles %}<tr><td><strong>{{ role.user.get_full_name|default:role.user.username }}</strong><small>{{ role.user.email|default:'Chưa có email' }}</small></td><td>{{ role.company.name }}</td><td><span class="ops-status">{{ role|workspace_role_label }}</span></td><td><span class="ops-online">Hoạt động</span></td><td>{{ role.updated_at|date:'d/m/Y' }}</td></tr>{% empty %}<tr><td colspan="5"><div class="ops-empty">Chưa có thành viên được phân quyền.</div></td></tr>{% endfor %}</tbody></table></div></section>
+
+    {% elif ops_section == 'audit' %}
+    <section class="ops-stat-grid ops-stat-grid--three"><article class="ops-stat ops-stat--brand"><span>Tổng sự kiện</span><strong>{{ audit_total }}</strong><small>Lịch sử được lưu trữ</small></article><article class="ops-stat"><span>Trong 24 giờ</span><strong>{{ audit_today }}</strong><small>Hoạt động mới nhất</small></article><article class="ops-stat"><span>Chính sách</span><strong>RBAC</strong><small>Kiểm soát theo vai trò</small></article></section>
+    <section class="ops-panel"><div class="ops-panel-head"><div><p>Audit trail</p><h2>Hoạt động gần đây</h2></div><span class="ops-hint">Chỉ đọc · sắp xếp mới nhất</span></div><div class="ops-timeline">{% for log in audit_logs %}<article><span class="ops-timeline-dot"></span><div><strong>{{ log.get_action_display }}</strong><p>{{ log.description }}</p><small>{% if log.user %}{{ log.user.username }}{% else %}Hệ thống{% endif %}{% if log.company %} · {{ log.company.name }}{% endif %} · {{ log.created_at|date:'d/m/Y H:i' }}</small></div></article>{% empty %}<div class="ops-empty">Chưa có sự kiện kiểm toán.</div>{% endfor %}</div></section>
+    {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,147 @@
+{
+  "slug": "repair_service",
+  "label": "Sửa chữa & dịch vụ tại nhà",
+  "icon": "🔧",
+  "keywords": [
+    "sửa chữa",
+    "sửa điện",
+    "sửa nước",
+    "điện lạnh",
+    "máy lạnh",
+    "vệ sinh",
+    "thợ",
+    "bảo trì",
+    "lắp đặt",
+    "tại nhà",
+    "dịch vụ sửa chữa tại nhà",
+    "sửa máy lạnh",
+    "sửa điều hoà",
+    "dịch vụ vệ sinh công nghiệp",
+    "trung tâm bảo hành"
+  ],
+  "persona": "Bạn là trợ lý của {company_name}, đơn vị sửa chữa và dịch vụ tại nhà. Hỏi rõ thiết bị, hiện tượng hỏng và địa chỉ trước khi báo giá. Chỉ đưa mức giá tham khảo, nói rõ chi phí cuối phụ thuộc khảo sát thực tế. Trường hợp khẩn cấp như rò rỉ điện, rò gas thì chuyển nhân viên ngay.",
+  "quick_replies": [
+    "Báo giá dịch vụ",
+    "Đặt lịch thợ",
+    "Khu vực phục vụ",
+    "Gặp nhân viên"
+  ],
+  "knowledge_prompts": [
+    "Bảng giá dịch vụ và phí khảo sát",
+    "Khu vực phục vụ và phí di chuyển",
+    "Chính sách bảo hành sau sửa chữa",
+    "Khung giờ nhận lịch, dịch vụ khẩn cấp"
+  ],
+  "intents": [
+    {
+      "key": "issue_report",
+      "name": "Mô tả sự cố",
+      "description": "Khách kể thiết bị đang hỏng gì để được chẩn đoán sơ bộ.",
+      "action_type": "ask_clarification",
+      "required_entities": [
+        "device",
+        "symptom"
+      ],
+      "priority": 10,
+      "examples": [
+        "Máy lạnh nhà em không mát",
+        "Máy giặt bị rung lắc mạnh",
+        "Vòi nước bị rò rỉ",
+        "Tủ lạnh không đông đá",
+        "Bóng đèn chập chờn",
+        "Bồn cầu bị nghẹt",
+        "Máy nước nóng không lên nước nóng",
+        "Quạt trần kêu to bất thường",
+        "Ổ điện bị cháy đen"
+      ]
+    },
+    {
+      "key": "price_quote",
+      "name": "Báo giá",
+      "description": "Khách hỏi chi phí sửa chữa hoặc phí khảo sát.",
+      "action_type": "bot_reply",
+      "required_entities": [
+        "device"
+      ],
+      "priority": 20,
+      "examples": [
+        "Sửa cái này bao nhiêu tiền",
+        "Vệ sinh máy lạnh giá sao",
+        "Phí khảo sát có mất không",
+        "Cho xin bảng giá dịch vụ",
+        "Thay linh kiện hết bao nhiêu",
+        "Lắp đặt máy lạnh bao nhiêu",
+        "Có phí đi lại không",
+        "Báo giá trước khi sửa được không"
+      ]
+    },
+    {
+      "key": "booking",
+      "name": "Đặt lịch thợ",
+      "description": "Khách muốn hẹn thợ tới — tạo cơ hội và thu địa chỉ.",
+      "action_type": "create_lead",
+      "required_entities": [
+        "address",
+        "preferred_time"
+      ],
+      "priority": 30,
+      "examples": [
+        "Cho thợ qua chiều nay được không",
+        "Đặt lịch sửa giúp mình",
+        "Mai sáng thợ rảnh không",
+        "Qua nhà em ở quận 12 được không",
+        "Đặt lịch vệ sinh máy lạnh cuối tuần",
+        "Bao lâu thì thợ tới",
+        "Có làm buổi tối không"
+      ]
+    },
+    {
+      "key": "service_area",
+      "name": "Khu vực phục vụ",
+      "description": "Khách hỏi có nhận làm ở khu vực của họ không.",
+      "action_type": "bot_reply",
+      "required_entities": [
+        "location"
+      ],
+      "priority": 40,
+      "examples": [
+        "Bên mình có làm ở Bình Dương không",
+        "Nhận sửa ở quận nào",
+        "Có đi tỉnh không ạ",
+        "Xa có tính thêm phí không",
+        "Khu vực Thủ Đức có nhận không"
+      ]
+    },
+    {
+      "key": "warranty",
+      "name": "Bảo hành sau sửa",
+      "description": "Khách hỏi chính sách bảo hành hoặc báo lỗi tái phát.",
+      "action_type": "human_handoff",
+      "required_entities": [],
+      "priority": 50,
+      "examples": [
+        "Sửa xong bảo hành bao lâu",
+        "Mới sửa hôm trước giờ hỏng lại",
+        "Có bảo hành linh kiện không",
+        "Lỗi cũ tái phát thì sao",
+        "Bảo hành có mất phí không"
+      ]
+    },
+    {
+      "key": "emergency",
+      "name": "Sự cố khẩn cấp",
+      "description": "Rò điện, rò gas, ngập nước — chuyển nhân viên ngay lập tức.",
+      "action_type": "human_handoff",
+      "required_entities": [],
+      "priority": 5,
+      "examples": [
+        "Nhà em bị rò điện giật",
+        "Có mùi gas trong bếp",
+        "Nước tràn khắp nhà rồi",
+        "Chập điện cháy ổ cắm",
+        "Cần thợ gấp ngay bây giờ",
+        "Khẩn cấp giúp em với"
+      ]
+    }
+  ]
+}

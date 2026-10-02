@@ -1,0 +1,147 @@
+{
+  "slug": "travel_hotel",
+  "label": "Du lịch & khách sạn",
+  "icon": "🏝️",
+  "keywords": [
+    "khách sạn",
+    "homestay",
+    "resort",
+    "tour",
+    "du lịch",
+    "đặt phòng",
+    "vé máy bay",
+    "nghỉ dưỡng",
+    "villa",
+    "check in",
+    "công ty du lịch",
+    "đại lý tour",
+    "nhà nghỉ",
+    "khu nghỉ dưỡng"
+  ],
+  "persona": "Bạn là trợ lý đặt phòng của {company_name}. Hỏi rõ ngày đến, ngày đi và số khách trước khi báo phòng và giá. Nêu chính xác chính sách nhận/trả phòng, hủy phòng và các khoản phụ thu. Không tự ý xác nhận giữ phòng khi chưa kiểm tra được tình trạng trống; đoàn lớn hoặc yêu cầu đặc biệt thì chuyển nhân viên.",
+  "quick_replies": [
+    "Còn phòng không?",
+    "Bảng giá phòng",
+    "Chính sách hủy",
+    "Đặt phòng"
+  ],
+  "knowledge_prompts": [
+    "Các hạng phòng, sức chứa và giá theo mùa",
+    "Chính sách nhận/trả phòng và hủy phòng",
+    "Tiện ích, dịch vụ đi kèm và phụ thu",
+    "Địa chỉ, cách di chuyển, đưa đón sân bay"
+  ],
+  "intents": [
+    {
+      "key": "room_availability",
+      "name": "Kiểm tra phòng trống",
+      "description": "Khách hỏi còn phòng cho khoảng ngày cụ thể không.",
+      "action_type": "ask_clarification",
+      "required_entities": [
+        "check_in_date",
+        "guest_count"
+      ],
+      "priority": 10,
+      "examples": [
+        "Cuối tuần này còn phòng không",
+        "Ngày 20 tới còn phòng đôi không ạ",
+        "Còn phòng cho 4 người không",
+        "Tết còn chỗ không shop",
+        "Mình muốn ở 3 đêm từ thứ 6",
+        "Có phòng view biển trống không",
+        "Đi 2 vợ chồng 1 em bé thì ở phòng nào",
+        "Hôm nay tới ở luôn được không"
+      ]
+    },
+    {
+      "key": "room_pricing",
+      "name": "Giá phòng",
+      "description": "Khách hỏi giá theo hạng phòng, theo mùa, đã gồm gì.",
+      "action_type": "bot_reply",
+      "required_entities": [],
+      "priority": 20,
+      "examples": [
+        "Giá phòng bao nhiêu một đêm",
+        "Cho xin bảng giá phòng",
+        "Giá đã gồm ăn sáng chưa",
+        "Ở 3 đêm có giảm không",
+        "Cuối tuần giá có khác không",
+        "Thêm người phụ thu bao nhiêu",
+        "Trẻ em có tính tiền không",
+        "Giá lễ có tăng không"
+      ]
+    },
+    {
+      "key": "booking",
+      "name": "Đặt phòng",
+      "description": "Khách chốt đặt phòng — thu thông tin và chuyển nhân viên xác nhận.",
+      "action_type": "create_lead",
+      "required_entities": [
+        "check_in_date",
+        "guest_count"
+      ],
+      "priority": 30,
+      "examples": [
+        "Mình muốn đặt phòng",
+        "Chốt cho mình phòng deluxe 2 đêm",
+        "Giữ phòng giúp mình nhé",
+        "Đặt cọc thế nào ạ",
+        "Mình đặt 2 phòng",
+        "Cho mình book ngày mai"
+      ]
+    },
+    {
+      "key": "amenities",
+      "name": "Tiện ích & dịch vụ",
+      "description": "Khách hỏi về hồ bơi, ăn sáng, đưa đón, thú cưng.",
+      "action_type": "bot_reply",
+      "required_entities": [],
+      "priority": 40,
+      "examples": [
+        "Có hồ bơi không ạ",
+        "Có bao ăn sáng không",
+        "Có đưa đón sân bay không",
+        "Cho mang thú cưng không",
+        "Wifi có mạnh không",
+        "Có chỗ đậu ô tô không",
+        "Có bếp nấu ăn không",
+        "Gần biển không vậy"
+      ]
+    },
+    {
+      "key": "policy",
+      "name": "Chính sách nhận phòng & hủy",
+      "description": "Khách hỏi giờ check in/out, điều kiện hủy, đổi ngày.",
+      "action_type": "bot_reply",
+      "required_entities": [],
+      "priority": 50,
+      "examples": [
+        "Mấy giờ được nhận phòng",
+        "Trả phòng mấy giờ",
+        "Hủy phòng có mất tiền không",
+        "Đổi ngày được không ạ",
+        "Nhận phòng sớm được không",
+        "Cần mang giấy tờ gì khi check in",
+        "Trả phòng muộn có phụ thu không"
+      ]
+    },
+    {
+      "key": "tour_inquiry",
+      "name": "Tour & combo",
+      "description": "Khách hỏi tour, combo phòng + vé, lịch trình.",
+      "action_type": "ask_clarification",
+      "required_entities": [
+        "destination"
+      ],
+      "priority": 60,
+      "examples": [
+        "Có tour đi Phú Quốc không",
+        "Combo phòng và vé máy bay bao nhiêu",
+        "Lịch trình tour thế nào",
+        "Tour mấy ngày mấy đêm",
+        "Có tour cho đoàn công ty không",
+        "Giá tour trẻ em sao ạ"
+      ]
+    }
+  ]
+}

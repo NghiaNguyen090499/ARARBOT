@@ -2,6 +2,7 @@
 {% load static %}
 
 {% block title %}Admin Console - Tổng quan{% endblock %}
+{% block topbar_title %}Admin Console{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -287,6 +288,14 @@
         white-space: nowrap;
     }
 
+    .action-stack {
+        display: inline-flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 0.45rem;
+        flex-wrap: wrap;
+    }
+
     .action-link {
         display: inline-flex;
         align-items: center;
@@ -305,6 +314,15 @@
     .action-link:hover {
         transform: translateY(-1px);
         box-shadow: 0 10px 20px rgba(17, 68, 115, 0.32);
+    }
+
+    .action-link.connect-facebook {
+        background: linear-gradient(135deg, #1877f2 0%, #2563eb 100%);
+        box-shadow: 0 8px 16px rgba(37, 99, 235, 0.22);
+    }
+
+    .action-link.connect-facebook:hover {
+        box-shadow: 0 10px 20px rgba(37, 99, 235, 0.3);
     }
 
     .empty-state {
@@ -416,19 +434,21 @@
 
 {% block content %}
 <div class="container admin-page">
-    <section class="admin-hero">
-        <div class="hero-body">
-            <p class="hero-eyebrow">Admin Console</p>
-            <h1 class="hero-title">Xin chào, {{ request.user.first_name|default:request.user.username }}</h1>
-            <p class="hero-desc">
-                Theo dõi trạng thái kết nối đa kênh, quản lý công ty và giám sát hoạt động vận hành tại một nơi.
-            </p>
+    <header class="pg-header">
+        <div class="pg-header__main">
+            <span class="pg-eyebrow">Admin Console</span>
+            <h1 class="pg-title">Xin chào, {{ request.user.first_name|default:request.user.username }}</h1>
+            <p class="pg-sub">Theo dõi trạng thái kết nối đa kênh, quản lý công ty và giám sát hoạt động vận hành tại một nơi.</p>
         </div>
-        <div class="hero-timestamp">
-            <span>Dữ liệu cập nhật</span>
-            <strong>{% now "d/m/Y H:i" %}</strong>
+        <div class="pg-actions">
+            <a class="action-link" href="{% url 'admin_accounts' %}">Quản lý tài khoản</a>
+            <a class="action-link" href="{% url 'admin_companies' %}">Quản lý công ty</a>
+            <div class="admin-hero-timestamp" style="text-align:right;font-size:12px;color:var(--text-light);line-height:1.5;">
+                <span>Dữ liệu cập nhật</span><br>
+                <strong style="color:var(--text);font-size:13.5px;">{% now "d/m/Y H:i" %}</strong>
+            </div>
         </div>
-    </section>
+    </header>
 
     <section class="stats-grid">
         <article class="stat-card">
@@ -507,7 +527,16 @@
                             </div>
                         </td>
                         <td class="action-cell">
-                            <a href="/{{ item.company.slug }}/" class="action-link">Xem chi tiết</a>
+                            <div class="action-stack">
+                                <a href="/{{ item.company.slug }}/" class="action-link">Xem chi tiết</a>
+                                <a href="/facebook/oauth/connect/?company_id={{ item.company.id }}" class="action-link connect-facebook">
+                                    {% if item.connection_status.facebook == 'Connected' %}
+                                    Kết nối lại Facebook
+                                    {% else %}
+                                    Kết nối Facebook
+                                    {% endif %}
+                                </a>
+                            </div>
                         </td>
                     </tr>
                     {% endfor %}

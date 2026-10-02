@@ -2,6 +2,7 @@
 {% load static %}
 
 {% block title %}Chi tiết log - {{ log.session_id }}{% endblock %}
+{% block topbar_title %}Chi tiết nhật ký{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -1987,11 +1988,11 @@
     <div class="section">
         <div class="section-header">
             <span class="icon">🔁</span>
-            Phát lại Flowise (Fetch API)
+            Phát lại hội thoại AI (Fetch API)
         </div>
         <div class="section-content">
             <div class="analysis-text">
-                Gửi lại câu hỏi lên Flowise để lấy phản hồi đầy đủ (bao gồm agentFlowExecutedData).
+                Gửi lại câu hỏi lên trợ lý AI để lấy phản hồi đầy đủ (bao gồm agentFlowExecutedData).
             </div>
             <div class="section-actions block-top-md">
                 <button class="search-btn" type="button" onclick="replayFlowise()">Phát lại</button>
@@ -2304,7 +2305,7 @@ function extractSqlSumOutput(payload) {
         const parsedEl = document.getElementById('sql-sum-output-parsed');
         const debugEl = document.getElementById('sql-sum-check-debug');
 
-        statusEl.textContent = 'Đang gọi Flowise...';
+        statusEl.textContent = 'Đang gọi trợ lý AI...';
         if (debugEl) {
             debugEl.style.display = 'none';
             debugEl.textContent = '';
@@ -2389,7 +2390,7 @@ function extractSqlSumOutput(payload) {
 
         payloadEl.textContent = JSON.stringify(payload, null, 2);
         responseEl.textContent = '';
-        statusEl.textContent = 'Đang gọi Flowise...';
+        statusEl.textContent = 'Đang gọi trợ lý AI...';
 
         try {
             const response = await fetch(FLOWISE_REPLAY_URL, {

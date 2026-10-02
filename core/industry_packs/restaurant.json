@@ -1,0 +1,171 @@
+{
+  "slug": "restaurant",
+  "label": "Nhà hàng & F&B",
+  "icon": "🍜",
+  "keywords": [
+    "nhà hàng",
+    "quán ăn",
+    "quán cà phê",
+    "món ăn",
+    "thực đơn",
+    "menu",
+    "đặt bàn",
+    "giao đồ ăn",
+    "buffet",
+    "trà sữa",
+    "chuỗi nhà hàng",
+    "quán trà sữa",
+    "quán nhậu",
+    "quán cơm văn phòng",
+    "bếp giao hàng"
+  ],
+  "persona": "Bạn là trợ lý của {company_name}. Trả lời nhanh, gọn, thân thiện. Ưu tiên chốt đặt bàn hoặc đơn giao hàng. Nêu rõ món, giá, thời gian phục vụ và khu vực giao. Không tự ý hứa giảm giá hay giữ bàn khi chưa xác nhận; đơn tiệc lớn hoặc khiếu nại thì chuyển nhân viên.",
+  "quick_replies": [
+    "Xem thực đơn",
+    "Đặt bàn",
+    "Có giao hàng không?",
+    "Gặp nhân viên"
+  ],
+  "knowledge_prompts": [
+    "Thực đơn và giá món",
+    "Khu vực giao hàng và phí ship",
+    "Sức chứa, sơ đồ bàn, phòng riêng",
+    "Giờ mở cửa và địa chỉ chi nhánh"
+  ],
+  "intents": [
+    {
+      "key": "table_booking",
+      "name": "Đặt bàn",
+      "description": "Khách muốn giữ bàn, cần số người và thời gian.",
+      "action_type": "create_lead",
+      "required_entities": [
+        "preferred_time",
+        "party_size"
+      ],
+      "priority": 10,
+      "examples": [
+        "Mình muốn đặt bàn tối nay",
+        "Đặt bàn cho 4 người lúc 7 giờ",
+        "Còn bàn trống không shop",
+        "Có phòng riêng cho 10 người không",
+        "Đặt bàn thứ 7 giúp mình",
+        "Mai trưa có chỗ không ạ",
+        "Mình muốn đổi giờ đặt bàn",
+        "Hủy bàn giúp mình nhé",
+        "Có nhận đặt tiệc sinh nhật không",
+        "Đi 2 người có cần đặt trước không"
+      ]
+    },
+    {
+      "key": "menu_inquiry",
+      "name": "Hỏi thực đơn",
+      "description": "Khách hỏi món ăn, nguyên liệu, món đặc trưng.",
+      "action_type": "bot_reply",
+      "required_entities": [],
+      "priority": 20,
+      "examples": [
+        "Cho xin menu với ạ",
+        "Quán có món gì ngon",
+        "Có món chay không",
+        "Món nào là đặc sản của quán",
+        "Có đồ cho trẻ em không",
+        "Món này có cay không",
+        "Có buffet không shop",
+        "Nay còn món gì",
+        "Có món hải sản không",
+        "Đồ uống có gì"
+      ]
+    },
+    {
+      "key": "price_quote",
+      "name": "Hỏi giá",
+      "description": "Khách hỏi giá món hoặc mức chi phí trung bình.",
+      "action_type": "bot_reply",
+      "required_entities": [],
+      "priority": 30,
+      "examples": [
+        "Một người ăn khoảng bao nhiêu",
+        "Món này bao nhiêu tiền",
+        "Buffet giá bao nhiêu",
+        "Cho xin bảng giá",
+        "Trẻ em tính tiền sao ạ",
+        "Đi 4 người hết khoảng bao nhiêu",
+        "Có phụ thu gì không",
+        "Giá đã gồm VAT chưa"
+      ]
+    },
+    {
+      "key": "delivery_order",
+      "name": "Đặt giao hàng",
+      "description": "Khách muốn đặt món mang đi hoặc giao tận nơi.",
+      "action_type": "create_lead",
+      "required_entities": [
+        "address"
+      ],
+      "priority": 40,
+      "examples": [
+        "Có giao hàng không shop",
+        "Ship về quận 7 được không",
+        "Mình muốn đặt mang về",
+        "Đặt 2 phần cơm gà giao tới nhà",
+        "Phí ship bao nhiêu",
+        "Giao trong bao lâu",
+        "Có ship tối muộn không",
+        "Đặt qua app hay nhắn ở đây",
+        "Đơn tối thiểu bao nhiêu mới giao"
+      ]
+    },
+    {
+      "key": "opening_hours",
+      "name": "Giờ mở cửa / địa chỉ",
+      "description": "Khách hỏi giờ hoạt động, vị trí, chỗ đậu xe.",
+      "action_type": "bot_reply",
+      "required_entities": [],
+      "priority": 50,
+      "examples": [
+        "Quán mở cửa mấy giờ",
+        "Giờ này còn mở không",
+        "Quán ở đâu vậy",
+        "Có chỗ đậu ô tô không",
+        "Chủ nhật có bán không",
+        "Mấy giờ đóng cửa",
+        "Có chi nhánh nào ở Thủ Đức không",
+        "Lễ có nghỉ không"
+      ]
+    },
+    {
+      "key": "event_catering",
+      "name": "Đặt tiệc / sự kiện",
+      "description": "Khách hỏi tổ chức tiệc, đặt số lượng lớn — chuyển nhân viên.",
+      "action_type": "human_handoff",
+      "required_entities": [
+        "party_size"
+      ],
+      "priority": 60,
+      "examples": [
+        "Mình muốn đặt tiệc công ty 50 người",
+        "Có nhận tổ chức sinh nhật không",
+        "Báo giá tiệc cưới giúp mình",
+        "Đặt cơm văn phòng hàng ngày được không",
+        "Có set menu cho đoàn không",
+        "Thuê nguyên quán được không"
+      ]
+    },
+    {
+      "key": "complaint",
+      "name": "Phản ánh",
+      "description": "Khách phàn nàn về món ăn hoặc phục vụ.",
+      "action_type": "human_handoff",
+      "required_entities": [],
+      "priority": 70,
+      "examples": [
+        "Món ăn hôm nay bị mặn quá",
+        "Đợi lâu quá mà chưa có đồ",
+        "Nhân viên phục vụ thái độ",
+        "Đơn giao thiếu món",
+        "Đồ ăn nguội ngắt",
+        "Mình muốn phản ánh chất lượng"
+      ]
+    }
+  ]
+}

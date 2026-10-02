@@ -2,6 +2,7 @@
 {% load static %}
 
 {% block title %}Quản lý phân quyền - {{ company.name }}{% endblock %}
+{% block topbar_title %}Phân quyền{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -138,8 +139,8 @@
     }
     
     .employees-table thead {
-        background: linear-gradient(135deg, #114473, #2b628f);
-        color: white;
+        background: rgba(17, 68, 115, 0.08);
+        color: var(--primary);
     }
     
     .employees-table th {
@@ -258,8 +259,8 @@
     }
     
     .labels-table thead {
-        background: linear-gradient(135deg, #10b981, #059669);
-        color: white;
+        background: rgba(17, 68, 115, 0.08);
+        color: var(--primary);
     }
     
     .labels-table th {
@@ -419,22 +420,23 @@
 
 {% block content %}
 <div class="permissions-container">
-    <div class="company-header">
-        <div>
-            <h1><span class="hero-icon">🔐</span> Quản lý phân quyền</h1>
-            <p>{{ company.name }} ({{ company.code }})</p>
+    <header class="pg-header">
+        <div class="pg-header__main">
+            <span class="pg-eyebrow">Admin Console · Phân quyền</span>
+            <h1 class="pg-title">Quản lý phân quyền</h1>
+            <p class="pg-sub">{{ company.name }} ({{ company.code }}) — gán vai trò và quyền theo kênh cho từng nhân viên.</p>
         </div>
-    </div>
+    </header>
 
     <!-- Add Employee Form -->
     <div class="section-card">
-        <div class="section-title">➕ Thêm nhân viên mới</div>
+            <div class="section-title">Thêm thành viên</div>
         <form method="POST" class="add-employee-form">
             {% csrf_token %}
             <input type="hidden" name="action" value="add_role">
             <div class="form-group">
-                <label>Username</label>
-                <input type="text" name="username" required placeholder="Nhập username">
+                <label>Email công việc</label>
+                <input type="email" name="email" required placeholder="ten@congty.vn" autocomplete="email">
             </div>
             <div class="form-group">
                 <label>Vai trò</label>
@@ -706,35 +708,5 @@
     <a href="/{{ company.slug }}/" class="back-link">← Quay lại Dashboard</a>
 </div>
 
-<script>
-function editLabel(id, name, keywords, description, priority, isActive) {
-    document.getElementById('edit_label_id').value = id;
-    document.getElementById('edit_label_name').value = name;
-    document.getElementById('edit_label_keywords').value = keywords;
-    document.getElementById('edit_label_description').value = description || '';
-    document.getElementById('edit_label_priority').value = priority;
-    document.getElementById('edit_label_is_active').checked = isActive === true || isActive === 'true';
-    document.getElementById('editLabelForm').style.display = 'block';
-    document.getElementById('editLabelForm').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-}
-
-function cancelEditLabel() {
-    document.getElementById('editLabelForm').style.display = 'none';
-}
-
-// Add event listeners for edit buttons
-document.addEventListener('DOMContentLoaded', function() {
-    document.querySelectorAll('.edit-label-btn').forEach(function(btn) {
-        btn.addEventListener('click', function() {
-            var id = this.getAttribute('data-id');
-            var name = this.getAttribute('data-name');
-            var keywords = this.getAttribute('data-keywords');
-            var description = this.getAttribute('data-description');
-            var priority = parseInt(this.getAttribute('data-priority'));
-            var isActive = this.getAttribute('data-active') === 'true';
-            editLabel(id, name, keywords, description, priority, isActive);
-        });
-    });
-});
-</script>
+<script src="{% static 'js/company-permissions.js' %}?v=20260715-prod1"></script>
 {% endblock %}

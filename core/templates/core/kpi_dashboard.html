@@ -1,10 +1,11 @@
 {% extends "core/base.html" %}
 {% load static %}
 
-{% block title %}KPI Dashboard - ChatDash{% endblock %}
+{% block title %}KPI hội thoại · ARARBOT{% endblock %}
+{% block topbar_title %}KPI hội thoại{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'core/css/kpi-dashboard-modal.css' %}?v=20260510">
+<link rel="stylesheet" href="{% static 'core/css/kpi-dashboard.css' %}?v=20260717-1">
 {% endblock %}
 
 {% block content %}
@@ -13,7 +14,7 @@
         <header class="kpi-toolbar">
             <div>
                 <p class="kpi-eyebrow">Chatbot performance</p>
-                <h1 id="kpiDashboardTitle">KPI Dashboard</h1>
+                <h1 id="kpiDashboardTitle">Hiệu suất hội thoại</h1>
                 <p class="kpi-period">{{ period_label }}</p>
             </div>
             <form class="kpi-filter" method="get">
@@ -59,7 +60,7 @@
             </div>
         </div>
 
-        <div class="kpi-status-strip">
+        <div class="kpi-status-strip" aria-label="Phân loại trạng thái KPI">
             <div class="kpi-status-item kpi-status-item--good">
                 <span></span>
                 <strong>{{ status_summary.good }}</strong>
@@ -247,11 +248,11 @@
                 <table class="kpi-table">
                     <thead>
                         <tr>
-                            <th>Thời gian</th>
-                            <th>Event</th>
-                            <th>Actor</th>
-                            <th>Target</th>
-                            <th>Chi tiết</th>
+                            <th scope="col">Thời gian</th>
+                            <th scope="col">Event</th>
+                            <th scope="col">Actor</th>
+                            <th scope="col">Target</th>
+                            <th scope="col">Chi tiết</th>
                         </tr>
                     </thead>
                     <tbody>

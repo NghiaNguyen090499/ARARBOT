@@ -1,6 +1,7 @@
 {% for conv in conversations %}
-<div class="conversation-item" data-session-id="{{ conv.session_id }}" data-channel="{{ conv.channel }}"
-    onclick="loadConversation('{{ conv.session_id }}')">
+<a href="/c/{{ conv.session_id }}" class="conversation-item" data-session-id="{{ conv.session_id }}" data-channel="{{ conv.channel }}"
+    onclick="event.preventDefault(); loadConversation('{{ conv.session_id }}')"
+    aria-label="Mở hội thoại {% if conv.display_name %}{{ conv.display_name }}{% else %}{{ conv.session_id }}{% endif %}">
     <div class="conversation-avatar {{ conv.channel }}">
         {% if conv.avatar_url %}
         <img src="{{ conv.avatar_url }}" alt="{{ conv.display_name|default:conv.session_id }}">
@@ -15,6 +16,9 @@
         W
         {% endif %}
         {% endif %}
+        <span class="conversation-channel-dot {{ conv.channel }}" aria-hidden="true">
+            {% if conv.channel == 'zalo' %}Z{% elif conv.channel == 'facebook' %}f{% else %}W{% endif %}
+        </span>
     </div>
     <div class="conversation-body">
         <div class="conversation-top">
@@ -36,7 +40,7 @@
         </div>
         <div class="conversation-preview">
             {% if conv.metadata.customer_phone %}
-            SDT: {{ conv.metadata.customer_phone }}
+            SĐT: {{ conv.metadata.customer_phone }}
             {% elif conv.channel == 'zalo' and conv.metadata.user_id_by_app %}
             Zalo: {{ conv.metadata.user_id_by_app|truncatechars:20 }}
             {% else %}
@@ -56,5 +60,5 @@
             {% endif %}
         </div>
     </div>
-</div>
+</a>
 {% endfor %}

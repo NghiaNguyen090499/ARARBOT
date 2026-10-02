@@ -1,0 +1,224 @@
+{% extends "core/public_base.html" %}
+
+{% block page_title %}Chatbot theo lĩnh vực{% endblock %}
+
+{% block extra_head %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "ItemList",
+  "name": "Chatbot theo lĩnh vực",
+  "numberOfItems": {{ pages|length }},
+  "itemListElement": [
+    {% for page in pages %}{
+      "@type": "ListItem",
+      "position": {{ forloop.counter }},
+      "name": "Chatbot cho {{ page.label|escapejs }}",
+      "url": "{{ request.scheme }}://{{ request.get_host }}{% url 'industry_landing' page.url_slug %}"
+    }{% if not forloop.last %},{% endif %}{% endfor %}
+  ]
+}
+</script>
+{% comment %} FAQ ở đây là câu hỏi về CÁCH CHỌN bộ, khác hẳn FAQPage của trang
+   con (lấy đúng câu khách cuối hỏi). Hai trang không cạnh tranh cùng truy vấn.
+{% endcomment %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "Chọn sẵn một lĩnh vực rồi có sửa được nội dung không?",
+      "acceptedAnswer": {"@type": "Answer", "text": "Được. Toàn bộ tình huống được tạo ở dạng nháp. Bạn xem lại từng câu, sửa cho khớp cách nói của cửa hàng mình, xoá cái không dùng, rồi mới bấm publish. Bot chỉ chạy những gì đã publish."}
+    },
+    {
+      "@type": "Question",
+      "name": "Doanh nghiệp tôi nằm giữa hai lĩnh vực thì chọn bộ nào?",
+      "acceptedAnswer": {"@type": "Answer", "text": "Chọn bộ gần với phần doanh thu chính, rồi thêm tình huống của ngành kia vào. Nếu chưa rõ, mô tả doanh nghiệp trong Intent Studio — hệ thống chấm điểm và gợi ý bộ gần nhất."}
+    },
+    {
+      "@type": "Question",
+      "name": "Bot trả lời sai hoặc khách hỏi câu lạ thì sao?",
+      "acceptedAnswer": {"@type": "Answer", "text": "Nhân viên bấm Tiếp quản để chat trực tiếp trong cùng khung hội thoại, bot ngừng trả lời hội thoại đó. Câu khách hỏi mà bot chưa có tình huống đều được ghi lại để bạn bổ sung."}
+    },
+    {
+      "@type": "Question",
+      "name": "Bộ tình huống dùng được cho những kênh nào?",
+      "acceptedAnswer": {"@type": "Answer", "text": "Cùng một bộ chạy trên Facebook Messenger, Zalo OA và widget chat trên website. Không phải dựng lại nội dung cho từng kênh."}
+    }
+  ]
+}
+</script>
+{% endblock %}
+
+{% block content %}
+<section class="ind-hero">
+    <div class="container">
+        <nav class="ind-crumbs" aria-label="Đường dẫn">
+            <a href="{% url 'home' %}">Giải pháp</a>
+            <span aria-hidden="true">›</span>
+            <span>Theo lĩnh vực</span>
+        </nav>
+
+        <h1 class="ind-hero-title">Chatbot dựng sẵn <span class="gradient-text">theo lĩnh vực</span></h1>
+        <p class="ind-hero-desc">
+            Mỗi ngành hỏi một kiểu khác nhau. Chọn lĩnh vực của bạn là có ngay bộ tình huống
+            và câu khách thường hỏi bằng tiếng Việt — không phải ngồi nghĩ từ trang giấy trắng.
+        </p>
+
+        <div class="ind-hero-stats">
+            <div class="ind-stat"><b>{{ pages|length }}</b><span>lĩnh vực</span></div>
+            <div class="ind-stat"><b>{{ total_intents }}</b><span>tình huống</span></div>
+            <div class="ind-stat"><b>{{ total_examples }}</b><span>câu khách hỏi</span></div>
+        </div>
+    </div>
+</section>
+
+<section class="ind-section">
+    <div class="container">
+        <div class="ind-index-grid">
+            {% for page in pages %}
+            <a href="{% url 'industry_landing' page.url_slug %}" class="ind-index-card">
+                <span class="ind-index-icon" aria-hidden="true">{{ page.icon }}</span>
+                <h2>{{ page.label }}</h2>
+                <p>{{ page.intent_count }} tình huống · {{ page.example_count }} câu khách hỏi</p>
+                <ul>
+                    {% for intent in page.intents|slice:":4" %}<li>{{ intent.name }}</li>{% endfor %}
+                </ul>
+                <span class="ind-index-more">Xem chi tiết →</span>
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+
+<section class="ind-section">
+    <div class="container">
+        <span class="section-badge">So sánh</span>
+        <h2 class="section-title">{{ pages|length }} bộ, khác nhau ở chỗ nào</h2>
+        <p class="section-desc">
+            Số liệu dưới đây đọc trực tiếp từ bộ nội dung đang chạy, không phải con số quảng cáo.
+            Bộ nhiều tình huống hơn không có nghĩa là tốt hơn — ngành nào khách hỏi nhiều kiểu thì bộ đó dài hơn.
+        </p>
+
+        <div class="ind-compare-scroll">
+            <table class="ind-compare">
+                <thead>
+                    <tr>
+                        <th scope="col">Lĩnh vực</th>
+                        <th scope="col">Tình huống</th>
+                        <th scope="col">Câu khách hỏi</th>
+                        <th scope="col">Ba tình huống tiêu biểu</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for page in pages %}
+                    <tr>
+                        <th scope="row">
+                            <a href="{% url 'industry_landing' page.url_slug %}">
+                                <span aria-hidden="true">{{ page.icon }}</span> {{ page.label }}
+                            </a>
+                        </th>
+                        <td>{{ page.intent_count }}</td>
+                        <td>{{ page.example_count }}</td>
+                        <td>{% for intent in page.intents|slice:":3" %}{{ intent.name }}{% if not forloop.last %} · {% endif %}{% endfor %}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<section class="ind-section">
+    <div class="container">
+        <span class="section-badge">Bên trong một bộ</span>
+        <h2 class="section-title">Một bộ tình huống gồm những gì</h2>
+        <p class="section-desc">
+            Bộ không phải một file cấu hình khô khan. Mỗi tình huống là một tình thế thật mà khách
+            hay đặt ra, kèm những câu họ thường dùng để nói ra tình thế đó.
+        </p>
+
+        <div class="ind-two-col">
+            <div>
+                <h3>Tình huống</h3>
+                <p>
+                    Là ý định của khách, ví dụ hỏi giá, hỏi còn hàng, muốn đặt lịch, hỏi bảo hành.
+                    Mỗi tình huống nói rõ bot cần lấy thông tin gì trước khi trả lời — số điện thoại,
+                    thời gian mong muốn, sản phẩm quan tâm.
+                </p>
+
+                <h3>Câu khách thường hỏi</h3>
+                <p>
+                    Cùng một ý định, mười khách nói mười kiểu. Bộ nội dung mang sẵn các cách nói
+                    tiếng Việt có dấu và không dấu, viết tắt, sai chính tả — thứ mà ngồi nghĩ từ
+                    trang giấy trắng gần như không bao giờ đủ.
+                </p>
+            </div>
+            <div>
+                <h3>Câu trả lời mẫu</h3>
+                <p>
+                    Là khung để bạn sửa, không phải câu chốt. Giá, chính sách, giờ mở cửa của mỗi
+                    cửa hàng một khác, nên phần này bạn phải điền lại — bù lại không phải nghĩ
+                    cấu trúc câu.
+                </p>
+
+                <h3>Trạng thái nháp</h3>
+                <p>
+                    Mọi thứ được tạo ở dạng nháp. Bot không dùng gì cho tới khi bạn xem lại và bấm
+                    publish, nên không có chuyện hệ thống tự trả lời khách bằng nội dung bạn chưa đọc.
+                </p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="ind-section">
+    <div class="container">
+        <span class="section-badge">Câu hỏi thường gặp</span>
+        <h2 class="section-title">Trước khi chọn bộ</h2>
+
+        <div class="ind-faq">
+            <h3>Chọn sẵn một lĩnh vực rồi có sửa được nội dung không?</h3>
+            <p>
+                Được. Toàn bộ tình huống được tạo ở dạng nháp. Bạn xem lại từng câu, sửa cho khớp
+                cách nói của cửa hàng mình, xoá cái không dùng, rồi mới bấm publish. Bot chỉ chạy
+                những gì đã publish.
+            </p>
+
+            <h3>Doanh nghiệp tôi nằm giữa hai lĩnh vực thì chọn bộ nào?</h3>
+            <p>
+                Chọn bộ gần với phần doanh thu chính, rồi thêm tình huống của ngành kia vào. Nếu
+                chưa rõ, mô tả doanh nghiệp trong Intent Studio — hệ thống chấm điểm và gợi ý bộ
+                gần nhất.
+            </p>
+
+            <h3>Bot trả lời sai hoặc khách hỏi câu lạ thì sao?</h3>
+            <p>
+                Nhân viên bấm Tiếp quản để chat trực tiếp trong cùng khung hội thoại, bot ngừng trả
+                lời hội thoại đó. Câu khách hỏi mà bot chưa có tình huống đều được ghi lại để bạn
+                bổ sung sau.
+            </p>
+
+            <h3>Bộ tình huống dùng được cho những kênh nào?</h3>
+            <p>
+                Cùng một bộ chạy trên Facebook Messenger, Zalo OA và widget chat trên website.
+                Không phải dựng lại nội dung cho từng kênh.
+            </p>
+        </div>
+    </div>
+</section>
+
+<section class="cta" id="contact">
+    <div class="container cta-content">
+        <h2>Không thấy lĩnh vực của bạn?</h2>
+        <p>Mô tả doanh nghiệp trong Intent Studio, hệ thống chấm điểm và gợi ý bộ gần nhất — hoặc bạn tự viết tình huống riêng.</p>
+        <div class="cta-actions">
+            <a href="{% url 'login' %}" class="btn-primary-lg">Đăng nhập &amp; thử</a>
+            <a href="{% url 'article_index' %}" class="btn-outline-lg">Xem hướng dẫn bán hàng</a>
+        </div>
+        {% include "core/includes/lead_form.html" with lead_form_title="Mô tả ngành của bạn, bên em tư vấn bộ phù hợp" %}
+    </div>
+</section>
+{% endblock %}

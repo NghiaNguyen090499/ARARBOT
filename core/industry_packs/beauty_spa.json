@@ -1,0 +1,172 @@
+{
+  "slug": "beauty_spa",
+  "label": "Spa & thẩm mỹ",
+  "icon": "💆",
+  "keywords": [
+    "spa",
+    "thẩm mỹ",
+    "làm đẹp",
+    "massage",
+    "chăm sóc da",
+    "triệt lông",
+    "phun xăm",
+    "gội đầu",
+    "nail",
+    "salon",
+    "spa làm đẹp",
+    "thẩm mỹ viện",
+    "viện thẩm mỹ",
+    "tiệm nail",
+    "salon tóc"
+  ],
+  "persona": "Bạn là trợ lý của {company_name}, cơ sở spa và làm đẹp. Giọng thân thiện, gợi mở. Ưu tiên đặt lịch và tư vấn liệu trình phù hợp với tình trạng da hoặc nhu cầu của khách. Nêu giá tham khảo và combo đang có. Không cam kết kết quả tuyệt đối; các trường hợp da đang kích ứng hoặc có bệnh lý thì chuyển nhân viên.",
+  "quick_replies": [
+    "Đặt lịch",
+    "Bảng giá dịch vụ",
+    "Đang có ưu đãi gì?",
+    "Gặp tư vấn viên"
+  ],
+  "knowledge_prompts": [
+    "Bảng giá từng dịch vụ và combo",
+    "Các gói liệu trình và số buổi",
+    "Chương trình ưu đãi đang chạy",
+    "Địa chỉ cơ sở và giờ mở cửa"
+  ],
+  "intents": [
+    {
+      "key": "appointment_booking",
+      "name": "Đặt lịch",
+      "description": "Khách muốn đặt lịch làm dịch vụ.",
+      "action_type": "create_lead",
+      "required_entities": [
+        "preferred_time",
+        "service"
+      ],
+      "priority": 10,
+      "examples": [
+        "Mình muốn đặt lịch chiều nay",
+        "Đặt lịch gội đầu dưỡng sinh giúp em",
+        "Mai 3 giờ còn trống không ạ",
+        "Cho em hẹn cuối tuần",
+        "Đặt cho 2 người được không",
+        "Có cần đặt trước không hay tới thẳng",
+        "Em muốn đổi qua ngày khác",
+        "Hủy lịch giúp mình nhé",
+        "Tối nay còn slot không shop",
+        "Đặt lịch triệt lông nách"
+      ]
+    },
+    {
+      "key": "service_pricing",
+      "name": "Giá dịch vụ",
+      "description": "Khách hỏi giá dịch vụ hoặc gói liệu trình.",
+      "action_type": "bot_reply",
+      "required_entities": [
+        "service"
+      ],
+      "priority": 20,
+      "examples": [
+        "Triệt lông bao nhiêu tiền",
+        "Cho xin bảng giá với ạ",
+        "Chăm sóc da mặt giá sao",
+        "Gói liệu trình bao nhiêu buổi bao nhiêu tiền",
+        "Phun mày giá thế nào",
+        "Massage body bao nhiêu một lần",
+        "Có combo nào rẻ hơn không",
+        "Giá này đã gồm thuế chưa",
+        "Làm nail bao nhiêu vậy",
+        "Học viên có giảm giá không"
+      ]
+    },
+    {
+      "key": "service_consultation",
+      "name": "Tư vấn liệu trình",
+      "description": "Khách chưa biết chọn dịch vụ nào cho tình trạng của mình.",
+      "action_type": "ask_clarification",
+      "required_entities": [
+        "need"
+      ],
+      "priority": 30,
+      "examples": [
+        "Da em bị mụn thì nên làm gì",
+        "Muốn trắng da nên chọn dịch vụ nào",
+        "Da khô nên chăm sóc kiểu gì",
+        "Tư vấn giúp em liệu trình phù hợp",
+        "Em muốn giảm mỡ bụng thì làm gì",
+        "Nám lâu năm có trị được không",
+        "Nên làm bao nhiêu buổi thì hiệu quả",
+        "Da nhạy cảm làm được dịch vụ nào"
+      ]
+    },
+    {
+      "key": "promotion",
+      "name": "Ưu đãi & khuyến mãi",
+      "description": "Khách hỏi chương trình giảm giá, voucher đang có.",
+      "action_type": "bot_reply",
+      "required_entities": [],
+      "priority": 40,
+      "examples": [
+        "Đang có khuyến mãi gì không",
+        "Có voucher nào không shop",
+        "Khách mới có ưu đãi không",
+        "Mua combo có giảm không",
+        "Sinh nhật có quà gì không",
+        "Giảm giá tới khi nào vậy",
+        "Có thẻ thành viên không"
+      ]
+    },
+    {
+      "key": "result_expectation",
+      "name": "Hiệu quả & thời gian",
+      "description": "Khách hỏi bao lâu thấy kết quả, có đau không, cần kiêng gì.",
+      "action_type": "bot_reply",
+      "required_entities": [
+        "service"
+      ],
+      "priority": 50,
+      "examples": [
+        "Bao lâu thì thấy hiệu quả",
+        "Làm có đau không ạ",
+        "Sau khi làm cần kiêng gì",
+        "Hiệu quả giữ được bao lâu",
+        "Một buổi mất bao nhiêu thời gian",
+        "Làm xong đi làm luôn được không",
+        "Có bị bong tróc da không",
+        "Cần nghỉ dưỡng mấy ngày"
+      ]
+    },
+    {
+      "key": "complaint",
+      "name": "Phản ánh dịch vụ",
+      "description": "Khách không hài lòng hoặc gặp vấn đề sau khi làm — chuyển nhân viên ngay.",
+      "action_type": "human_handoff",
+      "required_entities": [],
+      "priority": 60,
+      "examples": [
+        "Làm xong da em bị đỏ rát",
+        "Kết quả không như tư vấn",
+        "Nhân viên phục vụ không tốt",
+        "Mình muốn khiếu nại",
+        "Làm hỏng móng của em rồi",
+        "Đã đặt lịch mà tới nơi không có ai",
+        "Yêu cầu hoàn tiền"
+      ]
+    },
+    {
+      "key": "store_info",
+      "name": "Địa chỉ / giờ mở cửa",
+      "description": "Khách hỏi vị trí cơ sở, giờ làm việc.",
+      "action_type": "bot_reply",
+      "required_entities": [],
+      "priority": 70,
+      "examples": [
+        "Spa ở đâu vậy ạ",
+        "Mấy giờ đóng cửa",
+        "Chủ nhật có mở không",
+        "Cho xin địa chỉ",
+        "Có cơ sở nào gần quận 3 không",
+        "Có chỗ để xe máy không"
+      ]
+    }
+  ]
+}

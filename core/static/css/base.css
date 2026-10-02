@@ -5,20 +5,29 @@
         }
 
         :root {
-            --font-sans: 'Manrope', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-            --font-mono: 'IBM Plex Mono', 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+            color-scheme: light;
+            --font-sans: 'Inter', ui-sans-serif, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            --font-mono: ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
             --primary: #114473;
             --primary-dark: #0c3357;
             --accent: #16625d;
-            --secondary: #5f7183;
-            --success: #138a6b;
-            --danger: #c7504a;
-            --warning: #b7791f;
-            --bg: #f3f7fb;
+            --secondary: #607086;
+            --success: #147a5b;
+            --danger: #c2413b;
+            --warning: #a86212;
+            --info: #2563a6;
+            --bg: #f4f7fa;
             --card: #ffffff;
-            --border: #d7e2ea;
-            --text: #132033;
-            --text-light: #617286;
+            --surface: #ffffff;
+            --surface-subtle: #f8fafc;
+            --surface-muted: #eef3f7;
+            --border: #dce4eb;            /* 1.29:1 - dividers only, never a control edge */
+            --border-soft: #e9eef3;
+            --border-strong: #7d8b99;     /* 3.49:1 - WCAG 1.4.11 for input/button edges */
+            --text: #152337;              /* 15.8:1 */
+            --text-light: #627187;        /* 4.96:1 */
+            /* was #8b98a8 (2.94:1) - failed WCAG AA 1.4.3 for body text */
+            --text-faint: #657486;        /* 4.78:1 */
             --space-1: 0.25rem;
             --space-2: 0.5rem;
             --space-3: 0.75rem;
@@ -36,11 +45,13 @@
             --space-15: 3.75rem;
             --space-16: 4rem;
             --radius-sm: 6px;
-            --radius-md: 10px;
-            --radius-lg: 16px;
+            --radius-md: 8px;
+            --radius-lg: 12px;
+            --radius-xl: 16px;
             --container-max: 1600px;
-            --shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-            --shadow-lg: 0 10px 25px rgba(0, 0, 0, 0.15);
+            --shadow: 0 1px 2px rgba(16, 36, 58, 0.06), 0 3px 10px rgba(16, 36, 58, 0.035);
+            --shadow-lg: 0 14px 34px rgba(16, 36, 58, 0.11);
+            --focus-ring: 0 0 0 3px rgba(22, 98, 93, 0.18);
 
             /* Dark mode variables */
             --dark-bg: #0f172a;
@@ -50,64 +61,38 @@
             --dark-text-light: #cbd5e1;
         }
 
-        /* Dark mode support - TAM THOI TAT */
-        /*
-        @media (prefers-color-scheme: dark) {
-            :root {
-                --bg: var(--dark-bg);
-                --card: var(--dark-card);
-                --border: var(--dark-border);
-                --text: var(--dark-text);
-                --text-light: var(--dark-text-light);
-            }
-            
-            body {
-                background: var(--dark-bg);
-                color: var(--dark-text);
-            }
-            
-            .navbar {
-                background: linear-gradient(135deg, var(--dark-card) 0%, #1e293b 100%);
-                border-bottom-color: var(--dark-border);
-            }
-            
-            .card {
-                background: var(--dark-card);
-                border-color: var(--dark-border);
-            }
-            
-            .form-input,
-            .form-textarea {
-                background: var(--dark-card);
-                border-color: var(--dark-border);
-                color: var(--dark-text);
-            }
-            
-            .modal-content {
-                background: var(--dark-card);
-                color: var(--dark-text);
-            }
-            
-            .navbar-link {
-                color: var(--dark-text);
-            }
-            
-            .navbar-link:hover {
-                background: rgba(17, 68, 115, 0.2);
-            }
-            
-            .navbar-user {
-                background: rgba(30, 41, 59, 0.5);
-                border-color: var(--dark-border);
-            }
-        }
-        */
+        /* Dark mode: OFF by deliberate decision.
+           <meta name="color-scheme" content="light"> in core/base.html locks the
+           light palette, and only ~4 of the 23 stylesheets ever had dark
+           overrides - a partial dark mode renders light-hardcoded components on
+           a dark ground. The old dead override block was removed; to do dark
+           mode properly, tokenise every colour first (see C-02 in
+           SALES_REVIEW_PLAN), then add the media query in ONE place. */
 
         body {
             font-family: var(--font-sans);
             background: var(--bg);
             color: var(--text);
             line-height: 1.6;
+            min-width: 320px;
+            min-height: 100vh;
+            min-height: 100dvh;
+            text-rendering: optimizeLegibility;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        button,
+        input,
+        textarea,
+        select {
+            font: inherit;
+        }
+
+        img,
+        video,
+        canvas,
+        svg {
+            max-width: 100%;
         }
 
         .skip-link {
@@ -142,8 +127,8 @@
 
         /* Accessibility - Focus States */
         *:focus-visible {
-            outline: 2px solid var(--primary);
-            outline-offset: 2px;
+            outline: 3px solid color-mix(in srgb, var(--primary) 72%, white);
+            outline-offset: 3px;
             border-radius: var(--radius-sm);
         }
 
@@ -152,8 +137,8 @@
         input:focus-visible,
         textarea:focus-visible,
         select:focus-visible {
-            outline: 2px solid var(--primary);
-            outline-offset: 2px;
+            outline: 3px solid color-mix(in srgb, var(--primary) 72%, white);
+            outline-offset: 3px;
         }
 
         /* Tooltip Styles - TAM THOI TAT */
@@ -487,6 +472,15 @@
         .navbar-user-role {
             font-size: 0.75rem;
             color: var(--text-light);
+        }
+
+        .navbar-logout-form {
+            margin: 0 0 0 0.5rem;
+            display: inline-flex;
+        }
+
+        .navbar-logout-form .btn {
+            white-space: nowrap;
         }
 
         /* Main content */

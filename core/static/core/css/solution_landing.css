@@ -158,3 +158,11 @@ body{font-family:'Inter',system-ui,-apple-system,sans-serif;color:var(--text);li
 .footer-content{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem}
 .footer-brand{display:flex;align-items:center;gap:.5rem;color:#fff;font-weight:800;font-size:.95rem}
 .footer p{font-size:.78rem;color:rgba(255,255,255,.4)}
+
+/* Dải lĩnh vực — liên kết từ trang giải pháp sang các trang đích theo ngành. */
+.sol-industries{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:.9rem}
+.sol-industry{display:flex;flex-direction:column;gap:.2rem;padding:1.05rem 1.2rem;background:var(--bg);border:1px solid var(--border);border-radius:var(--radius);text-decoration:none;transition:transform .25s,box-shadow .25s,border-color .25s}
+.sol-industry:hover{transform:translateY(-3px);box-shadow:var(--shadow);border-color:var(--primary)}
+.sol-industry span{font-size:1.5rem;line-height:1}
+.sol-industry b{font-size:.94rem;font-weight:800;color:var(--text)}
+.sol-industry small{font-size:.76rem;color:var(--text-light);font-variant-numeric:tabular-nums}

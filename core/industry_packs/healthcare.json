@@ -1,0 +1,175 @@
+{
+  "slug": "healthcare",
+  "label": "Y tế & nha khoa",
+  "icon": "🦷",
+  "keywords": [
+    "nha khoa",
+    "phòng khám",
+    "bệnh viện",
+    "bác sĩ",
+    "khám",
+    "điều trị",
+    "răng",
+    "niềng",
+    "tẩy trắng",
+    "siêu âm",
+    "phòng khám đa khoa",
+    "phòng khám nha khoa",
+    "trung tâm y tế",
+    "phòng khám tư nhân",
+    "nha khoa thẩm mỹ"
+  ],
+  "persona": "Bạn là trợ lý của {company_name}, cơ sở y tế. Trả lời lịch sự, rõ ràng, ưu tiên đặt lịch khám. Chỉ nêu thông tin dịch vụ và chi phí tham khảo — tuyệt đối không chẩn đoán bệnh, không kê đơn, không thay lời bác sĩ. Khi khách mô tả triệu chứng hoặc hỏi chuyên môn, nói rõ cần bác sĩ thăm khám rồi chuyển nhân viên.",
+  "quick_replies": [
+    "Đặt lịch khám",
+    "Bảng giá dịch vụ",
+    "Giờ làm việc",
+    "Gặp tư vấn viên"
+  ],
+  "knowledge_prompts": [
+    "Bảng giá các dịch vụ",
+    "Danh sách bác sĩ và lịch trực",
+    "Giờ làm việc, địa chỉ cơ sở",
+    "Chính sách bảo hiểm và thanh toán"
+  ],
+  "intents": [
+    {
+      "key": "appointment_booking",
+      "name": "Đặt lịch khám",
+      "description": "Khách muốn đặt lịch, cần thu thập thời gian mong muốn và dịch vụ.",
+      "action_type": "create_lead",
+      "required_entities": [
+        "preferred_time",
+        "service"
+      ],
+      "priority": 10,
+      "examples": [
+        "Mình muốn đặt lịch khám",
+        "Đặt lịch chiều mai được không",
+        "Cho em hẹn bác sĩ với ạ",
+        "Thứ 7 này còn chỗ trống không",
+        "Mình muốn khám vào buổi tối",
+        "Đặt lịch niềng răng giúp em",
+        "Có cần hẹn trước không hay tới thẳng",
+        "Sáng mai mấy giờ còn trống",
+        "Mình muốn đổi lịch hẹn",
+        "Hủy lịch hẹn giúp mình với",
+        "Bác sĩ nào rảnh cuối tuần",
+        "Đặt lịch cho 2 người được không"
+      ]
+    },
+    {
+      "key": "service_pricing",
+      "name": "Chi phí dịch vụ",
+      "description": "Khách hỏi giá một dịch vụ cụ thể.",
+      "action_type": "bot_reply",
+      "required_entities": [
+        "service"
+      ],
+      "priority": 20,
+      "examples": [
+        "Niềng răng bao nhiêu tiền",
+        "Tẩy trắng răng giá sao ạ",
+        "Chi phí khám tổng quát bao nhiêu",
+        "Cho xin bảng giá dịch vụ",
+        "Trám răng hết bao nhiêu",
+        "Nhổ răng khôn giá thế nào",
+        "Có trả góp chi phí điều trị không",
+        "Giá đã bao gồm thuốc chưa",
+        "Cấy implant bao nhiêu một cái",
+        "Khám lần đầu có mất phí không"
+      ]
+    },
+    {
+      "key": "service_consultation",
+      "name": "Tư vấn dịch vụ",
+      "description": "Khách chưa rõ nên chọn phương án điều trị nào.",
+      "action_type": "ask_clarification",
+      "required_entities": [
+        "need"
+      ],
+      "priority": 30,
+      "examples": [
+        "Răng em hô thì nên làm gì",
+        "Niềng mắc cài với niềng trong suốt khác nhau sao",
+        "Nên bọc sứ hay trám ạ",
+        "Trường hợp của em có niềng được không",
+        "Tư vấn giúp mình phương án phù hợp",
+        "Làm cái nào bền hơn vậy bác sĩ",
+        "Có cách nào nhanh hơn không",
+        "Em nên khám gói nào"
+      ]
+    },
+    {
+      "key": "symptom_report",
+      "name": "Mô tả triệu chứng",
+      "description": "Khách kể triệu chứng — luôn chuyển nhân viên, không tự chẩn đoán.",
+      "action_type": "human_handoff",
+      "required_entities": [],
+      "priority": 40,
+      "examples": [
+        "Răng em đau nhức mấy hôm nay",
+        "Lợi bị sưng và chảy máu",
+        "Em bị ê buốt khi uống nước lạnh",
+        "Đau bụng dưới mấy ngày rồi",
+        "Bị sốt cao có nên đi khám không",
+        "Răng khôn mọc lệch đau quá",
+        "Miệng có mùi hôi mãi không hết",
+        "Hàm bị kêu lục cục khi nhai"
+      ]
+    },
+    {
+      "key": "treatment_duration",
+      "name": "Thời gian điều trị",
+      "description": "Khách hỏi liệu trình kéo dài bao lâu, bao nhiêu buổi.",
+      "action_type": "bot_reply",
+      "required_entities": [
+        "service"
+      ],
+      "priority": 50,
+      "examples": [
+        "Niềng răng mất bao lâu",
+        "Bao nhiêu buổi thì xong ạ",
+        "Một lần hẹn khoảng mấy tiếng",
+        "Tẩy trắng có nhanh không",
+        "Điều trị tủy mất mấy buổi",
+        "Bao lâu thì tái khám",
+        "Làm trong ngày được không"
+      ]
+    },
+    {
+      "key": "insurance_payment",
+      "name": "Bảo hiểm & thanh toán",
+      "description": "Khách hỏi về bảo hiểm y tế, hình thức thanh toán.",
+      "action_type": "bot_reply",
+      "required_entities": [],
+      "priority": 60,
+      "examples": [
+        "Có nhận bảo hiểm y tế không",
+        "Bảo hiểm tư nhân dùng được không",
+        "Thanh toán bằng thẻ được không",
+        "Có xuất hóa đơn đỏ không",
+        "Chuyển khoản được không ạ",
+        "Có hỗ trợ trả góp không",
+        "Bảo hiểm chi trả bao nhiêu phần trăm"
+      ]
+    },
+    {
+      "key": "clinic_info",
+      "name": "Địa chỉ / giờ làm việc",
+      "description": "Khách hỏi vị trí, giờ mở cửa, cách liên hệ.",
+      "action_type": "bot_reply",
+      "required_entities": [],
+      "priority": 70,
+      "examples": [
+        "Phòng khám ở đâu ạ",
+        "Mấy giờ mở cửa vậy",
+        "Chủ nhật có làm việc không",
+        "Cho xin địa chỉ",
+        "Có chỗ đậu ô tô không",
+        "Số điện thoại phòng khám",
+        "Buổi tối có khám không"
+      ]
+    }
+  ]
+}

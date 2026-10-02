@@ -1,0 +1,264 @@
+{% extends 'core/base.html' %}
+{% load static %}
+
+{% block title %}Kho tri thức · ARARBOT{% endblock %}
+{% block topbar_title %}Kho tri thức{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/config-pages.css' %}?v=20260727-3">{% endblock %}
+
+{% block content %}
+<div class="pg-wrap" id="knowledgePage" data-can-manage="{{ can_manage|yesno:'1,0' }}">
+    {% include 'core/includes/ai_workspace_nav.html' %}
+    <header class="pg-header">
+        <div class="pg-header__main">
+            <span class="pg-eyebrow">Thiết lập bot</span>
+            <h1 class="pg-title">Kho tri thức</h1>
+            <p class="pg-sub">
+                Nguồn dữ liệu bot dùng để trả lời. Nội dung được cắt thành đoạn và chọn theo độ khớp
+                với câu khách — dùng “Thử truy xuất” để xem đúng đoạn nào sẽ được nạp.
+            </p>
+        </div>
+        <div class="pg-actions">
+            <a class="cfg-btn" href="{% url 'knowledge_export' %}?{{ request.GET.urlencode }}">Xuất CSV</a>
+            <a class="cfg-btn" href="{% url 'bot_settings' %}">Cấu hình bot</a>
+            {% if can_manage %}
+            <button type="button" class="cfg-btn cfg-btn--primary" id="addSourceBtn">+ Thêm nguồn</button>
+            {% endif %}
+        </div>
+    </header>
+
+    {% if not can_manage %}
+    <p class="cfg-note cfg-note--warn" style="margin-bottom:18px">
+        Chế độ chỉ đọc — cần quyền quản trị hoặc quản lý để thêm, sửa, xoá nguồn tri thức.
+    </p>
+    {% endif %}
+
+    <section class="stat-grid" aria-label="Tình trạng kho tri thức">
+        <article class="stat-tile">
+            <div class="stat-tile__k">Tổng nguồn</div>
+            <div class="stat-tile__v">{{ total }}</div>
+            <div class="stat-tile__d">{{ inactive }} nguồn đang tắt</div>
+        </article>
+        <article class="stat-tile">
+            <div class="stat-tile__k">Sẵn sàng</div>
+            <div class="stat-tile__v">{{ ready }}</div>
+            <div class="stat-tile__d">Bot đọc được nội dung</div>
+        </article>
+        <article class="stat-tile">
+            <div class="stat-tile__k">Lỗi xử lý</div>
+            <div class="stat-tile__v">{{ failed }}</div>
+            <div class="stat-tile__d">{% if failed %}Cần đọc lại hoặc thay nguồn{% else %}Không có nguồn nào lỗi{% endif %}</div>
+        </article>
+        <article class="stat-tile">
+            <div class="stat-tile__k">Dung lượng tri thức</div>
+            <div class="stat-tile__v">{{ total_chars }}</div>
+            <div class="stat-tile__d">Ký tự đã trích xuất</div>
+        </article>
+    </section>
+
+    {% if knowledge_prompts and can_manage %}
+    <p class="cfg-note" style="margin-bottom:18px">
+        <strong>Gợi ý cho lĩnh vực của bạn:</strong>
+        {% for prompt in knowledge_prompts %}{{ prompt }}{% if not forloop.last %} · {% endif %}{% endfor %}
+    </p>
+    {% endif %}
+
+    <div class="cfg-grid cfg-grid--2">
+        <section class="surface-card">
+            <div class="surface-card__head"><h2>Nguồn tri thức</h2></div>
+
+            <form class="cfg-filters" method="get">
+                <div class="cfg-field">
+                    <label for="q">Tìm kiếm</label>
+                    <input type="search" id="q" name="q" value="{{ search }}" placeholder="Tên, mô tả, nội dung…">
+                </div>
+                <div class="cfg-field">
+                    <label for="status">Trạng thái</label>
+                    <select id="status" name="status">
+                        <option value="">Tất cả</option>
+                        {% for value, label in status_choices %}
+                        <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="cfg-field">
+                    <label for="type">Loại</label>
+                    <select id="type" name="type">
+                        <option value="">Tất cả</option>
+                        {% for value, label in type_choices %}
+                        <option value="{{ value }}" {% if doc_type == value %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="cfg-field">
+                    <label for="bot">Bot</label>
+                    <select id="bot" name="bot">
+                        <option value="">Tất cả</option>
+                        {% for bot in bots %}
+                        <option value="{{ bot.id }}" {% if bot_id == bot.id|stringformat:'s' %}selected{% endif %}>{{ bot.name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="cfg-btn-row">
+                    <button type="submit" class="cfg-btn cfg-btn--primary">Lọc</button>
+                    <a class="cfg-btn" href="{% url 'knowledge_hub' %}">Xoá lọc</a>
+                </div>
+            </form>
+
+            <div id="documentList">
+                {% for doc in page_obj.object_list %}
+                <article class="cfg-item cfg-item--row" data-doc-id="{{ doc.id }}"
+                         data-processing-status="{{ doc.processing_status }}">
+                    <div>
+                        <h3>{{ doc.name }}</h3>
+                        <p>{{ doc.description|default:'Chưa có mô tả.'|truncatechars:160 }}</p>
+                        <div class="cfg-meta">
+                            <span>{{ doc.get_type_display }}</span>
+                            <span>{% if doc.bot_config %}{{ doc.bot_config.name }}{% else %}Dùng chung{% endif %}</span>
+                            <span>{{ doc.extracted_text|length }} ký tự</span>
+                            <span>{{ doc.updated_at|date:'d/m/Y H:i' }}</span>
+                        </div>
+                        {% if doc.processing_error %}
+                        <p class="cfg-note cfg-note--warn" style="margin-top:8px">{{ doc.processing_error|truncatechars:200 }}</p>
+                        {% endif %}
+                    </div>
+                    <div class="cfg-btn-row" style="justify-content:flex-end;align-items:flex-start">
+                        <span class="cfg-tag {% if doc.processing_status == 'ready' %}cfg-tag--ok{% elif doc.processing_status == 'failed' %}cfg-tag--danger{% else %}cfg-tag--warn{% endif %}">
+                            {{ doc.get_processing_status_display }}
+                        </span>
+                        {% if not doc.is_active %}<span class="cfg-tag cfg-tag--muted">Đang tắt</span>{% endif %}
+                        <button type="button" class="cfg-btn cfg-btn--sm" data-action="view" data-id="{{ doc.id }}">Xem</button>
+                        {% if can_manage %}
+                        <button type="button" class="cfg-btn cfg-btn--sm" data-action="reprocess" data-id="{{ doc.id }}">Đọc lại</button>
+                        <button type="button" class="cfg-btn cfg-btn--sm" data-action="toggle" data-id="{{ doc.id }}"
+                                data-active="{{ doc.is_active|yesno:'1,0' }}">{% if doc.is_active %}Tắt{% else %}Bật{% endif %}</button>
+                        <button type="button" class="cfg-btn cfg-btn--sm cfg-btn--danger" data-action="delete"
+                                data-id="{{ doc.id }}" data-name="{{ doc.name }}">Xoá</button>
+                        {% endif %}
+                    </div>
+                </article>
+                {% empty %}
+                <div class="cfg-empty">
+                    <strong>Chưa có nguồn tri thức nào</strong>
+                    Thêm bảng giá, chính sách bảo hành hoặc câu hỏi thường gặp để bot trả lời đúng dữ liệu của bạn.
+                </div>
+                {% endfor %}
+            </div>
+
+            {% if page_obj.has_other_pages %}
+            <div class="cfg-pager">
+                {% if page_obj.has_previous %}
+                <a class="cfg-btn cfg-btn--sm" href="?page={{ page_obj.previous_page_number }}&q={{ search }}&status={{ status }}&type={{ doc_type }}&bot={{ bot_id }}">← Trước</a>
+                {% endif %}
+                <span>Trang {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+                {% if page_obj.has_next %}
+                <a class="cfg-btn cfg-btn--sm" href="?page={{ page_obj.next_page_number }}&q={{ search }}&status={{ status }}&type={{ doc_type }}&bot={{ bot_id }}">Sau →</a>
+                {% endif %}
+            </div>
+            {% endif %}
+        </section>
+
+        <div class="cfg-stack">
+            <section class="surface-card">
+                <div class="surface-card__head"><h2>Thử truy xuất</h2></div>
+                <div class="surface-card__body">
+                    <p class="cfg-hint" style="margin-bottom:10px">
+                        Nhập câu khách hay hỏi để xem đoạn tri thức nào được chọn và điểm khớp.
+                    </p>
+                    <div class="cfg-field">
+                        <input type="text" id="searchQuestion" placeholder="Ví dụ: Chính sách bảo hành bao lâu?">
+                    </div>
+                    <button type="button" class="cfg-btn cfg-btn--primary" id="searchBtn">Thử truy xuất</button>
+                    <div id="searchResult" style="margin-top:12px"></div>
+                </div>
+            </section>
+
+            <section class="surface-card">
+                <div class="surface-card__head"><h2>Định dạng hỗ trợ</h2></div>
+                <div class="surface-card__body">
+                    <p class="cfg-hint">
+                        Tệp: <strong>PDF, DOCX, XLSX, XLSM, TXT, MD, CSV</strong> (tối đa 10&nbsp;MB).<br>
+                        Link: Google Sheet / Google Doc đã bật chia sẻ “bất kỳ ai có link”.<br>
+                        Ghi chú gõ tay: dán thẳng nội dung, không cần tệp.
+                    </p>
+                    <p class="cfg-hint" style="margin-top:10px">
+                        Google Sheet có thay đổi? Bấm <strong>Đọc lại</strong> để nạp bản mới nhất.
+                    </p>
+                </div>
+            </section>
+        </div>
+    </div>
+</div>
+
+<div class="cfg-modal" id="addSourceModal" hidden role="dialog" aria-modal="true" aria-labelledby="addSourceTitle">
+    <div class="cfg-modal__panel">
+        <div class="cfg-modal__head">
+            <h2 id="addSourceTitle">Thêm nguồn tri thức</h2>
+            <button type="button" class="cfg-btn cfg-btn--sm" data-close>Đóng</button>
+        </div>
+        <div class="cfg-modal__body">
+            <div class="cfg-field">
+                <span class="cfg-label">Kiểu nguồn</span>
+                <div class="cfg-card-select" id="sourceKind">
+                    <button type="button" data-kind="file" aria-pressed="true">
+                        <strong>Tải tệp lên</strong><small>PDF, Word, Excel, CSV…</small>
+                    </button>
+                    <button type="button" data-kind="link" aria-pressed="false">
+                        <strong>Link Google</strong><small>Sheet hoặc Doc</small>
+                    </button>
+                    <button type="button" data-kind="text" aria-pressed="false">
+                        <strong>Ghi chú gõ tay</strong><small>Dán nội dung trực tiếp</small>
+                    </button>
+                </div>
+            </div>
+
+            <div class="cfg-field" data-kind-panel="file">
+                <label for="sourceFile">Chọn tệp</label>
+                <input type="file" id="sourceFile" accept=".pdf,.docx,.xlsx,.xlsm,.txt,.md,.csv">
+            </div>
+            <div class="cfg-field" data-kind-panel="link" hidden>
+                <label for="sourceLink">Link Google Sheet / Doc</label>
+                <input type="url" id="sourceLink" placeholder="https://docs.google.com/spreadsheets/d/…">
+            </div>
+            <div class="cfg-field" data-kind-panel="text" hidden>
+                <label for="sourceText">Nội dung</label>
+                <textarea id="sourceText" placeholder="Ví dụ: Bảo hành 12 tháng cho toàn bộ máy chính hãng…"></textarea>
+            </div>
+
+            <div class="cfg-field">
+                <label for="sourceName">Tên hiển thị</label>
+                <input type="text" id="sourceName" maxlength="255" placeholder="Để trống sẽ lấy theo tên tệp/link">
+            </div>
+            <div class="cfg-field">
+                <label for="sourceDescription">Mô tả</label>
+                <input type="text" id="sourceDescription" placeholder="Nguồn này chứa gì, dùng khi nào">
+            </div>
+            <div class="cfg-field">
+                <label for="sourceBot">Gắn cho bot</label>
+                <select id="sourceBot">
+                    <option value="">Bot đang hoạt động (mặc định)</option>
+                    {% for bot in bots %}<option value="{{ bot.id }}">{{ bot.name }} · {{ bot.get_channel_display }}</option>{% endfor %}
+                </select>
+            </div>
+        </div>
+        <div class="cfg-modal__foot">
+            <button type="button" class="cfg-btn" data-close>Huỷ</button>
+            <button type="button" class="cfg-btn cfg-btn--primary" id="createSourceBtn">Thêm và xử lý</button>
+        </div>
+    </div>
+</div>
+
+<div class="cfg-modal" id="viewSourceModal" hidden role="dialog" aria-modal="true" aria-labelledby="viewSourceTitle">
+    <div class="cfg-modal__panel">
+        <div class="cfg-modal__head">
+            <h2 id="viewSourceTitle">Nội dung đã trích xuất</h2>
+            <button type="button" class="cfg-btn cfg-btn--sm" data-close>Đóng</button>
+        </div>
+        <div class="cfg-modal__body" id="viewSourceBody"></div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/config-pages.js' %}?v=20260727-1"></script>
+<script src="{% static 'js/knowledge-hub.js' %}?v=20260727-1"></script>
+{% endblock %}

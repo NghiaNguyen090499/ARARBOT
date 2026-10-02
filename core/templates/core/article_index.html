@@ -1,0 +1,68 @@
+{% extends "core/public_base.html" %}
+
+{% block page_title %}Hướng dẫn bán hàng qua tin nhắn{% endblock %}
+
+{% block extra_head %}
+<meta name="description" content="Hướng dẫn thực hành cho đội bán hàng qua Facebook Messenger và Zalo OA: mẫu tin nhắn, kịch bản chốt đơn, cách đo xem khâu nào đang làm rơi khách.">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "ItemList",
+  "name": "Hướng dẫn bán hàng qua tin nhắn",
+  "numberOfItems": {{ articles|length }},
+  "itemListElement": [
+    {% for article in articles %}{
+      "@type": "ListItem",
+      "position": {{ forloop.counter }},
+      "name": "{{ article.title|escapejs }}",
+      "url": "{{ request.scheme }}://{{ request.get_host }}{% url 'article_detail' article.slug %}"
+    }{% if not forloop.last %},{% endif %}{% endfor %}
+  ]
+}
+</script>
+{% endblock %}
+
+{% block content %}
+<section class="ind-hero">
+    <div class="container">
+        <nav class="ind-crumbs" aria-label="Đường dẫn">
+            <a href="{% url 'home' %}">Giải pháp</a>
+            <span aria-hidden="true">›</span>
+            <span>Hướng dẫn</span>
+        </nav>
+
+        <h1 class="ind-hero-title">Hướng dẫn <span class="gradient-text">bán hàng qua tin nhắn</span></h1>
+        <p class="ind-hero-desc">
+            Những thứ rút ra từ hội thoại thật trên Facebook Messenger và Zalo OA: câu nào giữ được khách,
+            câu nào làm họ ngừng trả lời, và đo bằng con số nào.
+        </p>
+    </div>
+</section>
+
+<section class="ind-section">
+    <div class="container">
+        {% if articles %}
+        <div class="ind-index-grid">
+            {% for article in articles %}
+            <a href="{% url 'article_detail' article.slug %}" class="ind-index-card">
+                <h2>{{ article.title }}</h2>
+                <p>{{ article.description }}</p>
+                {% if article.updated %}<span class="ind-index-more">Cập nhật {{ article.updated }} →</span>
+                {% else %}<span class="ind-index-more">Đọc tiếp →</span>{% endif %}
+            </a>
+            {% endfor %}
+        </div>
+        {% else %}
+        <p>Chưa có bài nào.</p>
+        {% endif %}
+    </div>
+</section>
+
+<section class="cta" id="contact">
+    <div class="container cta-content">
+        <h2>Cần tư vấn cho đúng ngành của bạn?</h2>
+        <p>Để lại số, bên em gọi lại trao đổi cụ thể theo mô hình kinh doanh của mình.</p>
+        {% include "core/includes/lead_form.html" with lead_form_title="Nhận tư vấn miễn phí" %}
+    </div>
+</section>
+{% endblock %}

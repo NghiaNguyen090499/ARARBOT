@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ app_name }} Privacy Policy</title>
+    {% comment %} page_title/page_description đến từ view — xem core/views.py.
+   Truyền trực tiếp ở đây thì "{{ app_name }}" bị hiểu là chuỗi thuần.
+{% endcomment %}
+    {% include "core/_seo_meta.html" with page_locale="en_US" %}
+    {% include "core/includes/analytics.html" %}
+    <style>
+        :root {
+            color-scheme: light;
+            --bg: #f7f8fb;
+            --panel: #ffffff;
+            --text: #172033;
+            --muted: #5b6475;
+            --border: #d8deea;
+            --accent: #0f766e;
+        }
+        body {
+            margin: 0;
+            font-family: var(--font-sans);
+            line-height: 1.6;
+            background: var(--bg);
+            color: var(--text);
+        }
+        main {
+            max-width: 920px;
+            margin: 0 auto;
+            padding: 48px 20px 72px;
+        }
+        .policy {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 36px;
+        }
+        h1 {
+            margin: 0 0 8px;
+            font-size: 34px;
+            line-height: 1.2;
+        }
+        h2 {
+            margin-top: 32px;
+            font-size: 20px;
+        }
+        p, li {
+            color: var(--muted);
+        }
+        a {
+            color: var(--accent);
+        }
+        .updated {
+            color: var(--muted);
+            margin-top: 0;
+        }
+        .summary {
+            border-left: 4px solid var(--accent);
+            padding: 12px 16px;
+            background: #f0fdfa;
+            color: #134e4a;
+        }
+        @media (max-width: 640px) {
+            main {
+                padding: 20px 12px 48px;
+            }
+            .policy {
+                padding: 24px;
+            }
+            h1 {
+                font-size: 28px;
+            }
+        }
+    </style>
+</head>
+<body>
+<main>
+    <article class="policy">
+        <h1>{{ app_name }} Privacy Policy</h1>
+        <p class="updated">Last updated: September 4, 2026</p>
+
+        <p class="summary">
+            {{ app_name }} is a customer conversation management dashboard. We use Meta Platform data only to connect
+            authorized Facebook Pages, manage Page conversations, and provide the business workflows selected by the
+            Page or business administrator.
+        </p>
+
+        <h2>1. Who We Are</h2>
+        <p>
+            This Privacy Policy explains how {{ company_name }} collects, uses, stores, and deletes information when
+            you use {{ app_name }}. You can contact us at <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>.
+        </p>
+
+        <h2>2. Information We Collect</h2>
+        <p>Depending on the features you enable, {{ app_name }} may process the following information:</p>
+        <ul>
+            <li>Account information used to sign in to {{ app_name }}, such as username and role.</li>
+            <li>Facebook Login identifiers and basic profile information provided by Meta, such as user ID and name.</li>
+            <li>Facebook Page information, such as Page ID, Page name, Page avatar, granted permissions, and connection status.</li>
+            <li>Meta access tokens required to maintain authorized Page connections and send messages on behalf of connected Pages.</li>
+            <li>Messenger conversation data for connected Pages, including message text, attachments, sender identifiers, timestamps, delivery metadata, and webhook events.</li>
+            <li>Business asset identifiers required to let an authorized user select and manage Pages or business assets that they administer.</li>
+            <li>If catalog features are enabled, product catalog information such as catalog IDs, item names, SKUs, prices, availability, images, and item update results.</li>
+            <li>If utility messaging features are enabled, Page utility message templates and delivery metadata needed to send transactional or service-related messages.</li>
+        </ul>
+        <p>We do not collect Facebook passwords. Facebook Login is handled by Meta.</p>
+
+        <h2>3. How We Use Information</h2>
+        <p>We use collected information to:</p>
+        <ul>
+            <li>Connect a Facebook Page or business asset after an authorized user grants permission.</li>
+            <li>Display, sync, and manage Page conversations in the {{ app_name }} dashboard.</li>
+            <li>Send replies or approved utility messages from connected Pages when a user or authorized workflow requests it.</li>
+            <li>Manage Page metadata, webhooks, access token status, and connection health.</li>
+            <li>Support sales and customer service workflows, including customer records, lead tracking, and conversation history.</li>
+            <li>Operate, secure, debug, and improve the service.</li>
+        </ul>
+
+        <h2>4. Sharing Information</h2>
+        <p>
+            We do not sell personal information. We may share limited information with infrastructure, database,
+            messaging, analytics, or AI service providers only as needed to operate {{ app_name }}. We may also disclose
+            information when required by law or to protect the security and integrity of the service.
+        </p>
+
+        <h2>5. Data Retention</h2>
+        <p>
+            We retain connected Page data, conversation history, and related customer service records while the account
+            or Page connection remains active, unless a shorter retention period is required by law or requested by an
+            authorized administrator. Access tokens are deleted or disabled when a Page is disconnected, permission is
+            revoked, or deletion is requested and verified.
+        </p>
+
+        <h2>6. Data Deletion</h2>
+        <p>
+            You can request deletion of data associated with your account or Facebook connection by contacting
+            <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>. You can also remove {{ app_name }} from your
+            Facebook settings. When Meta sends us a valid data deletion callback, we delete the matching Facebook data
+            stored in {{ app_name }} and return a confirmation status.
+        </p>
+        <p>
+            Data deletion instructions are available at
+            <a href="{{ data_deletion_url }}">{{ data_deletion_url }}</a>. The Meta data deletion callback URL for this
+            app is <a href="{{ facebook_data_deletion_callback_url }}">{{ facebook_data_deletion_callback_url }}</a>.
+        </p>
+
+        <h2>7. Security</h2>
+        <p>
+            We use access controls, token protection, HTTPS in production, request validation, and operational logging
+            to protect data. No method of transmission or storage is completely secure, but we take reasonable measures
+            to reduce unauthorized access, misuse, and loss.
+        </p>
+
+        <h2>8. International Processing</h2>
+        <p>
+            Information may be processed in countries where we or our service providers operate. We take reasonable
+            steps to protect information according to this policy and applicable law.
+        </p>
+
+        <h2>9. Children's Privacy</h2>
+        <p>
+            {{ app_name }} is intended for business use and is not directed to children. We do not knowingly collect
+            personal information from children.
+        </p>
+
+        <h2>10. Website Visitors and Enquiry Forms</h2>
+        <p>
+            This section covers our public marketing pages only — the home page, the industry solution pages,
+            and these legal pages. It does not apply to the operator console, where conversation data lives.
+        </p>
+        <p>
+            <strong>Enquiry form.</strong> When you submit the consultation form, we collect the name and phone
+            number you provide, plus any optional business name, industry, message volume, email and note. We also
+            record the page you submitted from, the referring page, campaign parameters in the link you followed
+            (UTM), and your browser user-agent string, so we can tell which channels bring genuine enquiries.
+            Your IP address is <em>not</em> stored: we keep only a salted one-way hash of it, which lets us detect
+            abuse of the form without retaining an identifier. We use this information to contact you about your
+            enquiry, and we keep it until the enquiry is closed or you ask us to delete it.
+        </p>
+        {% if analytics_provider == 'ga4' %}
+        <p>
+            <strong>Analytics.</strong> Our public marketing pages use Google Analytics 4 to count visits and
+            understand which pages lead to enquiries. It sets first-party cookies in your browser and sends usage
+            data to Google, which acts as our processor; we enable IP anonymisation. You can prevent this by
+            blocking cookies in your browser or by installing the Google Analytics opt-out browser add-on. No
+            analytics code runs inside the operator console.
+        </p>
+        {% elif analytics_provider == 'plausible' %}
+        <p>
+            <strong>Analytics.</strong> Our public marketing pages use Plausible Analytics to count visits and
+            understand which pages lead to enquiries. Plausible does not use cookies and does not collect or store
+            personal data or cross-site identifiers. No analytics code runs inside the operator console.
+        </p>
+        {% else %}
+        <p>
+            <strong>Analytics.</strong> We currently run no third-party analytics or advertising scripts on our
+            public pages, and set no analytics cookies. If that changes, this section will be updated before the
+            change goes live.
+        </p>
+        {% endif %}
+
+        <h2>11. Changes to This Policy</h2>
+        <p>
+            We may update this Privacy Policy when our service, legal obligations, or Meta Platform use changes. The
+            latest version will remain available at this URL.
+        </p>
+    </article>
+</main>
+</body>
+</html>

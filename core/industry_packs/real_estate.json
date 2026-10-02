@@ -1,0 +1,144 @@
+{
+  "slug": "real_estate",
+  "label": "Bất động sản",
+  "icon": "🏢",
+  "keywords": [
+    "bất động sản",
+    "căn hộ",
+    "chung cư",
+    "nhà đất",
+    "dự án",
+    "đất nền",
+    "cho thuê",
+    "ký gửi",
+    "sổ hồng",
+    "môi giới",
+    "sàn bất động sản",
+    "môi giới nhà đất",
+    "văn phòng bất động sản",
+    "chủ đầu tư dự án"
+  ],
+  "persona": "Bạn là trợ lý của {company_name}, đơn vị bất động sản. Hỏi rõ khu vực, ngân sách và mục đích (ở hay đầu tư) trước khi giới thiệu sản phẩm. Nêu thông tin pháp lý và tiến độ trung thực, không hứa lợi nhuận. Khách muốn xem nhà hoặc đàm phán giá thì chuyển nhân viên kinh doanh.",
+  "quick_replies": [
+    "Xem sản phẩm đang bán",
+    "Đặt lịch xem nhà",
+    "Bảng giá & chính sách",
+    "Gặp nhân viên"
+  ],
+  "knowledge_prompts": [
+    "Danh sách dự án và sản phẩm đang bán",
+    "Bảng giá, chính sách thanh toán và chiết khấu",
+    "Tình trạng pháp lý từng dự án",
+    "Tiến độ xây dựng và thời gian bàn giao"
+  ],
+  "intents": [
+    {
+      "key": "property_search",
+      "name": "Tìm bất động sản",
+      "description": "Khách tìm sản phẩm theo khu vực, ngân sách, loại hình.",
+      "action_type": "ask_clarification",
+      "required_entities": [
+        "location",
+        "budget"
+      ],
+      "priority": 10,
+      "examples": [
+        "Mình cần căn hộ 2 phòng ngủ quận 7",
+        "Có dự án nào gần trung tâm không",
+        "Tầm 3 tỷ mua được căn nào",
+        "Tìm nhà phố dưới 5 tỷ",
+        "Có đất nền nào ở Long An không",
+        "Mình muốn mua để đầu tư cho thuê",
+        "Cần căn hộ gần trường học",
+        "Có căn nào view sông không",
+        "Nhà nguyên căn cho thuê khu Bình Thạnh",
+        "Studio cho người độc thân có không"
+      ]
+    },
+    {
+      "key": "price_policy",
+      "name": "Giá & chính sách thanh toán",
+      "description": "Khách hỏi giá bán, tiến độ thanh toán, chiết khấu, vay ngân hàng.",
+      "action_type": "bot_reply",
+      "required_entities": [],
+      "priority": 20,
+      "examples": [
+        "Giá một mét vuông bao nhiêu",
+        "Cho xin bảng giá dự án",
+        "Thanh toán theo tiến độ thế nào",
+        "Vay ngân hàng được bao nhiêu phần trăm",
+        "Có chiết khấu gì không",
+        "Đóng trước bao nhiêu thì ký hợp đồng",
+        "Phí quản lý hàng tháng bao nhiêu",
+        "Giá đã gồm nội thất chưa"
+      ]
+    },
+    {
+      "key": "viewing_booking",
+      "name": "Đặt lịch xem nhà",
+      "description": "Khách muốn đi xem thực tế — tạo cơ hội bán hàng.",
+      "action_type": "create_lead",
+      "required_entities": [
+        "preferred_time"
+      ],
+      "priority": 30,
+      "examples": [
+        "Mình muốn đi xem nhà",
+        "Cuối tuần đi xem được không",
+        "Đặt lịch tham quan nhà mẫu",
+        "Chiều mai qua xem được không",
+        "Có xe đưa đón đi xem dự án không",
+        "Mình muốn xem căn thực tế chứ không phải nhà mẫu",
+        "Sắp xếp cho mình gặp trực tiếp nhé"
+      ]
+    },
+    {
+      "key": "legal_status",
+      "name": "Pháp lý",
+      "description": "Khách hỏi sổ hồng, giấy tờ, điều kiện sở hữu.",
+      "action_type": "bot_reply",
+      "required_entities": [],
+      "priority": 40,
+      "examples": [
+        "Dự án có sổ hồng chưa",
+        "Pháp lý thế nào rồi ạ",
+        "Người nước ngoài mua được không",
+        "Sở hữu lâu dài hay 50 năm",
+        "Đã có giấy phép xây dựng chưa",
+        "Có bị tranh chấp gì không",
+        "Khi nào ra sổ"
+      ]
+    },
+    {
+      "key": "handover_progress",
+      "name": "Tiến độ & bàn giao",
+      "description": "Khách hỏi tiến độ xây dựng, thời điểm nhận nhà.",
+      "action_type": "bot_reply",
+      "required_entities": [],
+      "priority": 50,
+      "examples": [
+        "Bao giờ bàn giao nhà",
+        "Dự án xây tới đâu rồi",
+        "Bàn giao thô hay hoàn thiện",
+        "Có bị chậm tiến độ không",
+        "Khi nào được vào ở",
+        "Nội thất bàn giao gồm những gì"
+      ]
+    },
+    {
+      "key": "listing_consignment",
+      "name": "Ký gửi bán / cho thuê",
+      "description": "Khách muốn nhờ bán hoặc cho thuê tài sản của họ.",
+      "action_type": "human_handoff",
+      "required_entities": [],
+      "priority": 60,
+      "examples": [
+        "Mình muốn ký gửi bán căn hộ",
+        "Nhận cho thuê hộ không",
+        "Phí môi giới bao nhiêu phần trăm",
+        "Mình có nhà muốn bán nhanh",
+        "Định giá giúp mình căn này với"
+      ]
+    }
+  ]
+}

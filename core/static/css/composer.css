@@ -1,0 +1,633 @@
+/* ==========================================================================
+   Composer v2 — khu vực nhập tin nhắn theo chuẩn Facebook Messenger / Zalo OA
+   --------------------------------------------------------------------------
+   Nạp SAU chat.css / dashboard.css để ghi đè phiên bản cũ.
+   Nguyên tắc:
+   - Vùng nhập là "chủ thể" của composer: cao hơn, chữ lớn hơn, tự giãn 1→6 dòng.
+   - Nút gửi là icon tròn 40px, không đổi kích thước khi đổi trạng thái
+     => không còn layout shift, không còn hiệu ứng "nhảy" khi hover.
+   - Chỉ transition các thuộc tính rẻ (transform / background / color).
+   ========================================================================== */
+
+.composer {
+    padding: 0.7rem 1rem calc(0.55rem + env(safe-area-inset-bottom, 0px));
+    background: var(--surface, #ffffff);
+    border-top: 1px solid var(--border, #dce4eb);
+    flex-shrink: 0;
+}
+
+/* --- Banner chế độ ------------------------------------------------------ */
+/* Human mode: ẩn hẳn banner để trả lại ~50px chiều cao cho khung chat
+   (header đã có pill Bot/Human). Bot mode: banner gọn + CTA tiếp quản ngay
+   tại chỗ, không phải kéo lên header tìm nút. */
+.composer .mode-alert.human,
+.chat-dashboard-body .composer .mode-alert.human {
+    display: none;
+}
+
+.composer .mode-alert,
+.chat-dashboard-body .composer .mode-alert {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    min-height: 0;
+    margin-bottom: 0.55rem;
+    padding: 0.5rem 0.55rem 0.5rem 0.7rem;
+    border-radius: 10px;
+    font-size: 0.8rem;
+    line-height: 1.35;
+    background: #fff8ec;
+    border: 1px solid #f4d59a;
+    color: #7c4a0b;
+    box-shadow: none;
+}
+
+.composer .mode-alert .composer-alert-icon {
+    flex: 0 0 auto;
+    font-size: 1rem;
+    line-height: 1;
+}
+
+.composer .mode-alert .composer-alert-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.composer .mode-alert .composer-alert-text strong {
+    font-weight: 650;
+}
+
+.composer .mode-alert .composer-alert-text span {
+    color: #8a5a14;
+}
+
+.composer .mode-alert .composer-alert-cta {
+    flex: 0 0 auto;
+    min-height: 32px;
+    padding: 0.35rem 0.85rem;
+    font-size: 0.78rem;
+    border-radius: 8px;
+    white-space: nowrap;
+}
+
+/* --- Hàng nhập ---------------------------------------------------------- */
+.composer-form {
+    display: flex;
+    align-items: flex-end;
+    gap: 0.5rem;
+    min-width: 0;
+}
+
+.composer-field {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.composer .composer-input {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    /* chừa chỗ bên phải cho nút câu trả lời nhanh + emoji */
+    padding: 0.6rem 4.6rem 0.6rem 0.9rem;
+    min-height: 42px;
+    max-height: 148px;   /* ~6 dòng, JS đọc lại giá trị này */
+    height: 42px;
+    font-family: inherit;
+    font-size: 0.95rem;
+    line-height: 1.45;
+    color: var(--text, #152337);
+    background: var(--surface-muted, #eef3f7);
+    border: 1px solid transparent;
+    border-radius: 18px;
+    resize: none;
+    overflow-y: hidden;
+    box-shadow: none;
+    transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.composer .composer-input::placeholder {
+    color: var(--text-faint, #657486);
+}
+
+.composer .composer-input:hover:not(:disabled):not(:focus) {
+    background: #e8eef5;
+}
+
+.composer .composer-input:focus {
+    outline: none;
+    background: var(--surface, #fff);
+    border-color: var(--primary, #114473);
+    box-shadow: 0 0 0 3px rgba(17, 68, 115, 0.14);
+}
+
+.composer .composer-input:disabled {
+    background: #f1f5f9;
+    color: var(--text-faint, #657486);
+    cursor: not-allowed;
+    box-shadow: none;
+}
+
+/* --- Nút icon (đính kèm / câu trả lời nhanh / emoji) ------------------- */
+/* Nhóm nút nằm trong khung nhập, neo góc dưới phải như Messenger/Zalo. */
+.composer-field-actions {
+    position: absolute;
+    right: 6px;
+    bottom: 5px;
+    display: flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.composer-icon-btn {
+    width: 32px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--text-light, #627187);
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s cubic-bezier(0.2, 0.8, 0.4, 1);
+}
+
+.composer-icon-btn:hover:not(:disabled) {
+    background: rgba(17, 68, 115, 0.09);
+    color: var(--primary, #114473);
+}
+
+.composer-icon-btn:active:not(:disabled) {
+    transform: scale(0.9);
+}
+
+.composer-icon-btn[aria-expanded="true"] {
+    background: rgba(17, 68, 115, 0.12);
+    color: var(--primary, #114473);
+}
+
+.composer-icon-btn:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.composer-icon-btn svg {
+    width: 20px;
+    height: 20px;
+    display: block;
+}
+
+/* Nút đính kèm đứng riêng bên trái khung nhập */
+.composer .composer-attach {
+    flex: 0 0 auto;
+    width: 38px;
+    height: 38px;
+    margin-bottom: 2px;
+}
+
+.composer .composer-attach svg {
+    width: 22px;
+    height: 22px;
+}
+
+.composer-file-input {
+    display: none;
+}
+
+/* --- Bảng emoji -------------------------------------------------------- */
+.composer-emoji-panel {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 8px);
+    z-index: 40;
+    width: min(320px, calc(100vw - 2rem));
+    max-height: 232px;
+    overflow-y: auto;
+    padding: 0.5rem;
+    background: var(--surface, #fff);
+    border: 1px solid var(--border, #dce4eb);
+    border-radius: 14px;
+    box-shadow: 0 18px 40px rgba(15, 23, 42, 0.18);
+}
+
+.composer-emoji-panel[hidden] {
+    display: none;
+}
+
+.composer-emoji-group-title {
+    padding: 0.25rem 0.3rem;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-faint, #657486);
+}
+
+.composer-emoji-grid {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 2px;
+    margin-bottom: 0.35rem;
+}
+
+.composer-emoji-item {
+    aspect-ratio: 1;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    font-size: 1.15rem;
+    line-height: 1;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    cursor: pointer;
+    transition: background-color 0.12s ease, transform 0.12s ease;
+}
+
+.composer-emoji-item:hover {
+    background: var(--surface-muted, #eef3f7);
+    transform: scale(1.12);
+}
+
+/* --- Nút gửi ----------------------------------------------------------- */
+.composer .composer-send {
+    flex: 0 0 auto;
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+    padding: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 50%;
+    background: var(--surface-muted, #eef3f7);
+    color: var(--text-light, #627187);
+    box-shadow: none;
+    cursor: pointer;
+    overflow: visible;
+    will-change: auto;
+    transition: background-color 0.16s ease, color 0.16s ease, transform 0.12s cubic-bezier(0.2, 0.8, 0.4, 1);
+}
+
+/* Xoá hiệu ứng "shine sweep" + ripple 300px của bản cũ: đây là nguyên nhân
+   chính khiến nút gửi cảm giác rung / không mượt. */
+.composer .composer-send::before,
+.composer .composer-send::after {
+    content: none;
+    display: none;
+}
+
+.composer .composer-send svg {
+    width: 20px;
+    height: 20px;
+    display: block;
+}
+
+.composer .composer-send.is-ready {
+    background: var(--primary, #114473);
+    color: #fff;
+}
+
+.composer .composer-send.is-ready:hover {
+    background: var(--primary-dark, #0c3357);
+    transform: none;
+    box-shadow: none;
+}
+
+.composer .composer-send.is-ready:active {
+    transform: scale(0.92);
+}
+
+.composer .composer-send:focus-visible {
+    outline: 3px solid rgba(17, 68, 115, 0.45);
+    outline-offset: 2px;
+}
+
+.composer .composer-send:disabled {
+    background: var(--surface-muted, #eef3f7);
+    color: #9aa8ba;
+    opacity: 1;
+    transform: none;
+    box-shadow: none;
+    cursor: not-allowed;
+}
+
+/* Trạng thái đang gửi: giữ nguyên kích thước, chỉ đổi icon -> spinner */
+.composer-send-spinner {
+    display: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    border-top-color: #fff;
+    animation: composer-spin 0.6s linear infinite;
+}
+
+.composer-form.is-sending .composer-send:disabled {
+    background: var(--primary, #114473);
+    color: #fff;
+    cursor: progress;
+}
+
+.composer-form.is-sending .composer-send-icon {
+    display: none;
+}
+
+.composer-form.is-sending .composer-send-spinner {
+    display: block;
+}
+
+@keyframes composer-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* --- Hàng gợi ý phím / đếm ký tự --------------------------------------- */
+.composer-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 15px;
+    margin-top: 5px;
+    padding: 0 0.15rem;
+    font-size: 0.71rem;
+    line-height: 1.3;
+    color: var(--text-faint, #657486);
+}
+
+.composer-hint {
+    opacity: 0;
+    transition: opacity 0.18s ease;
+}
+
+.composer-form:focus-within ~ .composer-meta .composer-hint,
+.composer-meta.is-visible .composer-hint {
+    opacity: 1;
+}
+
+.composer-counter {
+    flex: 0 0 auto;
+    font-variant-numeric: tabular-nums;
+}
+
+.composer-counter[hidden] {
+    display: none;
+}
+
+.composer-counter.is-warning {
+    color: var(--warning, #a86212);
+    font-weight: 600;
+}
+
+.composer-counter.is-danger {
+    color: var(--danger, #c2413b);
+    font-weight: 600;
+}
+
+/* --- Mobile ------------------------------------------------------------- */
+@media (max-width: 768px) {
+    .composer {
+        padding: 0.6rem 0.7rem calc(0.5rem + env(safe-area-inset-bottom, 0px));
+    }
+
+    .composer .composer-input {
+        /* 16px: chặn iOS Safari tự zoom khi focus vào textarea */
+        font-size: 16px;
+        min-height: 40px;
+        height: 40px;
+        max-height: 132px;
+        border-radius: 20px;
+    }
+
+    .composer .composer-send {
+        width: 38px;
+        height: 38px;
+        min-width: 38px;
+        min-height: 38px;
+    }
+
+    .composer-hint {
+        display: none;
+    }
+
+    .composer-meta {
+        justify-content: flex-end;
+        min-height: 0;
+        margin-top: 3px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .composer .composer-send,
+    .composer-icon-btn,
+    .composer .composer-input {
+        transition: none;
+    }
+}
+
+/* --- Ghi đè cho layout workspace (.chat-dashboard-body) ----------------- */
+/* chat.css/dashboard.css khai báo `.chat-dashboard-body .composer` với độ ưu
+   tiên cao hơn `.composer`, nên cần khai báo lại ở đây để giữ padding an toàn
+   vùng home-indicator trên iOS. */
+.chat-dashboard-body .composer {
+    flex: 0 0 auto;
+    padding: 0.7rem 1rem calc(0.55rem + env(safe-area-inset-bottom, 0px));
+    background: var(--surface, #ffffff);
+}
+
+@media (max-width: 768px) {
+    .chat-dashboard-body .composer {
+        padding: 0.6rem 0.7rem calc(0.5rem + env(safe-area-inset-bottom, 0px));
+    }
+}
+
+/* --- Câu trả lời nhanh (gõ "/" hoặc bấm nút ⚡) -------------------------- */
+.composer-quick-panel {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: calc(100% + 8px);
+    z-index: 45;
+    max-height: 300px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--surface, #fff);
+    border: 1px solid var(--border, #dce4eb);
+    border-radius: 14px;
+    box-shadow: 0 18px 40px rgba(15, 23, 42, 0.18);
+}
+
+.composer-quick-panel[hidden] {
+    display: none;
+}
+
+.composer-quick-panel__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.5rem 0.7rem;
+    border-bottom: 1px solid var(--border-soft, #e9eef3);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    color: var(--text-faint, #657486);
+}
+
+.composer-quick-panel__list {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 0.3rem;
+}
+
+.composer-quick-item {
+    display: block;
+    width: 100%;
+    padding: 0.45rem 0.55rem;
+    border: 0;
+    border-radius: 9px;
+    background: transparent;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.12s ease;
+}
+
+.composer-quick-item:hover,
+.composer-quick-item.is-active {
+    background: var(--surface-muted, #eef3f7);
+}
+
+.composer-quick-item__top {
+    display: flex;
+    align-items: baseline;
+    gap: 0.45rem;
+}
+
+.composer-quick-item__shortcut {
+    flex: 0 0 auto;
+    font-family: var(--font-mono, monospace);
+    font-size: 0.72rem;
+    font-weight: 700;
+    color: var(--primary, #114473);
+}
+
+.composer-quick-item__title {
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--text, #152337);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.composer-quick-item__preview {
+    display: block;
+    margin-top: 2px;
+    font-size: 0.72rem;
+    line-height: 1.35;
+    color: var(--text-light, #627187);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.composer-quick-empty {
+    padding: 0.75rem 0.6rem;
+    font-size: 0.76rem;
+    color: var(--text-light, #627187);
+}
+
+.composer-quick-panel__foot {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.45rem 0.55rem;
+    border-top: 1px solid var(--border-soft, #e9eef3);
+}
+
+.composer-quick-save {
+    flex: 0 0 auto;
+    min-height: 30px;
+    padding: 0.3rem 0.6rem;
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: var(--primary, #114473);
+    background: transparent;
+    border: 1px dashed var(--border-strong, #7d8b99);
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.composer-quick-save:hover {
+    background: var(--surface-muted, #eef3f7);
+    border-style: solid;
+}
+
+.composer-quick-form {
+    display: none;
+    gap: 0.35rem;
+    width: 100%;
+}
+
+.composer-quick-panel.is-saving .composer-quick-form {
+    display: flex;
+}
+
+.composer-quick-panel.is-saving .composer-quick-save {
+    display: none;
+}
+
+.composer-quick-form input {
+    min-width: 0;
+    height: 30px;
+    padding: 0 0.5rem;
+    font: inherit;
+    font-size: 0.75rem;
+    border: 1px solid var(--border-strong, #7d8b99);
+    border-radius: 8px;
+}
+
+.composer-quick-form input[name="shortcut"] {
+    flex: 0 0 92px;
+}
+
+.composer-quick-form input[name="title"] {
+    flex: 1 1 auto;
+}
+
+.composer-quick-form button {
+    flex: 0 0 auto;
+    height: 30px;
+    padding: 0 0.6rem;
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: #fff;
+    background: var(--primary, #114473);
+    border: 0;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+@media (max-width: 768px) {
+    .composer .composer-input {
+        padding-right: 4.4rem;
+    }
+
+    .composer .composer-attach {
+        width: 36px;
+        height: 36px;
+    }
+}

@@ -406,3 +406,277 @@
                 max-width: none;
             }
         }
+
+        /* ── Khung giờ bot tự trả lời ────────────────────────────────────── */
+
+        .facebook-pages-page .schedule-banner {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            background: #f9fafb;
+            border: 1px solid #e5e7eb;
+            border-radius: 12px;
+            padding: 14px 16px;
+            margin-bottom: var(--space-5);
+        }
+
+        .facebook-pages-page .schedule-banner__k {
+            font-size: 11px;
+            color: #6b7280;
+            text-transform: uppercase;
+            margin-bottom: 4px;
+        }
+
+        .facebook-pages-page .schedule-banner__v {
+            font-size: 14px;
+            font-weight: 600;
+            color: #1f2937;
+        }
+
+        .facebook-pages-page .schedule-pill {
+            display: inline-block;
+            padding: 2px 10px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 600;
+            margin-right: 8px;
+        }
+
+        .facebook-pages-page .schedule-pill.open {
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        .facebook-pages-page .schedule-pill.closed {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        .facebook-pages-page .schedule-pill.off {
+            background: #f3f4f6;
+            color: #4b5563;
+        }
+
+        .facebook-pages-page .schedule-modal[hidden] {
+            display: none;
+        }
+
+        .facebook-pages-page .schedule-modal {
+            position: fixed;
+            inset: 0;
+            z-index: 1000;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+
+        .facebook-pages-page .schedule-modal__backdrop {
+            position: absolute;
+            inset: 0;
+            background: rgba(17, 24, 39, 0.55);
+        }
+
+        .facebook-pages-page .schedule-modal__panel {
+            position: relative;
+            background: #fff;
+            border-radius: 14px;
+            padding: 20px;
+            width: min(640px, 100%);
+            max-height: min(88vh, 760px);
+            overflow-y: auto;
+            box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28);
+        }
+
+        .facebook-pages-page .schedule-modal__title {
+            font-size: 18px;
+            font-weight: 700;
+            color: #111827;
+            margin-bottom: 6px;
+        }
+
+        .facebook-pages-page .schedule-modal__hint {
+            font-size: 13px;
+            color: #4b5563;
+            line-height: 1.5;
+            margin-bottom: 14px;
+        }
+
+        .facebook-pages-page .schedule-switch {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            color: #1f2937;
+            margin-bottom: 14px;
+        }
+
+        .facebook-pages-page .schedule-presets {
+            margin-bottom: 10px;
+        }
+
+        .facebook-pages-page .schedule-presets__k {
+            display: block;
+            font-size: 11px;
+            color: #6b7280;
+            text-transform: uppercase;
+            margin-bottom: 6px;
+        }
+
+        .facebook-pages-page .schedule-presets__list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .facebook-pages-page .schedule-preset {
+            border: 1px solid #d1d5db;
+            background: #f9fafb;
+            border-radius: 999px;
+            padding: 7px 14px;
+            font-size: 12px;
+            font-weight: 600;
+            color: #374151;
+            cursor: pointer;
+            min-height: 36px;
+        }
+
+        .facebook-pages-page .schedule-preset:hover {
+            border-color: var(--primary, #1d4ed8);
+            color: var(--primary, #1d4ed8);
+            background: #fff;
+        }
+
+        .facebook-pages-page .schedule-day {
+            display: grid;
+            grid-template-columns: 96px 1fr;
+            gap: 10px;
+            align-items: start;
+            padding: 10px 0;
+            border-top: 1px solid #f1f5f9;
+        }
+
+        .facebook-pages-page .schedule-day__name {
+            font-size: 13px;
+            font-weight: 600;
+            color: #374151;
+            padding-top: 8px;
+        }
+
+        .facebook-pages-page .schedule-ranges {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .facebook-pages-page .schedule-range {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .facebook-pages-page .schedule-range input[type="time"] {
+            border: 1px solid #d1d5db;
+            border-radius: 8px;
+            padding: 7px 9px;
+            font-size: 13px;
+            min-height: 38px;
+        }
+
+        .facebook-pages-page .schedule-linkbtn {
+            background: none;
+            border: none;
+            color: var(--primary, #1d4ed8);
+            font-size: 12px;
+            font-weight: 600;
+            cursor: pointer;
+            padding: 4px 2px;
+            text-align: left;
+        }
+
+        .facebook-pages-page .schedule-linkbtn.danger {
+            color: #dc2626;
+        }
+
+        .facebook-pages-page .schedule-empty {
+            font-size: 12px;
+            color: #9ca3af;
+            padding-top: 9px;
+        }
+
+        .facebook-pages-page .schedule-modal__actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            padding-top: 16px;
+            margin-top: 8px;
+            border-top: 1px solid #e5e7eb;
+        }
+
+        /* Điện thoại: hộp thoại chiếm gần hết màn, phần thân cuộn riêng còn hàng
+           nút luôn dính đáy — nếu không, muốn bấm Lưu phải cuộn qua 7 ngày. */
+        @media (max-width: 640px) {
+            .facebook-pages-page .schedule-modal {
+                padding: 0;
+                align-items: flex-end;
+            }
+
+            .facebook-pages-page .schedule-modal__panel {
+                width: 100%;
+                max-height: 94vh;
+                border-radius: 14px 14px 0 0;
+                padding: 16px 14px calc(14px + env(safe-area-inset-bottom, 0px));
+            }
+
+            .facebook-pages-page .schedule-day {
+                grid-template-columns: 1fr;
+                gap: 6px;
+                padding: 12px 0;
+            }
+
+            .facebook-pages-page .schedule-day__name {
+                padding-top: 0;
+            }
+
+            /* Hai ô giờ chia đôi hàng, chữ "đến" và nút Xoá xuống dòng dưới nếu
+               chật — tốt hơn là bóp ô giờ tới mức không đọc được. */
+            .facebook-pages-page .schedule-range input[type="time"] {
+                flex: 1 1 120px;
+                min-width: 0;
+                min-height: 44px;
+            }
+
+            .facebook-pages-page .schedule-preset {
+                flex: 1 1 100%;
+                text-align: left;
+                min-height: 44px;
+            }
+
+            .facebook-pages-page .schedule-modal__actions {
+                position: sticky;
+                bottom: 0;
+                background: #fff;
+                flex-wrap: wrap;
+                margin: 8px -14px 0;
+                padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+            }
+
+            .facebook-pages-page .schedule-modal__actions .btn {
+                flex: 1 1 100%;
+                min-height: 44px;
+            }
+
+            .facebook-pages-page .schedule-banner {
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .facebook-pages-page .schedule-banner .btn {
+                min-height: 44px;
+                justify-content: center;
+            }
+        }

@@ -1,3 +1,5 @@
+'use strict';
+
 /**
  * Mobile City Chat Widget
  * Embeddable chat widget for customer support
@@ -30,6 +32,7 @@
         primaryColor: config.primaryColor || '#114473',
         enableDashboardSync: config.enableDashboardSync !== false,
         position: config.position || 'right', // 'right' or 'left'
+        assetBaseUrl: config.assetBaseUrl || config.baseUrl || '',
       };
       
       this.state = {
@@ -77,55 +80,121 @@
       const link = document.createElement('link');
       link.id = 'mobilecity-widget-css';
       link.rel = 'stylesheet';
-      link.href = '/static/css/chat-widget.css';
+      link.href = this.assetUrl('/static/css/chat-widget.css');
       document.head.appendChild(link);
+    }
+
+    assetUrl(path) {
+      const base = String(this.config.assetBaseUrl || '').replace(/\/$/, '');
+      return base + path;
     }
     
     createWidget() {
       const container = document.createElement('div');
       container.id = 'mobilecity-chat-widget';
-      container.className = `mobilecity-widget ${this.config.position}`;
+      container.className = 'mobilecity-widget ' + (this.config.position === 'left' ? 'left' : 'right');
+      container.style.setProperty('--mc-primary', this.config.primaryColor);
       
       const toggleImage = this.config.toggleImage || 'data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjQiIGhlaWdodD0iNjQiIHZpZXdCb3g9IjAgMCA2NCA2NCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KICA8Y2lyY2xlIGN4PSIzMiIgY3k9IjMyIiByPSIzMiIgZmlsbD0iIzRmNDZlNSIvPgogIDxwYXRoIGQ9Ik0yMCAyNmg4djhIMjB6TTM2IDI2aDh2OGgtOHpNMjAgNDJoMjR2NGgtMjR6IiBmaWxsPSIjZmZmIi8+Cjwvc3ZnPg==';
-      
-      container.innerHTML = `
-        <button type="button" class="widget-toggle" id="mc-widget-toggle">
-          <img src="${toggleImage}" alt="Chat" style="width: 100%; height: 100%; object-fit: contain;">
-        </button>
-        
-        <div class="notification-bubble" id="mc-notification">
-          Nhấn vào đây để mình tư vấn!
-        </div>
-        
-        <div class="widget-container" id="mc-widget-container">
-          <div class="widget-header">
-            <div>
-              <div class="widget-title">
-                ${this.config.title}
-                <span class="connection-status online" id="mc-connection-status"></span>
-              </div>
-              <div class="widget-subtitle">${this.config.subtitle}</div>
-            </div>
-            <button type="button" class="widget-close" id="mc-widget-close">×</button>
-          </div>
-          
-          <div class="widget-messages" id="mc-messages"></div>
-          
-          <div class="widget-input-container">
-            <div class="widget-quick-actions">
-              <div class="quick-chip" data-message="Xem sản phẩm">Xem sản phẩm</div>
-              <div class="quick-chip" data-message="Tra đơn hàng">Tra đơn</div>
-              <div class="quick-chip" data-message="Khuyến mãi">Khuyến mãi</div>
-              <div class="quick-chip" data-message="Liên hệ">Liên hệ</div>
-            </div>
-            
-            <div class="widget-input-row">
-              <input type="text" class="widget-input" id="mc-input" placeholder="Nhập tin nhắn..." />
-              <button type="button" class="widget-send" id="mc-send">Gửi</button>
-            </div>
-          </div>
-        </div>
-      `;
+
+      const make = (tag, className, text) => {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined) node.textContent = text;
+        return node;
+      };
+
+      const toggle = make('button', 'widget-toggle');
+      toggle.type = 'button';
+      toggle.id = 'mc-widget-toggle';
+      toggle.setAttribute('aria-label', 'Mở khung chat tư vấn');
+      toggle.setAttribute('aria-expanded', 'false');
+      toggle.title = 'Chat với Mobile City';
+
+      const image = document.createElement('img');
+      image.src = toggleImage;
+      image.alt = 'Chat';
+      image.style.width = '100%';
+      image.style.height = '100%';
+      image.style.objectFit = 'contain';
+      toggle.appendChild(image);
+
+      const notification = make('div', 'notification-bubble', 'Nhấn vào đây để mình tư vấn!');
+      notification.id = 'mc-notification';
+
+      const widgetContainer = make('div', 'widget-container');
+      widgetContainer.id = 'mc-widget-container';
+
+      const header = make('div', 'widget-header');
+      const headerIdentity = make('div', 'widget-header-identity');
+      const agentAvatar = make('div', 'widget-agent-avatar', 'MC');
+      const headerText = make('div', 'widget-header-copy');
+      const title = make('div', 'widget-title');
+      title.appendChild(document.createTextNode(this.config.title));
+
+      const status = make('span', 'connection-status online');
+      status.id = 'mc-connection-status';
+
+      const subtitle = make('div', 'widget-subtitle');
+      subtitle.appendChild(status);
+      subtitle.appendChild(document.createTextNode(this.config.subtitle));
+      const close = make('button', 'widget-close', '\u00d7');
+      close.type = 'button';
+      close.id = 'mc-widget-close';
+      close.setAttribute('aria-label', 'Đóng khung chat');
+      close.title = 'Đóng';
+
+      headerText.appendChild(title);
+      headerText.appendChild(subtitle);
+      headerIdentity.appendChild(agentAvatar);
+      headerIdentity.appendChild(headerText);
+      header.appendChild(headerIdentity);
+      header.appendChild(close);
+
+      const messages = make('div', 'widget-messages');
+      messages.id = 'mc-messages';
+
+      const inputContainer = make('div', 'widget-input-container');
+      const quickActions = make('div', 'widget-quick-actions');
+      [
+        ['Tôi muốn xem sản phẩm phù hợp', 'Tư vấn máy'],
+        ['Tôi muốn tra cứu đơn hàng', 'Tra đơn'],
+        ['Có khuyến mãi gì hôm nay?', 'Khuyến mãi'],
+        ['Tôi muốn gặp nhân viên tư vấn', 'Gặp nhân viên']
+      ].forEach(([message, label]) => {
+        const chip = make('button', 'quick-chip', label);
+        chip.type = 'button';
+        chip.setAttribute('data-message', message);
+        quickActions.appendChild(chip);
+      });
+
+      const inputRow = make('div', 'widget-input-row');
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'widget-input';
+      input.id = 'mc-input';
+      input.placeholder = 'Nhập câu hỏi về sản phẩm, đơn hàng...';
+      input.setAttribute('aria-label', 'Nội dung tin nhắn');
+
+      const send = make('button', 'widget-send');
+      send.type = 'button';
+      send.id = 'mc-send';
+      send.setAttribute('aria-label', 'Gửi tin nhắn');
+      send.title = 'Gửi';
+      send.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.4 12.75a.75.75 0 0 1 0-1.5h12.79l-5.22-5.22a.75.75 0 0 1 1.06-1.06l6.5 6.5a.75.75 0 0 1 0 1.06l-6.5 6.5a.75.75 0 1 1-1.06-1.06l5.22-5.22H4.4Z"></path></svg><span class="widget-send-text">Gửi</span>';
+
+      inputRow.appendChild(input);
+      inputRow.appendChild(send);
+      inputContainer.appendChild(quickActions);
+      inputContainer.appendChild(inputRow);
+
+      widgetContainer.appendChild(header);
+      widgetContainer.appendChild(messages);
+      widgetContainer.appendChild(inputContainer);
+
+      container.appendChild(toggle);
+      container.appendChild(notification);
+      container.appendChild(widgetContainer);
       
       document.body.appendChild(container);
       
@@ -158,7 +227,7 @@
       });
       
       // Quick actions
-      document.querySelectorAll('.quick-chip').forEach(chip => {
+      this.elements.container.querySelectorAll('.quick-chip').forEach(chip => {
         chip.addEventListener('click', () => {
           const message = chip.getAttribute('data-message');
           this.elements.input.value = message;
@@ -174,6 +243,8 @@
         this.hideNotification();
         this.elements.widgetContainer.classList.add('show');
         this.elements.toggle.classList.add('minimize');
+        this.elements.toggle.setAttribute('aria-expanded', 'true');
+        this.elements.toggle.setAttribute('aria-label', 'Ẩn khung chat tư vấn');
         this.elements.input.focus();
         
         // Add welcome message if first time
@@ -193,6 +264,8 @@
       } else {
         this.elements.widgetContainer.classList.remove('show');
         this.elements.toggle.classList.remove('minimize');
+        this.elements.toggle.setAttribute('aria-expanded', 'false');
+        this.elements.toggle.setAttribute('aria-label', 'Mở khung chat tư vấn');
         this.stopDashboardPolling();
         
         setTimeout(() => this.showNotification(), 1000);
@@ -203,19 +276,35 @@
       const messageId = 'msg_' + Date.now() + '_' + Math.random().toString(36).substr(2, 9);
       
       const messageDiv = document.createElement('div');
-      messageDiv.className = `message ${sender}`;
+      messageDiv.className = 'message ' + (sender === 'user' ? 'user' : 'bot');
       messageDiv.id = messageId;
+
+      if (sender !== 'user') {
+        const avatar = document.createElement('div');
+        avatar.className = 'message-avatar';
+        avatar.textContent = 'MC';
+        messageDiv.appendChild(avatar);
+      }
+
+      const messageBody = document.createElement('div');
+      messageBody.className = 'message-body';
       
       const bubbleDiv = document.createElement('div');
-      bubbleDiv.className = 'message-bubble ' + sender;
+      bubbleDiv.className = 'message-bubble ' + (sender === 'user' ? 'user' : 'bot');
       
       if (sender === 'bot') {
-        bubbleDiv.innerHTML = this.formatBotMessage(text);
+        this.appendFormattedText(bubbleDiv, text);
       } else {
         bubbleDiv.textContent = text.trim();
       }
       
-      messageDiv.appendChild(bubbleDiv);
+      const meta = document.createElement('div');
+      meta.className = 'message-meta';
+      meta.textContent = (sender === 'user' ? 'Bạn' : 'Mobile City') + ' • ' + this.formatTime(new Date());
+
+      messageBody.appendChild(bubbleDiv);
+      messageBody.appendChild(meta);
+      messageDiv.appendChild(messageBody);
       this.elements.messages.appendChild(messageDiv);
       
       // Scroll to bottom
@@ -227,9 +316,22 @@
       }, 100);
     }
     
-    formatBotMessage(text) {
-      // Simple formatting - bạn có thể mở rộng từ code cũ
-      return text.replace(/\n/g, '<br>');
+    appendFormattedText(node, text) {
+      const parts = String(text || '').replace(/\\n/g, '\n').split('\n');
+      parts.forEach((part, index) => {
+        if (index > 0) {
+          node.appendChild(document.createElement('br'));
+        }
+        node.appendChild(document.createTextNode(part));
+      });
+    }
+
+    formatTime(date) {
+      try {
+        return date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+      } catch (e) {
+        return '';
+      }
     }
     
     async sendMessage() {
@@ -284,7 +386,7 @@
           }
         } else {
           this.hideTypingIndicator();
-          this.addMessage('💬 Nhân viên đang xem tin nhắn của bạn và sẽ phản hồi ngay...', 'bot');
+          this.addMessage('Nhân viên đang xem tin nhắn của bạn và sẽ phản hồi ngay.', 'bot');
         }
       } catch (error) {
         console.error('Send message error:', error);
@@ -302,13 +404,27 @@
       
       this.state.isTyping = true;
       const indicator = document.createElement('div');
-      indicator.className = 'message bot';
+      indicator.className = 'message bot typing-message';
       indicator.id = 'mc-typing-indicator';
-      indicator.innerHTML = `
-        <div class="typing-indicator">
-          Tôi đang tìm kiếm giúp bạn...
-        </div>
-      `;
+      const avatar = document.createElement('div');
+      avatar.className = 'message-avatar';
+      avatar.textContent = 'MC';
+      const body = document.createElement('div');
+      body.className = 'message-body';
+      const typing = document.createElement('div');
+      typing.className = 'typing-indicator';
+      const dots = document.createElement('span');
+      dots.className = 'typing-dots';
+      for (let i = 0; i < 3; i++) {
+        dots.appendChild(document.createElement('span'));
+      }
+      const label = document.createElement('span');
+      label.textContent = 'Đang tìm câu trả lời phù hợp';
+      typing.appendChild(dots);
+      typing.appendChild(label);
+      body.appendChild(typing);
+      indicator.appendChild(avatar);
+      indicator.appendChild(body);
       
       this.elements.messages.appendChild(indicator);
       this.elements.messages.scrollTop = this.elements.messages.scrollHeight;
@@ -570,5 +686,3 @@
   // Expose init function
   window.initMobileCityWidget = initWidget;
 })();
-
-

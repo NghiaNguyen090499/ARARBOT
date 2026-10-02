@@ -12,6 +12,8 @@ from django.utils import timezone
 from django.core.exceptions import ValidationError
 from django.contrib.auth.models import User
 
+from core.facebook_oauth import facebook_graph_url
+
 
 class FacebookPage(models.Model):
     """
@@ -56,7 +58,15 @@ class FacebookPage(models.Model):
                                 help_text='Display name of the Page')
     page_avatar = models.URLField(max_length=1024, blank=True, null=True,
                                   help_text='Avatar URL of the Page')
-    
+
+    # Lĩnh vực của riêng Page này, không phải của cả tài khoản: một chủ tài
+    # khoản có thể chạy song song Page phòng khám và Page nhà hàng, mỗi Page
+    # cần bộ intent khác nhau. Khớp tên file trong core/industry_packs/.
+    industry = models.SlugField(
+        max_length=100, blank=True, db_index=True,
+        help_text="Slug lĩnh vực của Page, khớp file trong core/industry_packs/ (ví dụ 'healthcare')",
+    )
+
     # OAuth Credentials
     app_id = models.CharField(max_length=255,
                               help_text='Facebook App ID')
@@ -143,7 +153,7 @@ class FacebookPage(models.Model):
         try:
             # Exchange user access token for long-lived token
             response = requests.get(
-                'https://graph.facebook.com/v19.0/oauth/access_token',
+                facebook_graph_url('oauth/access_token'),
                 params={
                     'grant_type': 'fb_exchange_token',
                     'client_id': self.app_id,
@@ -221,7 +231,7 @@ class FacebookPage(models.Model):
         try:
             # Get pages that user manages
             response = requests.get(
-                f'https://graph.facebook.com/v19.0/me/accounts',
+                facebook_graph_url('me/accounts'),
                 params={
                     'access_token': self.user_access_token
                 },
@@ -239,6 +249,23 @@ class FacebookPage(models.Model):
                         self.page_name = page.get('name', self.page_name)
                         self.save()
                         return True
+
+            direct_response = requests.get(
+                facebook_graph_url(self.page_id),
+                params={
+                    'fields': 'id,name,access_token',
+                    'access_token': self.user_access_token,
+                },
+                timeout=10
+            )
+
+            if direct_response.status_code == 200:
+                page_data = direct_response.json()
+                if page_data.get('id') == self.page_id and page_data.get('access_token'):
+                    self.page_access_token = page_data.get('access_token', '')
+                    self.page_name = page_data.get('name', self.page_name)
+                    self.save()
+                    return True
             
             return False
             
@@ -380,7 +407,7 @@ class FacebookPage(models.Model):
         
         try:
             response = requests.get(
-                f'https://graph.facebook.com/v19.0/{self.page_id}',
+                facebook_graph_url(self.page_id),
                 params={
                     'access_token': token,
                     'fields': 'id,name,picture,about,fan_count'
@@ -436,7 +463,7 @@ class FacebookPage(models.Model):
             return {'error': error_msg, 'success': False}
         
         try:
-            url = 'https://graph.facebook.com/v19.0/me/messages'
+            url = facebook_graph_url('me/messages')
             params = {'access_token': token}
             payload = {
                 'recipient': {
@@ -497,6 +524,83 @@ class FacebookPage(models.Model):
             logger.error(f"❌ Facebook send message unexpected error: {error_msg}", exc_info=True)
             return {'error': error_msg, 'success': False}
     
+    def send_attachment(self, psid, media_url, media_type='image'):
+        """Gửi file đính kèm (ảnh/video/audio/file) qua Messenger Send API.
+
+        Facebook tự tải file từ ``media_url`` nên URL bắt buộc phải công khai
+        trên internet — localhost hoặc host nội bộ sẽ bị Facebook báo lỗi.
+
+        Args:
+            psid: Page-scoped user ID
+            media_url: URL công khai của file
+            media_type: image | video | audio | file
+
+        Returns:
+            dict: phản hồi Facebook, thêm khoá ``success``
+        """
+        import logging
+        logger = logging.getLogger(__name__)
+
+        allowed_types = {'image', 'video', 'audio', 'file'}
+        if media_type not in allowed_types:
+            return {'error': f'Unsupported media_type: {media_type}', 'success': False}
+
+        token = self.get_valid_token()
+        if not token:
+            error_msg = 'No valid page access token'
+            logger.error(f"❌ Facebook send attachment failed: {error_msg}")
+            return {'error': error_msg, 'success': False}
+
+        try:
+            url = facebook_graph_url('me/messages')
+            payload = {
+                'recipient': {'id': psid},
+                'message': {
+                    'attachment': {
+                        'type': media_type,
+                        'payload': {'url': media_url, 'is_reusable': True},
+                    }
+                },
+            }
+
+            logger.info(
+                "📤 Sending Facebook attachment: psid=%s type=%s page_id=%s",
+                psid, media_type, self.page_id,
+            )
+
+            response = requests.post(url, params={'access_token': token}, json=payload, timeout=20)
+
+            try:
+                result = response.json()
+            except ValueError:
+                logger.error(f"❌ Facebook API invalid JSON: {response.text[:200]}")
+                return {'error': f'Invalid JSON response: {response.text[:200]}', 'success': False}
+
+            is_success = response.status_code == 200 and 'error' not in result
+            result['success'] = is_success
+
+            if is_success:
+                logger.info(f"✅ Facebook attachment sent: psid={psid}, message_id={result.get('message_id')}")
+            else:
+                error = result.get('error', {}) if isinstance(result.get('error'), dict) else {}
+                result['error'] = (
+                    f"Facebook API error {error.get('code', 'Unknown')}: "
+                    f"{error.get('type', 'Unknown error')} - {error.get('message', 'No error message')}"
+                )
+                logger.error(f"❌ Facebook attachment failed: {result['error']}")
+
+            return result
+
+        except requests.exceptions.Timeout:
+            logger.error("❌ Facebook send attachment timeout")
+            return {'error': 'Facebook API timeout', 'success': False}
+        except requests.exceptions.RequestException as e:
+            logger.error(f"❌ Facebook send attachment request error: {e}")
+            return {'error': f'Facebook API request error: {str(e)}', 'success': False}
+        except Exception as e:
+            logger.error(f"❌ Facebook send attachment unexpected error: {e}", exc_info=True)
+            return {'error': f'Unexpected error: {str(e)}', 'success': False}
+
     def clean(self):
         """Validate model before saving"""
         # Allow saving without page_access_token initially (before OAuth)

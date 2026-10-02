@@ -1,7 +1,8 @@
 {% extends "core/base.html" %}
 {% load static %}
 
-{% block title %}Thống kê - ChatDash{% endblock %}
+{% block title %}Thống kê - ARARBOT{% endblock %}
+{% block topbar_title %}Thống kê{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'core/css/statistics-ui4.css' %}?v=20260416-date2">
@@ -9,14 +10,13 @@
 
 {% block content %}
 <section class="container stats-page" id="statisticsPage" data-statistics-url="{% url 'statistics' %}" data-sync-url="/facebook/sync-conversations/">
-    <header class="stats-hero">
-        <p class="stats-hero__eyebrow">Bảng điều khiển thống kê</p>
-        <div class="stats-hero__header">
-            <div class="stats-hero__copy">
-                <h1 class="stats-hero__title">Thống kê tổng quan</h1>
-                <p class="stats-hero__subtitle">Theo dõi hội thoại, xu hướng tin nhắn và tiến độ thu thập số điện thoại trong {{ contact_summary.period_label|default:"khoảng thời gian đã chọn" }}.</p>
-            </div>
-            <div class="stats-hero__actions">
+    <header class="pg-header">
+        <div class="pg-header__main">
+            <span class="pg-eyebrow">Bảng điều khiển thống kê</span>
+            <h1 class="pg-title">Thống kê tổng quan</h1>
+            <p class="pg-sub">Theo dõi hội thoại, xu hướng tin nhắn và tiến độ thu thập số điện thoại trong {{ contact_summary.period_label|default:"khoảng thời gian đã chọn" }}.</p>
+        </div>
+        <div class="pg-actions">
                 <label class="stats-range-picker" for="timeRange">
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 3h-1V1h-2v2H8V1H6v2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V8h14v11z"></path></svg>
                     <span>Khoảng thời gian</span>
@@ -37,15 +37,7 @@
                     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.65 6.35A7.958 7.958 0 0 0 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0 1 12 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"></path></svg>
                     Làm mới
                 </button>
-            </div>
-        </div>
-        <div class="stats-hero__footer">
-            <div class="stats-hero__chips" aria-label="Tóm tắt phạm vi thống kê">
-                <span class="stats-chip">{{ total_conversations|default:0 }} hội thoại</span>
-                <span class="stats-chip">{{ total_messages|default:0 }} tin nhắn</span>
-                <span class="stats-chip">{{ contact_summary.with_phone_count|default:0 }} khách có số điện thoại</span>
-            </div>
-            <span class="stats-sync-status" id="statisticsSyncStatus" role="status" aria-live="polite"></span>
+                <span class="stats-sync-status" id="statisticsSyncStatus" role="status" aria-live="polite"></span>
         </div>
     </header>
 

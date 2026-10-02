@@ -1,0 +1,26 @@
+{% comment %} ---- Xác minh site + đo lường, chỉ cho TRANG PUBLIC ----
+   Cố ý không include vào core/base.html: console là vùng riêng tư, nhúng script
+   đo lường ở đó vừa làm nhiễu dữ liệu marketing (nhân viên dùng cả ngày) vừa
+   đưa dữ liệu hội thoại của khách ra bên thứ ba.
+
+   Chưa cấu hình env thì khối này rỗng hoàn toàn — không script, không cookie.
+{% endcomment %}
+{% if google_site_verification %}<meta name="google-site-verification" content="{{ google_site_verification }}">{% endif %}
+{% if bing_site_verification %}<meta name="msvalidate.01" content="{{ bing_site_verification }}">{% endif %}
+
+{% if analytics_provider == 'ga4' and ga4_measurement_id %}
+<script async src="https://www.googletagmanager.com/gtag/js?id={{ ga4_measurement_id }}"></script>
+<script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag() { window.dataLayer.push(arguments); }
+    gtag('js', new Date());
+    gtag('config', '{{ ga4_measurement_id }}', { anonymize_ip: true });
+</script>
+{% elif analytics_provider == 'plausible' and plausible_domain %}
+<script defer data-domain="{{ plausible_domain }}" src="{{ plausible_src }}"></script>
+<script>
+    window.plausible = window.plausible || function () {
+        (window.plausible.q = window.plausible.q || []).push(arguments);
+    };
+</script>
+{% endif %}

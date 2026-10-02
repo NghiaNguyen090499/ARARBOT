@@ -1,0 +1,581 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#101d22">
+<title>Trợ lý AI giúp được gì cho IRC</title>
+<meta name="description" content="Bản tóm tắt dễ đọc về trợ lý AI của Trung tâm IRC, kỳ 29/08 - 07/09/2026. Đọc trong 3 phút, không cần biết kỹ thuật.">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Trợ lý AI giúp được gì cho IRC">
+<meta property="og:description" content="Bản tóm tắt dễ đọc, kỳ 29/08 - 07/09/2026. AI soạn câu trả lời trong 6 giây; đội ngũ hiện trả lời sau 9 phút.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=Be+Vietnam+Pro:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+
+<style>
+:root {
+  color-scheme: light;
+  --ground:       #f5f7f6;
+  --surface:      #fcfcfb;
+  --surface-sunk: #eaeeec;
+  --ink:          #101d22;
+  --ink-2:        #35494e;
+  --muted:        #5f7175;
+  --rule:         #dde3e2;
+  --rule-strong:  #c3cdcc;
+
+  --s1: #2a78d6;
+  --s2: #eb6834;
+
+  --good:     #157f5c;
+  --warn-fill:#c98500;
+  --critical: #b8302f;
+  --good-bg:  #e4f3ec;
+  --warn-bg:  #f8eeda;
+
+  --measure: 60ch;
+  --serif: "Source Serif 4", Georgia, serif;
+  --sans:  "Be Vietnam Pro", "Segoe UI", system-ui, sans-serif;
+  --mono:  "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --ground:       #101413;
+    --surface:      #1a1a19;
+    --surface-sunk: #232725;
+    --ink:          #eef2f0;
+    --ink-2:        #c2cfcd;
+    --muted:        #93a3a2;
+    --rule:         #2e3634;
+    --rule-strong:  #465150;
+    --s1: #3987e5;
+    --s2: #d95926;
+    --good:     #4fc294;
+    --warn-fill:#eda100;
+    --critical: #f08381;
+    --good-bg:  #16302a;
+    --warn-bg:  #322614;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground:       #101413;
+  --surface:      #1a1a19;
+  --surface-sunk: #232725;
+  --ink:          #eef2f0;
+  --ink-2:        #c2cfcd;
+  --muted:        #93a3a2;
+  --rule:         #2e3634;
+  --rule-strong:  #465150;
+  --s1: #3987e5;
+  --s2: #d95926;
+  --good:     #4fc294;
+  --warn-fill:#eda100;
+  --critical: #f08381;
+  --good-bg:  #16302a;
+  --warn-bg:  #322614;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 1.0625rem;
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
+}
+
+img { max-width: 100%; }
+[hidden] { display: none !important; }
+
+.page {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: clamp(24px, 5vw, 60px) clamp(18px, 5vw, 40px) 90px;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(44px, 6vw, 68px);
+}
+
+h1, h2, .big { font-family: var(--serif); margin: 0; text-wrap: balance; line-height: 1.15; }
+h1 { font-size: clamp(2rem, 6vw, 2.9rem); font-weight: 700; letter-spacing: -0.02em; }
+h2 { font-size: clamp(1.375rem, 3.6vw, 1.75rem); font-weight: 600; }
+p  { margin: 0; max-width: var(--measure); }
+
+.eyebrow {
+  font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.14em;
+  text-transform: uppercase; color: var(--muted);
+}
+
+/* -------------------------------------------------------------- masthead */
+
+.masthead { display: flex; flex-direction: column; gap: 16px; }
+.masthead__lede { font-family: var(--serif); font-size: 1.25rem; line-height: 1.5; color: var(--ink-2); }
+.masthead__meta {
+  display: flex; flex-wrap: wrap; gap: 4px 24px;
+  padding-top: 14px; border-top: 1px solid var(--rule);
+  font-size: 0.875rem; color: var(--muted);
+}
+.masthead__meta b { color: var(--ink-2); font-weight: 600; }
+
+/* ---------------------------------------------------------------- section */
+
+.sec { display: flex; flex-direction: column; gap: 20px; }
+.sec__q { display: flex; flex-direction: column; gap: 6px; }
+
+/* Câu trả lời lớn cho mỗi câu hỏi */
+.answer {
+  font-family: var(--serif);
+  font-size: clamp(1.5rem, 4.2vw, 2rem);
+  font-weight: 600;
+  line-height: 1.3;
+  max-width: var(--measure);
+}
+.answer em { font-style: normal; color: var(--s1); }
+
+.source {
+  font-size: 0.875rem;
+  color: var(--muted);
+  padding-left: 14px;
+  border-left: 2px solid var(--rule-strong);
+  max-width: var(--measure);
+}
+.source b { color: var(--ink-2); font-weight: 600; }
+
+/* ------------------------------------------------------------------ figure */
+
+.fig {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.fig svg { display: block; width: 100%; height: auto; }
+.fig__cap { font-size: 0.875rem; color: var(--muted); max-width: var(--measure); }
+
+.legend { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 0.875rem; color: var(--ink-2); }
+.legend__i { display: inline-flex; align-items: center; gap: 8px; }
+.legend__s { width: 12px; height: 12px; border-radius: 2px; flex: none; }
+
+/* ----------------------------------------------------------------- callout */
+
+.note {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-left: 4px solid var(--s2);
+  padding: 20px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.note__t { font-family: var(--serif); font-size: 1.125rem; font-weight: 600; }
+.note p { color: var(--ink-2); font-size: 1rem; }
+
+/* -------------------------------------------------------------------- list */
+
+.plainlist { display: flex; flex-direction: column; gap: 1px; background: var(--rule); border: 1px solid var(--rule); }
+.plainrow { background: var(--surface); padding: 18px 22px; display: flex; flex-direction: column; gap: 5px; }
+.plainrow__t { font-weight: 600; }
+.plainrow__b { color: var(--ink-2); font-size: 0.9375rem; max-width: var(--measure); }
+
+/* -------------------------------------------------------------- next steps */
+
+.steps { display: flex; flex-direction: column; gap: 14px; counter-reset: st; }
+.step {
+  display: grid; grid-template-columns: auto 1fr; gap: 4px 16px;
+  align-items: baseline; counter-increment: st;
+}
+.step::before {
+  content: counter(st);
+  font-family: var(--mono); font-size: 0.875rem; font-weight: 500;
+  color: var(--surface); background: var(--ink);
+  width: 24px; height: 24px; border-radius: 50%;
+  display: grid; place-items: center; align-self: start; margin-top: 3px;
+}
+.step__t { font-weight: 600; }
+.step__b { grid-column: 2; color: var(--ink-2); font-size: 0.9375rem; max-width: var(--measure); }
+
+/* ------------------------------------------------------------------ footer */
+
+.deeper {
+  background: var(--surface-sunk);
+  padding: 22px 24px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.deeper a { color: var(--s1); font-weight: 600; text-decoration: none; border-bottom: 1px solid currentColor; }
+.deeper a:hover { color: var(--ink); }
+
+footer {
+  border-top: 1px solid var(--rule);
+  padding-top: 16px;
+  font-size: 0.875rem;
+  color: var(--muted);
+  max-width: var(--measure);
+}
+
+:where(a, button, [tabindex]):focus-visible { outline: 2px solid var(--s1); outline-offset: 3px; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+@media print {
+  :root {
+    --ground:#fff; --surface:#fff; --surface-sunk:#f4f4f2;
+    --ink:#000; --ink-2:#1c1c1c; --muted:#444;
+    --rule:#c8c8c8; --rule-strong:#8f8f8f;
+  }
+  body { background:#fff; font-size: 11pt; }
+  .page { max-width:none; padding: 0 14mm 14mm; gap: 26px; }
+  .fig, .note, .plainrow, .deeper { break-inside: avoid; }
+  h2 { break-after: avoid; }
+}
+</style>
+</head>
+<body>
+
+<div class="page">
+
+  <header class="masthead">
+    <span class="eyebrow">Trung tâm phục hồi chấn thương thể thao Quốc tế IRC</span>
+    <h1>Trợ lý AI giúp được gì cho IRC</h1>
+    <p class="masthead__lede">
+      Bản tóm tắt cho người không làm kỹ thuật. Không có thuật ngữ, không có bảng số.
+      Đọc hết trong khoảng 3 phút.
+    </p>
+    <div class="masthead__meta">
+      <div><b>Thời gian xem xét</b> 10 ngày, 29/08 – 07/09/2026</div>
+      <div><b>Kênh</b> Tin nhắn Fanpage Facebook</div>
+    </div>
+  </header>
+
+  <!-- ================= ĐIỀU CẦN BIẾT TRƯỚC ================= -->
+  <div class="note">
+    <span class="note__t">Một điều cần biết trước khi đọc</span>
+    <p>
+      Trong gần hết 10 ngày này, câu trả lời AI soạn ra <b>không được gửi cho khách</b> — nhân
+      viên tự gõ lấy. Chỉ từ tối 06/09, khi có màn hình duyệt tin, <b>19 câu do AI viết mới thực
+      sự tới khách</b>: người bấm cho đi, nội dung là của AI. Nên đây chưa phải báo cáo về việc
+      "AI thay người được bao nhiêu phần trăm".
+    </p>
+  </div>
+
+  <!-- ================= KHỐI LƯỢNG ================= -->
+  <section class="sec">
+    <div class="sec__q">
+      <span class="eyebrow">Câu hỏi 1</span>
+      <h2>AI đã làm được bao nhiêu việc?</h2>
+    </div>
+    <p class="answer">
+      Khách gửi tới <em>1.439 tin nhắn</em>. AI soạn sẵn câu trả lời cho gần như
+      <em>tất cả</em> — chỉ trượt 47 tin.
+    </p>
+    <p class="source">
+      <b>Lấy từ đâu:</b> đếm trực tiếp trong hệ thống, không lấy mẫu. Trong 10 ngày AI soạn
+      1.363 câu trả lời. Có 29 lần hệ thống báo lỗi và không soạn được — tức cứ 100 lần thì
+      98 lần thành công.
+    </p>
+  </section>
+
+  <!-- ================= TỐC ĐỘ ================= -->
+  <section class="sec">
+    <div class="sec__q">
+      <span class="eyebrow">Câu hỏi 2</span>
+      <h2>AI nhanh hơn bao nhiêu?</h2>
+    </div>
+    <p class="answer">
+      AI soạn xong một câu trong <em>6 giây</em>. Hiện nay khách phải chờ <em>9 phút</em>
+      mới nhận được trả lời.
+    </p>
+
+    <div class="fig">
+      <div class="legend">
+        <span class="legend__i"><span class="legend__s" style="background:var(--s1)"></span>AI soạn câu trả lời</span>
+        <span class="legend__i"><span class="legend__s" style="background:var(--s2)"></span>Khách chờ nhân viên trả lời</span>
+      </div>
+      <svg viewBox="0 0 640 190" role="img" aria-label="Thanh so sánh: AI soạn xong trong 6 giây, khách chờ nhân viên 9 phút">
+        <!-- AI: 6,4 giây trên tổng 518 giây -> 1,2% chiều dài thanh -->
+        <text x="0" y="26" fill="#5f7175" font-family="Be Vietnam Pro, sans-serif" font-size="14" class="lbl">AI soạn câu trả lời</text>
+        <rect x="0" y="36" width="8" height="34" rx="3" fill="#2a78d6"></rect>
+        <text x="20" y="59" font-family="IBM Plex Mono, monospace" font-size="17" font-weight="500" fill="#101d22" class="val">6 giây</text>
+
+        <text x="0" y="112" fill="#5f7175" font-family="Be Vietnam Pro, sans-serif" font-size="14" class="lbl">Khách chờ nhân viên</text>
+        <rect x="0" y="122" width="640" height="34" rx="3" fill="#eb6834"></rect>
+        <text x="628" y="145" text-anchor="end" font-family="IBM Plex Mono, monospace" font-size="17" font-weight="500" fill="#ffffff">9 phút</text>
+
+        <text x="0" y="182" fill="#5f7175" font-family="Be Vietnam Pro, sans-serif" font-size="13" class="lbl">Hai thanh vẽ đúng tỉ lệ thật với nhau.</text>
+      </svg>
+      <p class="fig__cap">
+        Trong khoảng thời gian nhân viên trả lời xong <b>một</b> khách, AI đã kịp soạn
+        <b>80</b> câu trả lời.
+      </p>
+    </div>
+
+    <p class="source">
+      <b>Lấy từ đâu:</b> với mỗi tin khách gửi, hệ thống đo khoảng cách tới tin trả lời kế tiếp.
+      Đã bỏ các câu chào tự động của Facebook để không làm số liệu đẹp hơn thực tế. Con số 9 phút
+      là mức giữa: một nửa số khách được trả lời nhanh hơn, một nửa chậm hơn.
+    </p>
+  </section>
+
+  <!-- ================= NGOÀI GIỜ ================= -->
+  <section class="sec">
+    <div class="sec__q">
+      <span class="eyebrow">Câu hỏi 3</span>
+      <h2>Khách nhắn vào lúc nào?</h2>
+    </div>
+    <p class="answer">
+      Cứ 3 tin khách gửi thì có <em>1 tin đến ngoài giờ làm việc</em> — lúc không có ai trực.
+    </p>
+
+    <div class="fig">
+      <svg viewBox="0 0 640 132" role="img" aria-label="Trong 1.439 tin khách gửi, 927 tin đến trong giờ làm và 512 tin đến ngoài giờ">
+        <rect x="0" y="16" width="410" height="42" rx="3" fill="#2a78d6"></rect>
+        <rect x="414" y="16" width="226" height="42" rx="3" fill="#eb6834"></rect>
+
+        <text x="14" y="43" fill="#ffffff" font-family="Be Vietnam Pro, sans-serif" font-size="14" font-weight="600">927 tin · trong giờ làm</text>
+        <text x="428" y="43" fill="#ffffff" font-family="Be Vietnam Pro, sans-serif" font-size="14" font-weight="600">512 tin · ngoài giờ</text>
+
+        <text x="0" y="86" fill="#5f7175" font-family="Be Vietnam Pro, sans-serif" font-size="14" class="lbl">8 giờ sáng – 6 giờ chiều</text>
+        <text x="640" y="86" text-anchor="end" fill="#5f7175" font-family="Be Vietnam Pro, sans-serif" font-size="14" class="lbl">Tối, đêm và sáng sớm</text>
+
+        <text x="0" y="118" fill="#35494e" font-family="Be Vietnam Pro, sans-serif" font-size="14">Tin khách gửi lúc nửa đêm hiện phải chờ gần 8 tiếng mới được trả lời.</text>
+      </svg>
+      <p class="fig__cap">
+        Đây là chỗ trợ lý AI có ích nhất: nó không nghỉ, không ngủ, và trả lời ngay cả lúc
+        2 giờ sáng.
+      </p>
+    </div>
+  </section>
+
+  <!-- ================= ĐÁNG TIN ================= -->
+  <section class="sec">
+    <div class="sec__q">
+      <span class="eyebrow">Câu hỏi 4</span>
+      <h2>AI có nói sai thông tin của trung tâm không?</h2>
+    </div>
+    <p class="answer">
+      Chúng tôi soi từng câu một. AI <em>không tự nghĩ ra thông tin</em>.
+    </p>
+
+    <div class="plainlist">
+      <div class="plainrow">
+        <span class="plainrow__t">Số điện thoại: 179 trên 180 câu đúng</span>
+        <span class="plainrow__b">
+          Có 180 câu trả lời nhắc tới số điện thoại. 179 câu nêu đúng — hoặc là số của IRC,
+          hoặc là nhắc lại đúng số mà khách vừa cho. Chỉ 1 câu nêu một số không đối chiếu được.
+        </span>
+      </div>
+      <div class="plainrow">
+        <span class="plainrow__t">Giá: đúng bằng mức nhân viên vẫn báo</span>
+        <span class="plainrow__b">
+          AI nói phí khám lượng giá là 600.000đ, tổng cộng 20 lần. Nhân viên cũng tự báo đúng
+          mức đó cho khách 13 lần trong cùng kỳ. Nghĩa là con số này có gốc, không phải AI
+          tự đặt ra.
+        </span>
+      </div>
+      <div class="plainrow">
+        <span class="plainrow__t">Địa chỉ: 90 câu, đều là địa chỉ thật</span>
+        <span class="plainrow__b">
+          Cả hai cơ sở Cầu Giấy và Quận 1 đều được nêu đúng. Không có câu nào bịa ra một
+          địa chỉ khác.
+        </span>
+      </div>
+      <div class="plainrow">
+        <span class="plainrow__t">Không chốt giá qua tin nhắn</span>
+        <span class="plainrow__b">
+          AI giữ đúng nguyên tắc của trung tâm: nói rõ chi phí tuỳ tình trạng và phải khám
+          lượng giá trực tiếp mới báo được, thay vì báo một con số cho xong.
+        </span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= NHÂN VIÊN CHẤM ================= -->
+  <section class="sec">
+    <div class="sec__q">
+      <span class="eyebrow">Câu hỏi 5</span>
+      <h2>AI đã trả lời khách được bao nhiêu lần?</h2>
+    </div>
+    <p class="answer">
+      Trong 22 câu AI soạn đưa ra duyệt, <em>19 câu đã tới tay khách</em> — và 16 câu trong
+      số đó đi nguyên văn, không sửa một chữ.
+    </p>
+
+    <div class="fig">
+      <svg viewBox="0 0 640 150" role="img" aria-label="22 ô vuông: 16 ô AI trả lời nguyên văn, 3 ô sửa vài chữ, 3 ô bỏ không dùng">
+        <!-- 22 ô, mỗi ô là một câu nhân viên đã chấm -->
+        <g>
+          <rect x="0"   y="10" width="46" height="46" rx="4" fill="#157f5c"></rect>
+          <rect x="54"  y="10" width="46" height="46" rx="4" fill="#157f5c"></rect>
+          <rect x="108" y="10" width="46" height="46" rx="4" fill="#157f5c"></rect>
+          <rect x="162" y="10" width="46" height="46" rx="4" fill="#157f5c"></rect>
+          <rect x="216" y="10" width="46" height="46" rx="4" fill="#157f5c"></rect>
+          <rect x="270" y="10" width="46" height="46" rx="4" fill="#157f5c"></rect>
+          <rect x="324" y="10" width="46" height="46" rx="4" fill="#157f5c"></rect>
+          <rect x="378" y="10" width="46" height="46" rx="4" fill="#157f5c"></rect>
+          <rect x="432" y="10" width="46" height="46" rx="4" fill="#157f5c"></rect>
+          <rect x="486" y="10" width="46" height="46" rx="4" fill="#157f5c"></rect>
+          <rect x="540" y="10" width="46" height="46" rx="4" fill="#157f5c"></rect>
+          <rect x="594" y="10" width="46" height="46" rx="4" fill="#157f5c"></rect>
+
+          <rect x="0"   y="64" width="46" height="46" rx="4" fill="#157f5c"></rect>
+          <rect x="54"  y="64" width="46" height="46" rx="4" fill="#157f5c"></rect>
+          <rect x="108" y="64" width="46" height="46" rx="4" fill="#157f5c"></rect>
+          <rect x="162" y="64" width="46" height="46" rx="4" fill="#157f5c"></rect>
+
+          <rect x="216" y="64" width="46" height="46" rx="4" fill="#c98500"></rect>
+          <rect x="270" y="64" width="46" height="46" rx="4" fill="#c98500"></rect>
+          <rect x="324" y="64" width="46" height="46" rx="4" fill="#c98500"></rect>
+
+          <rect x="378" y="64" width="46" height="46" rx="4" fill="#b8302f"></rect>
+          <rect x="432" y="64" width="46" height="46" rx="4" fill="#b8302f"></rect>
+          <rect x="486" y="64" width="46" height="46" rx="4" fill="#b8302f"></rect>
+        </g>
+        <text x="0" y="138" fill="#35494e" font-family="Be Vietnam Pro, sans-serif" font-size="14">
+          Mỗi ô vuông là một câu AI soạn, được đưa ra duyệt tối 06/09.
+        </text>
+      </svg>
+      <div class="legend">
+        <span class="legend__i"><span class="legend__s" style="background:var(--good)"></span>16 câu — AI trả lời nguyên văn</span>
+        <span class="legend__i"><span class="legend__s" style="background:var(--warn-fill)"></span>3 câu — sửa vài chữ rồi gửi</span>
+        <span class="legend__i"><span class="legend__s" style="background:var(--critical)"></span>3 câu — bỏ, tự viết lại</span>
+      </div>
+      <p class="fig__cap">
+        Với 19 câu này, khách chỉ phải chờ <b>3 phút</b> thay vì 9 phút. Nhưng đây mới là số
+        liệu của một buổi tối đầu tiên, còn ít.
+      </p>
+    </div>
+
+    <p class="source">
+      <b>Lấy từ đâu:</b> từ tối 06/09, câu AI soạn ra phải có người bấm mới đi tới khách, và mỗi
+      lần bấm đều được ghi lại. Nội dung là của AI, người chỉ quyết định cho gửi hay không — nên
+      19 tin này tính là AI trả lời khách. Cần khoảng 200 câu mới đủ để kết luận chắc chắn.
+    </p>
+  </section>
+
+  <!-- ================= CHƯA ỔN ================= -->
+  <section class="sec">
+    <div class="sec__q">
+      <span class="eyebrow">Câu hỏi 6</span>
+      <h2>Còn gì chưa ổn?</h2>
+    </div>
+    <p class="answer">Ba điểm, và cả ba đều nên xử lý trước khi cho AI tự nhắn khách.</p>
+
+    <div class="plainlist">
+      <div class="plainrow">
+        <span class="plainrow__t">Cứ 5 câu thì có 1 câu AI trả lời mà không tra dữ liệu</span>
+        <span class="plainrow__b">
+          Hệ thống tự đánh dấu 268 câu là "trả lời mà không tra cứu". Khi soi lại thì chúng
+          không sai, nhưng cũng không có gì bảo đảm. Cần xem lại một phần trong số này.
+        </span>
+      </div>
+      <div class="plainrow">
+        <span class="plainrow__t">Hệ thống báo động 294 lần, nhưng gần như không ai xử lý</span>
+        <span class="plainrow__b">
+          Có 294 hội thoại bị đánh dấu là cần để ý, mà chỉ 1 hội thoại được chuyển cho người
+          thật. Lớp an toàn đang chạy nhưng không ai nhận. Đây là việc của quy trình trực,
+          không phải lỗi của AI.
+        </span>
+      </div>
+      <div class="plainrow">
+        <span class="plainrow__t">6 giây vẫn là hơi lâu với người đang chờ chat</span>
+        <span class="plainrow__b">
+          Nhanh hơn người rất nhiều, nhưng có lúc lên tới gần 30 giây. Nếu bật cho AI tự gửi,
+          khách sẽ thấy khoảng lặng đủ dài để nghĩ là không ai đọc tin của mình.
+        </span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= NÊN LÀM GÌ ================= -->
+  <section class="sec">
+    <div class="sec__q">
+      <span class="eyebrow">Kết luận</span>
+      <h2>Nên làm gì tiếp?</h2>
+    </div>
+    <p class="answer">
+      Chưa bật cho AI tự nhắn khách. Nhưng nên <em>dùng nó hằng ngày</em> theo cách đang làm.
+    </p>
+
+    <div class="steps">
+      <div class="step">
+        <span class="step__t">Giữ cách làm hiện tại: AI soạn, người duyệt rồi gửi</span>
+        <span class="step__b">
+          Nhân viên đỡ phải gõ lại từ đầu, mà khách vẫn chỉ nhận được thứ có người đồng ý.
+          Không có rủi ro nào ở bước này.
+        </span>
+      </div>
+      <div class="step">
+        <span class="step__t">Cần đủ 200 câu AI đi qua cổng duyệt</span>
+        <span class="step__b">
+          Hiện có 22 câu. Khi đủ 200 mà tỉ lệ đi nguyên văn vẫn trên 90%, lúc đó mới có
+          căn cứ để bàn việc bỏ bước bấm duyệt.
+        </span>
+      </div>
+      <div class="step">
+        <span class="step__t">Phân người trực khung ngoài giờ, hoặc bật AI riêng cho khung đó</span>
+        <span class="step__b">
+          Một phần ba lượng khách nhắn ngoài giờ làm, và họ đang chờ lâu nhất. Đây là chỗ
+          đổi lại kết quả nhanh nhất.
+        </span>
+      </div>
+      <div class="step">
+        <span class="step__t">Rà lại 268 câu trả lời không tra dữ liệu</span>
+        <span class="step__b">
+          Xem một phần trong số đó để biết vì sao AI không tra cứu, rồi sửa. Đây là điều kiện
+          bắt buộc trước khi bật tự động.
+        </span>
+      </div>
+    </div>
+  </section>
+
+  <div class="deeper">
+    <span class="note__t">Muốn xem số liệu chi tiết?</span>
+    <p>
+      Bản đầy đủ có toàn bộ phép đo, cỡ mẫu và phương pháp, kèm bảng số liệu để đối chiếu:
+      <a href="/bao_cao_2026_0907">Báo cáo chi tiết hiệu năng trợ lý AI</a>.
+    </p>
+  </div>
+
+  <footer>
+    <p>
+      Số liệu lấy trực tiếp từ hệ thống vận hành của IRC, kỳ 29/08 – 07/09/2026, không lấy mẫu.
+      Ngày cuối là số liệu dở dang. Báo cáo lập ngày 07/09/2026.
+    </p>
+  </footer>
+</div>
+
+<script>
+// Chữ trong SVG phải đổi màu theo chế độ sáng/tối như phần còn lại của trang.
+(function () {
+  'use strict';
+  var root = document.documentElement;
+  function paint() {
+    var s = getComputedStyle(root);
+    var muted = s.getPropertyValue('--muted').trim();
+    var ink2 = s.getPropertyValue('--ink-2').trim();
+    var ink = s.getPropertyValue('--ink').trim();
+    document.querySelectorAll('.fig svg text').forEach(function (t) {
+      if (t.classList.contains('lbl')) t.setAttribute('fill', muted);
+      else if (t.classList.contains('val')) t.setAttribute('fill', ink);
+      else if (t.getAttribute('fill') !== '#ffffff') t.setAttribute('fill', ink2);
+    });
+  }
+  paint();
+  var mq = window.matchMedia('(prefers-color-scheme: dark)');
+  if (mq.addEventListener) mq.addEventListener('change', paint);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,72 @@
+{% load static %}<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#114473">
+    <title>{% block page_title %}{{ seo_default_title }}{% endblock %} · {{ seo_site_name }}</title>
+    <meta name="robots" content="index, follow">
+    {% include "core/_seo_meta.html" %}
+
+    <link rel="icon" type="image/svg+xml" href="{% static 'svg/logochatbot-Kittl.svg' %}">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    {% comment %} Dùng lại design system của trang giải pháp — biến màu, nav,
+       .section-*, .btn-* đều khai ở đó. industry_landing.css chỉ thêm phần mới.
+    {% endcomment %}
+    <link rel="stylesheet" href="{% static 'core/css/solution_landing.css' %}">
+    <link rel="stylesheet" href="{% static 'core/css/industry_landing.css' %}?v=20260905-1">
+    <link rel="stylesheet" href="{% static 'core/css/lead_form.css' %}?v=20260903-1">
+    {% include "core/includes/analytics.html" %}
+    {% block extra_head %}{% endblock %}
+</head>
+<body>
+    <nav class="nav" id="navbar">
+        <div class="nav-container">
+            <a href="{% url 'home' %}" class="nav-brand">
+                <div class="nav-logo">
+                    <svg viewBox="0 0 24 24" fill="white" width="22" height="22" aria-hidden="true"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z"/><circle cx="9" cy="10" r="1.5"/><circle cx="15" cy="10" r="1.5"/></svg>
+                </div>
+                <span>ARARBOT</span>
+            </a>
+            <div class="nav-links">
+                <a href="{% url 'home' %}">Giải pháp</a>
+                <a href="{% url 'industry_index' %}">Theo lĩnh vực</a>
+                <a href="{% url 'article_index' %}">Hướng dẫn</a>
+                <a href="{% url 'login' %}" class="nav-cta">Dùng thử</a>
+            </div>
+            <button class="nav-toggle" onclick="document.querySelector('.nav-links').classList.toggle('open')" aria-label="Menu">☰</button>
+        </div>
+    </nav>
+
+    {% block content %}{% endblock %}
+
+    <footer class="footer">
+        <div class="container footer-content">
+            <div class="footer-brand">
+                <div class="nav-logo" style="width:28px;height:28px">
+                    <svg viewBox="0 0 24 24" fill="white" width="17" height="17" aria-hidden="true"><path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm0 14H6l-2 2V4h16v12z"/></svg>
+                </div>
+                <span>ARARBOT · {{ seo_site_name }}</span>
+            </div>
+            <div class="ind-footer-links">
+                <a href="{% url 'industry_index' %}">Lĩnh vực</a>
+                <a href="{% url 'article_index' %}">Hướng dẫn</a>
+                <a href="{% url 'terms_of_service' %}">Điều khoản</a>
+                <a href="{% url 'privacy_policy' %}">Bảo mật</a>
+                <a href="{% url 'login' %}">Đăng nhập</a>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        // Nav đổi nền khi cuộn — cùng hành vi với trang giải pháp.
+        addEventListener('scroll', function () {
+            document.getElementById('navbar').classList.toggle('scrolled', scrollY > 20);
+        }, { passive: true });
+    </script>
+    <script src="{% static 'js/lead-form.js' %}?v=20260903-1"></script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

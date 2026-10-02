@@ -32,7 +32,19 @@ from core.flowise_utils import format_flowise_message, strip_markdown
 from core.flowise_intent_utils import attach_flowise_bot_reply
 from core.flowise_log_utils import save_flowise_log
 from core.external_integrations import get_company_flowise_config
-from core.draft_utils import create_draft, mark_open_drafts_stale, review_mode_enabled
+from core.draft_utils import (
+    create_draft,
+    mark_open_drafts_stale,
+    review_mode_configured,
+    review_mode_enabled,
+)
+from core.bot_schedule import (
+    DAY_KEYS as SCHEDULE_DAY_KEYS,
+    METADATA_KEY as SCHEDULE_METADATA_KEY,
+    normalize_schedule,
+    schedule_forces_review,
+    schedule_status,
+)
 from core.image_extraction import extract_image_context_from_attachments
 from core.kpi import bot_reply_asks_for_phone, mark_conversation_escalated
 from core.models import Conversation, Message
@@ -96,6 +108,78 @@ def _facebook_bot_enabled(page=None, conversation=None, company=None):
 
 def _default_facebook_conversation_mode(page=None, company=None):
     return 'bot' if _facebook_bot_enabled(page=page, company=company) else 'human'
+
+
+# Hội thoại bị hệ thống (công tắc bot hoặc lịch chạy theo giờ) hạ xuống chế độ
+# người trực mang cờ này, để tới giờ mở cửa còn biết đường tự trả nó về bot.
+# Người thật tiếp quản thì không mang cờ, nên không bao giờ bị kéo ngược lại.
+BOT_AUTO_PAUSE_KEY = 'bot_auto_paused'
+
+
+def _bot_auto_paused(conversation):
+    metadata = getattr(conversation, 'metadata', None)
+    return bool(isinstance(metadata, dict) and metadata.get(BOT_AUTO_PAUSE_KEY))
+
+
+def _mark_bot_auto_paused(conversation, reason):
+    metadata = conversation.metadata if isinstance(getattr(conversation, 'metadata', None), dict) else {}
+    metadata[BOT_AUTO_PAUSE_KEY] = True
+    metadata['bot_auto_paused_reason'] = reason
+    metadata['bot_auto_paused_at'] = timezone.now().isoformat()
+    conversation.metadata = metadata
+
+
+def _clear_bot_auto_pause(conversation):
+    metadata = conversation.metadata if isinstance(getattr(conversation, 'metadata', None), dict) else {}
+    if not metadata.get(BOT_AUTO_PAUSE_KEY):
+        return
+    metadata[BOT_AUTO_PAUSE_KEY] = False
+    metadata['bot_auto_resumed_at'] = timezone.now().isoformat()
+    conversation.metadata = metadata
+
+
+def _sync_conversation_mode_to_bot_switch(conversation, bot_enabled, page=None):
+    """
+    Kéo chế độ hội thoại theo công tắc bot đang có hiệu lực, cả hai chiều.
+
+    Backward-compatible: hội thoại từng bị Flowise tự đẩy sang ``human``
+    (``assignee='flowise'``) vẫn được đưa về bot như trước.
+
+    Lịch chạy bot đóng rồi mở lại mỗi ngày, nên hội thoại phải tự quay về chế độ
+    bot khi tới giờ — nếu không, một đêm ngoài giờ là đủ khoá nó ở chế độ người
+    trực vĩnh viễn. Chỉ tự mở lại những hội thoại do chính hệ thống hạ xuống và
+    chưa ai nhận; người thật đã tiếp quản (``assignee`` có giá trị) thì giữ
+    nguyên, vì họ đang nói chuyện dở với khách.
+
+    Trả về ``True`` nếu chế độ vừa đổi.
+    """
+    session_id = getattr(conversation, 'session_id', '-')
+
+    if bot_enabled and conversation.mode == 'human' and (
+        conversation.assignee == 'flowise'
+        or (_bot_auto_paused(conversation) and not conversation.assignee)
+    ):
+        conversation.mode = 'bot'
+        conversation.assignee = None
+        _clear_bot_auto_pause(conversation)
+        logger.info('Restored conversation to bot mode: %s', session_id)
+        return True
+
+    if not bot_enabled and conversation.mode == 'bot':
+        conversation.mode = 'human'
+        if conversation.assignee == 'flowise':
+            conversation.assignee = None
+        _mark_bot_auto_paused(
+            conversation,
+            'schedule' if schedule_forces_review(page=page, conversation=conversation) else 'switch',
+        )
+        logger.info(
+            'Facebook bot disabled for now; keeping conversation in human mode: %s',
+            session_id,
+        )
+        return True
+
+    return False
 
 
 def _facebook_agent_connection_config(page):
@@ -1196,6 +1280,13 @@ def facebook_pages_manage(request):
 
         pages = list(queryset.order_by('-created_at'))
         for page in pages:
+            # Hai mức khác nhau, đừng trộn: ``*_switch`` là công tắc người
+            # dùng đã gạt và quyết định nhãn của nút bấm; ``ui_*`` là hiệu lực
+            # ngay lúc này, đã tính cả lịch chạy theo giờ, và chỉ để hiển thị
+            # trạng thái. Trộn hai thứ làm nút "Tắt duyệt tin" hiện lúc nửa đêm
+            # dù chẳng ai bật duyệt tin cả.
+            page.ui_review_switch = review_mode_configured(page=page)
+            page.ui_schedule = schedule_status(page=page)
             page.ui_review_mode = review_mode_enabled(page=page)
             # Bật duyệt tin thì bot không còn tự gửi, nên đừng hiển thị "đang
             # bật" ở ô Bot tự động — người dùng sẽ hiểu nhầm là khách vẫn được
@@ -1237,6 +1328,7 @@ def facebook_pages_manage(request):
         
         context = {
             'pages': pages,
+            'workspace_schedule': schedule_status(company=connect_company) if connect_company else None,
             'active_pages': active_pages,
             'total_conversations': total_conversations,
             'total_messages': total_messages,
@@ -1250,6 +1342,39 @@ def facebook_pages_manage(request):
         logger.error(traceback.format_exc())
         messages.error(request, f'Lỗi: {str(e)}')
         return redirect('/')
+
+
+def _resync_page_conversations_to_switches(page):
+    """
+    Kéo hội thoại của Page về đúng chế độ mà các công tắc hiện tại quy định.
+
+    Tắt bot (hoặc bật duyệt tin) thì đẩy hội thoại sang ``human`` — phần này đã
+    có từ trước. Nhưng chiều ngược lại trước đây bị bỏ quên: bật bot lại chỉ đổi
+    một cờ trong metadata, còn hàng nghìn hội thoại cũ vẫn kẹt ở ``human`` nên
+    khách nhắn vào vẫn không được trả lời. Nút "Bật bot" khi đó không làm đúng
+    tên của nó.
+
+    Chỉ đụng hội thoại **chưa ai nhận**. Hội thoại nhân viên đang cầm
+    (``assignee`` có giá trị thật) thì để yên, đừng giật khỏi tay họ.
+
+    Cố tình đọc ``review_mode_configured`` chứ không phải ``review_mode_enabled``:
+    lịch chạy theo giờ đổi trạng thái mỗi ngày, không thể mỗi lần lại quét cả
+    bảng. Việc theo giờ đã có ``_sync_conversation_mode_to_bot_switch`` lo từng
+    hội thoại một lúc khách nhắn tới.
+    """
+    conversations = Conversation.objects.filter(
+        channel='facebook',
+        metadata__page_id=page.page_id,
+    )
+
+    if _facebook_bot_enabled(page=page) and not review_mode_configured(page=page):
+        return (
+            conversations.filter(mode='human')
+            .filter(Q(assignee__isnull=True) | Q(assignee='') | Q(assignee='flowise'))
+            .update(mode='bot', assignee=None)
+        )
+
+    return conversations.filter(mode='bot').update(mode='human')
 
 
 @require_http_methods(["POST"])
@@ -1276,13 +1401,7 @@ def facebook_page_bot_toggle(request, page_id):
     # Chỉ cập nhật metadata; tuyệt đối không đụng token, status hay is_active.
     page.save(update_fields=['metadata', 'updated_at'])
 
-    conversations_updated = 0
-    if not enabled:
-        conversations_updated = Conversation.objects.filter(
-            channel='facebook',
-            metadata__page_id=page.page_id,
-            mode='bot',
-        ).update(mode='human')
+    conversations_updated = _resync_page_conversations_to_switches(page)
 
     try:
         from core.admin_models import log_action
@@ -1344,13 +1463,8 @@ def facebook_page_review_toggle(request, page_id):
 
     # Bật duyệt tin nghĩa là không có gì tự đi tới khách nữa, nên hội thoại
     # phải rời chế độ bot — nếu không, dashboard vẫn hiển thị "bot đang trả lời".
-    conversations_updated = 0
-    if enabled:
-        conversations_updated = Conversation.objects.filter(
-            channel='facebook',
-            metadata__page_id=page.page_id,
-            mode='bot',
-        ).update(mode='human')
+    # Tắt duyệt tin thì ngược lại, phải trả hội thoại về cho bot.
+    conversations_updated = _resync_page_conversations_to_switches(page)
 
     try:
         from core.admin_models import log_action
@@ -1379,6 +1493,155 @@ def facebook_page_review_toggle(request, page_id):
             'Đã bật duyệt tin: AI soạn sẵn câu trả lời, bạn duyệt rồi mới gửi cho khách.'
             if enabled
             else 'Đã tắt duyệt tin; Page quay lại theo công tắc bot.'
+        ),
+    })
+
+
+def _parse_schedule_payload(request):
+    """Đọc lịch từ request; trả ``(schedule_or_None, error)``."""
+    try:
+        payload = json.loads(request.body or b'{}')
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        return None, 'Dữ liệu lịch không hợp lệ'
+    if not isinstance(payload, dict):
+        return None, 'Dữ liệu lịch không hợp lệ'
+
+    raw = payload.get('schedule') if isinstance(payload.get('schedule'), dict) else payload
+    if not _is_truthy_flag(raw.get('enabled')):
+        # Tắt lịch: xoá hẳn khỏi metadata để tầng dưới (workspace) được hỏi lại,
+        # thay vì để lại một lịch rỗng đang tắt che mất lịch mặc định.
+        return None, ''
+
+    schedule = normalize_schedule({
+        'enabled': True,
+        'timezone': raw.get('timezone') or settings.TIME_ZONE,
+        'windows': raw.get('windows'),
+    })
+    # Lịch bật mà không còn khung giờ nào gần như luôn là gõ nhầm, không phải ý
+    # định "đóng cửa cả tuần" — bắt sửa còn hơn để cả tuần chạy chế độ duyệt mà
+    # người đặt không hay.
+    if schedule is None or not any(schedule['windows'][day] for day in SCHEDULE_DAY_KEYS):
+        return None, 'Lịch phải có ít nhất một khung giờ hợp lệ'
+    return schedule, ''
+
+
+def _store_schedule(holder, schedule, user):
+    metadata = holder.metadata if isinstance(holder.metadata, dict) else {}
+    if schedule is None:
+        metadata.pop(SCHEDULE_METADATA_KEY, None)
+    else:
+        schedule = dict(schedule)
+        schedule['updated_at'] = timezone.now().isoformat()
+        schedule['updated_by'] = user.pk
+        metadata[SCHEDULE_METADATA_KEY] = schedule
+    holder.metadata = metadata
+    holder.save(update_fields=['metadata'])
+    return schedule
+
+
+@require_http_methods(["POST"])
+@login_required
+def facebook_page_schedule_update(request, page_id):
+    """
+    Đặt khung giờ bot tự trả lời cho một Page.
+
+    Ngoài khung giờ, bot không im: AI vẫn soạn câu trả lời và đẩy vào hàng chờ
+    duyệt. Kết nối OAuth, token và việc gửi tin thủ công không bị đụng tới.
+    """
+    page = (
+        _facebook_pages_accessible_to(request.user)
+        .select_related('company')
+        .filter(page_id=str(page_id).strip())
+        .first()
+    )
+    if not page:
+        return JsonResponse({'success': False, 'error': 'Không tìm thấy Facebook Page'}, status=404)
+    if not _user_can_manage_company_channel(request.user, page.company, 'facebook'):
+        return JsonResponse({'success': False, 'error': 'Bạn không có quyền quản lý bot của Page này'}, status=403)
+
+    schedule, error = _parse_schedule_payload(request)
+    if error:
+        return JsonResponse({'success': False, 'error': error}, status=400)
+
+    schedule = _store_schedule(page, schedule, request.user)
+    status = schedule_status(page=page)
+
+    try:
+        from core.admin_models import log_action
+
+        log_action(
+            user=request.user,
+            action='connection_update',
+            description=(
+                f'{"Đặt" if schedule else "Bỏ"} khung giờ bot Facebook Page: '
+                f'{page.page_name or page.page_id}'
+            ),
+            company=page.company,
+            target_type='FacebookPage',
+            target_id=page.pk,
+            bot_schedule=schedule,
+        )
+    except Exception:
+        logger.exception('Failed to audit Facebook Page schedule update page_id=%s', page.page_id)
+
+    return JsonResponse({
+        'success': True,
+        'schedule': status,
+        'message': (
+            'Đã lưu khung giờ. Ngoài giờ, AI vẫn soạn sẵn câu trả lời chờ bạn duyệt.'
+            if schedule
+            else 'Đã bỏ khung giờ riêng của Page; Page theo lịch mặc định của workspace.'
+        ),
+    })
+
+
+@require_http_methods(["POST"])
+@login_required
+def facebook_workspace_schedule_update(request):
+    """Đặt khung giờ mặc định cho cả workspace; Page có lịch riêng vẫn được ưu tiên."""
+    from core.admin_models import get_user_company
+
+    company = get_user_company(request.user)
+    if not company:
+        return JsonResponse(
+            {'success': False, 'error': 'Không xác định được workspace của bạn'},
+            status=400,
+        )
+    if not _user_can_manage_company_channel(request.user, company, 'facebook'):
+        return JsonResponse(
+            {'success': False, 'error': 'Bạn không có quyền đổi lịch của workspace'},
+            status=403,
+        )
+
+    schedule, error = _parse_schedule_payload(request)
+    if error:
+        return JsonResponse({'success': False, 'error': error}, status=400)
+
+    schedule = _store_schedule(company, schedule, request.user)
+    status = schedule_status(company=company)
+
+    try:
+        from core.admin_models import log_action
+
+        log_action(
+            user=request.user,
+            action='connection_update',
+            description=f'{"Đặt" if schedule else "Bỏ"} khung giờ bot mặc định của workspace',
+            company=company,
+            target_type='Company',
+            target_id=company.pk,
+            bot_schedule=schedule,
+        )
+    except Exception:
+        logger.exception('Failed to audit workspace schedule update company_id=%s', company.pk)
+
+    return JsonResponse({
+        'success': True,
+        'schedule': status,
+        'message': (
+            'Đã lưu khung giờ mặc định cho workspace.'
+            if schedule
+            else 'Đã bỏ khung giờ mặc định; các Page không có lịch riêng sẽ chạy không giới hạn giờ.'
         ),
     })
 
@@ -2928,20 +3191,7 @@ def handle_user_message(page_id, event):
         if review_active:
             bot_enabled = False
 
-        # Backward-compatible: restore bot mode if previously auto-switched by
-        # Flowise, but never override the global Facebook kill switch.
-        if bot_enabled and conversation.mode == 'human' and conversation.assignee == 'flowise':
-            conversation.mode = 'bot'
-            conversation.assignee = None
-            logger.info(f"Restored conversation to bot mode: {session_id}")
-        elif not bot_enabled and conversation.mode == 'bot':
-            conversation.mode = 'human'
-            if conversation.assignee == 'flowise':
-                conversation.assignee = None
-            logger.info(
-                "Facebook bot disabled globally; keeping conversation in human mode: %s",
-                session_id,
-            )
+        _sync_conversation_mode_to_bot_switch(conversation, bot_enabled, page=page)
 
         conversation.last_message_at = timezone.now()
         conversation.save()

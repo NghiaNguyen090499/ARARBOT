@@ -1,0 +1,199 @@
+/* ==========================================================================
+   Chat thread v2 — nút "tin nhắn mới", bubble optimistic, typing indicator
+   --------------------------------------------------------------------------
+   Nạp SAU chat.css / dashboard.css.
+   ========================================================================== */
+
+/* --- Nút nhảy tới tin nhắn mới nhất ------------------------------------- */
+/* Neo theo .chat-panel và tự tránh composer qua biến --composer-h do JS cập
+   nhật (composer cao lên khi gõ nhiều dòng). */
+.chat-jump-latest {
+    position: absolute;
+    right: 18px;
+    bottom: calc(var(--composer-h, 96px) + 14px);
+    z-index: 20;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    height: 36px;
+    padding: 0 0.75rem;
+    border: 1px solid var(--border, #dce4eb);
+    border-radius: 999px;
+    background: var(--surface, #fff);
+    color: var(--text, #152337);
+    font-size: 0.76rem;
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16);
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(8px);
+    transition: opacity 0.18s ease, transform 0.18s ease, visibility 0.18s;
+}
+
+.chat-jump-latest.is-visible {
+    opacity: 1;
+    visibility: visible;
+    transform: translateY(0);
+}
+
+.chat-jump-latest:hover {
+    border-color: var(--primary, #114473);
+    color: var(--primary, #114473);
+}
+
+.chat-jump-latest:active {
+    transform: scale(0.95);
+}
+
+.chat-jump-latest svg {
+    width: 16px;
+    height: 16px;
+    flex: 0 0 auto;
+}
+
+/* Chỉ hiện nhãn "N tin nhắn mới" khi thực sự có tin chưa đọc */
+.chat-jump-latest__label {
+    display: none;
+    white-space: nowrap;
+}
+
+.chat-jump-latest.has-unread {
+    padding-left: 0.85rem;
+    border-color: var(--primary, #114473);
+    background: var(--primary, #114473);
+    color: #fff;
+}
+
+.chat-jump-latest.has-unread:hover {
+    background: var(--primary-dark, #0c3357);
+    color: #fff;
+}
+
+.chat-jump-latest.has-unread .chat-jump-latest__label {
+    display: inline;
+}
+
+/* --- Bubble optimistic (đang gửi / gửi lỗi) ---------------------------- */
+.message.is-pending .message-bubble {
+    opacity: 0.72;
+}
+
+.message-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.message-status__dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    border: 1.5px solid currentColor;
+    border-top-color: transparent;
+    animation: chat-spin 0.7s linear infinite;
+}
+
+.message.is-sent .message-status,
+.message.is-failed .message-status {
+    gap: 0.25rem;
+}
+
+.message.is-failed .message-bubble {
+    opacity: 1;
+    outline: 1.5px solid var(--danger, #c2413b);
+    outline-offset: 1px;
+}
+
+.message.is-failed .message-status {
+    color: var(--danger, #c2413b);
+    font-weight: 600;
+}
+
+/* Thời gian tin nhắn của nhân viên: chat.css để #bbf7d0 (xanh nhạt) trên nền
+   sáng nên gần như không đọc được — đưa về màu chữ phụ. */
+.message.out.agent .message-time,
+.message.out .message-time {
+    color: var(--text-light, #627187);
+}
+
+@keyframes chat-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+/* --- Ảnh gửi đi đang chờ upload ---------------------------------------- */
+.message-upload-preview {
+    display: block;
+    max-width: 180px;
+    max-height: 180px;
+    border-radius: 12px;
+    object-fit: cover;
+}
+
+.message-upload-progress {
+    height: 3px;
+    margin-top: 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.35);
+    overflow: hidden;
+}
+
+.message-upload-progress span {
+    display: block;
+    height: 100%;
+    width: 30%;
+    border-radius: 999px;
+    background: #fff;
+    animation: chat-indeterminate 1.1s ease-in-out infinite;
+}
+
+@keyframes chat-indeterminate {
+    0%   { transform: translateX(-100%); }
+    100% { transform: translateX(340%); }
+}
+
+/* --- Typing indicator (nhân viên khác đang trả lời) --------------------- */
+.composer-typing {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    min-height: 20px;
+    margin-bottom: 0.35rem;
+    padding: 0 0.15rem;
+    font-size: 0.74rem;
+    color: var(--text-light, #627187);
+}
+
+.composer-typing[hidden] {
+    display: none;
+}
+
+.composer-typing__dots {
+    display: inline-flex;
+    gap: 3px;
+}
+
+.composer-typing__dots i {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: currentColor;
+    animation: chat-typing 1.2s ease-in-out infinite;
+}
+
+.composer-typing__dots i:nth-child(2) { animation-delay: 0.15s; }
+.composer-typing__dots i:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes chat-typing {
+    0%, 60%, 100% { opacity: 0.25; transform: translateY(0); }
+    30%           { opacity: 1;    transform: translateY(-3px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .chat-jump-latest {
+        transition: none;
+    }
+}

@@ -9,6 +9,8 @@ from django.views.decorators.http import require_http_methods
 from django.utils import timezone
 from django.db.models import Sum
 
+from .company_scope import company_required, scope_queryset
+from .permissions import require_sales_write
 from .sales_models import SalesCustomer, SalesLead, SalesActivity, PriceQuote
 from .kpi import (
     HUMAN_TOUCH_ACTIVITY_TYPES,
@@ -24,12 +26,31 @@ from .kpi import (
 from .utils import format_local_datetime
 
 
+def _json_body(request):
+    try:
+        data = json.loads(request.body or b'{}')
+    except json.JSONDecodeError:
+        return None, JsonResponse({'ok': False, 'error': 'Invalid JSON'}, status=400)
+    if not isinstance(data, dict):
+        return None, JsonResponse({'ok': False, 'error': 'JSON body must be an object'}, status=400)
+    return data, None
+
+
 @login_required
+@company_required
 @require_http_methods(["POST"])
 def api_lead_change_status(request, lead_id):
     """POST /api_dashboard/sales/lead/<uuid>/status/"""
-    lead = get_object_or_404(SalesLead, id=lead_id)
-    data = json.loads(request.body)
+    denied = require_sales_write(request)
+    if denied is not None:
+        return denied
+
+    lead = get_object_or_404(
+        scope_queryset(SalesLead.objects.all(), request), id=lead_id
+    )
+    data, error_response = _json_body(request)
+    if error_response:
+        return error_response
     new_status = data.get('status', '')
 
     valid_statuses = [s[0] for s in SalesLead.STATUS_CHOICES]
@@ -97,11 +118,20 @@ def api_lead_change_status(request, lead_id):
 
 
 @login_required
+@company_required
 @require_http_methods(["POST"])
 def api_lead_add_activity(request, lead_id):
     """POST /api_dashboard/sales/lead/<uuid>/activity/"""
-    lead = get_object_or_404(SalesLead, id=lead_id)
-    data = json.loads(request.body)
+    denied = require_sales_write(request)
+    if denied is not None:
+        return denied
+
+    lead = get_object_or_404(
+        scope_queryset(SalesLead.objects.all(), request), id=lead_id
+    )
+    data, error_response = _json_body(request)
+    if error_response:
+        return error_response
 
     activity_type = data.get('activity_type', 'note')
     description = data.get('description', '').strip()
@@ -140,11 +170,20 @@ def api_lead_add_activity(request, lead_id):
 
 
 @login_required
+@company_required
 @require_http_methods(["POST"])
 def api_lead_set_followup(request, lead_id):
     """POST /api_dashboard/sales/lead/<uuid>/follow-up/"""
-    lead = get_object_or_404(SalesLead, id=lead_id)
-    data = json.loads(request.body)
+    denied = require_sales_write(request)
+    if denied is not None:
+        return denied
+
+    lead = get_object_or_404(
+        scope_queryset(SalesLead.objects.all(), request), id=lead_id
+    )
+    data, error_response = _json_body(request)
+    if error_response:
+        return error_response
 
     followup_str = data.get('next_follow_up', '')
     note = data.get('note', '').strip()
@@ -188,11 +227,20 @@ def api_lead_set_followup(request, lead_id):
 
 
 @login_required
+@company_required
 @require_http_methods(["POST"])
 def api_customer_create_lead(request, customer_id):
     """POST /api_dashboard/sales/customer/<uuid>/lead/"""
-    customer = get_object_or_404(SalesCustomer, id=customer_id)
-    data = json.loads(request.body)
+    denied = require_sales_write(request)
+    if denied is not None:
+        return denied
+
+    customer = get_object_or_404(
+        scope_queryset(SalesCustomer.objects.all(), request), id=customer_id
+    )
+    data, error_response = _json_body(request)
+    if error_response:
+        return error_response
 
     need_type = data.get('need_type', 'inquiry')
     product_text = data.get('product_interest_text', '').strip()
@@ -235,11 +283,20 @@ def api_customer_create_lead(request, customer_id):
 
 
 @login_required
+@company_required
 @require_http_methods(["POST"])
 def api_customer_update(request, customer_id):
     """POST /api_dashboard/sales/customer/<uuid>/update/"""
-    customer = get_object_or_404(SalesCustomer, id=customer_id)
-    data = json.loads(request.body)
+    denied = require_sales_write(request)
+    if denied is not None:
+        return denied
+
+    customer = get_object_or_404(
+        scope_queryset(SalesCustomer.objects.all(), request), id=customer_id
+    )
+    data, error_response = _json_body(request)
+    if error_response:
+        return error_response
 
     updatable_fields = ['name', 'email', 'phone', 'address', 'preferred_store', 'notes']
     updated = []
@@ -265,17 +322,20 @@ def api_customer_update(request, customer_id):
 
 
 @login_required
+@company_required
 @require_http_methods(["GET"])
 def api_sales_kpi(request):
     """GET /api_dashboard/sales/kpi/ — KPI tổng quan"""
-    from django.db.models import Avg, F
+    from django.db.models import F
     from datetime import timedelta
 
     now = timezone.now()
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
 
     # This month
-    leads_this_month = SalesLead.objects.filter(created_at__gte=month_start)
+    leads_this_month = scope_queryset(SalesLead.objects.all(), request).filter(
+        created_at__gte=month_start
+    )
     won_this_month = leads_this_month.filter(status='won')
     lost_this_month = leads_this_month.filter(status='lost')
 
@@ -290,23 +350,25 @@ def api_sales_kpi(request):
     )['total'] or 0
 
     # Overdue follow-ups
-    overdue_leads = SalesLead.objects.filter(
+    overdue_leads = scope_queryset(SalesLead.objects.all(), request).filter(
         next_follow_up__lt=now,
         status__in=('new', 'contacted', 'qualified', 'proposal', 'negotiation', 'deposit')
     ).count()
 
     # Uncontacted new leads
-    uncontacted = SalesLead.objects.filter(status='new').count()
+    uncontacted = (
+        scope_queryset(SalesLead.objects.all(), request).filter(status='new').count()
+    )
 
     # Hot leads (score >= 60)
     # Can't easily filter by property, do it in Python for small datasets
-    open_leads = list(SalesLead.objects.filter(
+    open_leads = list(scope_queryset(SalesLead.objects.all(), request).filter(
         status__in=('new', 'contacted', 'qualified', 'proposal', 'negotiation', 'deposit')
     ).select_related('customer')[:100])
     hot_leads = sum(1 for l in open_leads if l.lead_score >= 60)
 
     # Avg days to close
-    closed_leads = SalesLead.objects.filter(
+    closed_leads = scope_queryset(SalesLead.objects.all(), request).filter(
         status='won', closed_at__isnull=False, created_at__isnull=False
     ).values_list('created_at', 'closed_at')
     if closed_leads:
@@ -334,6 +396,7 @@ def api_sales_kpi(request):
 # ============================================================
 
 @login_required
+@company_required
 @require_http_methods(["GET"])
 def export_sales_customers_csv(request):
     """GET /sales/export/customers/ → CSV UTF-8 BOM (mở được ngay trên Google Sheets)"""
@@ -356,7 +419,7 @@ def export_sales_customers_csv(request):
         'Liên hệ gần nhất', 'Ngày tạo', 'Ghi chú',
     ])
 
-    customers = SalesCustomer.objects.all().order_by('-updated_at')
+    customers = scope_queryset(SalesCustomer.objects.all(), request).order_by('-updated_at')
     for c in customers:
         writer.writerow([
             c.name, c.phone, c.email, c.get_gender_display(),
@@ -374,6 +437,7 @@ def export_sales_customers_csv(request):
 
 
 @login_required
+@company_required
 @require_http_methods(["GET"])
 def export_sales_leads_csv(request):
     """GET /sales/export/leads/ → CSV UTF-8 BOM"""
@@ -395,7 +459,7 @@ def export_sales_leads_csv(request):
         'Lead Score', 'Temperature',
     ])
 
-    leads = SalesLead.objects.select_related(
+    leads = scope_queryset(SalesLead.objects.all(), request).select_related(
         'customer', 'product', 'assigned_to'
     ).order_by('-updated_at')
 
@@ -426,6 +490,7 @@ def export_sales_leads_csv(request):
 # ============================================================
 
 @login_required
+@company_required
 @require_http_methods(["GET"])
 def api_config_search(request):
     """
@@ -459,6 +524,7 @@ def api_config_search(request):
 
 
 @login_required
+@company_required
 @require_http_methods(["POST"])
 def api_interest_link_config(request, interest_id):
     """
@@ -466,11 +532,22 @@ def api_interest_link_config(request, interest_id):
     Liên kết SalesProductInterest với ProductConfig cụ thể.
     Body: { "config_id": "uuid" }
     """
+    denied = require_sales_write(request)
+    if denied is not None:
+        return denied
+
     from .sales_models import SalesProductInterest
     from .product_models import ProductConfig
 
-    interest = get_object_or_404(SalesProductInterest, id=interest_id)
-    data = json.loads(request.body)
+    interest = get_object_or_404(
+        scope_queryset(
+            SalesProductInterest.objects.all(), request, field='customer__company'
+        ),
+        id=interest_id,
+    )
+    data, error_response = _json_body(request)
+    if error_response:
+        return error_response
     config_id = data.get('config_id', '')
 
     if not config_id:
@@ -515,14 +592,14 @@ def api_interest_link_config(request, interest_id):
 
 
 @login_required
+@company_required
 @require_http_methods(["GET"])
 def api_product_specs(request, product_id):
     """
     GET /api_dashboard/sales/product/<uuid>/specs/
     Trả về specs của sản phẩm (màn hình, chip, RAM, ROM, camera, pin...).
     """
-    from .product_models import Product, ProductSpec
-    import uuid as _uuid
+    from .product_models import Product
 
     product = get_object_or_404(Product, id=product_id)
 
@@ -565,6 +642,7 @@ def api_product_specs(request, product_id):
 # ============================================================
 
 @login_required
+@company_required
 @require_http_methods(["GET"])
 def api_product_search(request):
     """
@@ -595,6 +673,7 @@ def api_product_search(request):
 
 
 @login_required
+@company_required
 @require_http_methods(["POST"])
 def api_create_interest_from_text(request, customer_id):
     """
@@ -604,11 +683,19 @@ def api_create_interest_from_text(request, customer_id):
     
     Nếu chỉ gửi original_text (không có product_id), sẽ tự động tìm Product phù hợp.
     """
+    denied = require_sales_write(request)
+    if denied is not None:
+        return denied
+
     from .sales_models import SalesProductInterest
     from .product_models import Product
 
-    customer = get_object_or_404(SalesCustomer, id=customer_id)
-    data = json.loads(request.body)
+    customer = get_object_or_404(
+        scope_queryset(SalesCustomer.objects.all(), request), id=customer_id
+    )
+    data, error_response = _json_body(request)
+    if error_response:
+        return error_response
 
     product_id = data.get('product_id', '')
     original_text = data.get('original_text', '').strip()
@@ -679,6 +766,7 @@ def api_create_interest_from_text(request, customer_id):
 
 
 @login_required
+@company_required
 @require_http_methods(["POST"])
 def api_auto_link_configs(request, customer_id):
     """
@@ -691,10 +779,16 @@ def api_auto_link_configs(request, customer_id):
     2. Nếu nhiều configs → fuzzy match original_text với config.ten_san_pham
     3. Ưu tiên: exact match > word overlap > shortest name
     """
+    denied = require_sales_write(request)
+    if denied is not None:
+        return denied
+
     from .sales_models import SalesProductInterest
     from .product_models import ProductConfig
 
-    customer = get_object_or_404(SalesCustomer, id=customer_id)
+    customer = get_object_or_404(
+        scope_queryset(SalesCustomer.objects.all(), request), id=customer_id
+    )
 
     # === STEP 0: Deduplicate ===
     # Merge duplicates: same customer + product → keep best one (with config), delete rest
@@ -926,6 +1020,7 @@ def _find_best_config(text, configs):
 # ============================================================
 
 @login_required
+@company_required
 def api_reference_price_search(request):
     """
     GET /api_dashboard/sales/reference-prices/?q=iphone+11&brand=iPhone&min=5000000&max=10000000
@@ -974,6 +1069,7 @@ def api_reference_price_search(request):
 
 
 @login_required
+@company_required
 def api_reference_price_suggest(request, customer_id):
     """
     GET /api_dashboard/sales/customer/<uuid>/price-suggest/
@@ -983,7 +1079,9 @@ def api_reference_price_suggest(request, customer_id):
     from .sales_models import SalesProductInterest
     from decimal import Decimal
 
-    customer = get_object_or_404(SalesCustomer, id=customer_id)
+    customer = get_object_or_404(
+        scope_queryset(SalesCustomer.objects.all(), request), id=customer_id
+    )
 
     # Get customer budget
     budget_min = customer.budget_min
@@ -992,7 +1090,7 @@ def api_reference_price_suggest(request, customer_id):
     if not budget_min and not budget_max:
         return JsonResponse({
             'ok': True,
-            'message': 'Khach hang chua co thong tin ngan sach',
+            'message': 'Khách hàng chưa có thông tin ngân sách',
             'suggestions': [],
         })
 

@@ -1,0 +1,168 @@
+{% extends "core/public_base.html" %}
+{% load static %}
+
+{% block page_title %}{{ page.title }}{% endblock %}
+
+{% block extra_head %}
+{% comment %} Breadcrumb giúp Google hiểu cấu trúc và hiện đường dẫn trong kết quả
+   tìm kiếm. FAQPage lấy đúng câu khách hỏi làm Question, còn Answer nói bot làm
+   gì với câu đó — suy từ action_type và required_entities của intent, không bịa
+   nội dung tư vấn ngành.
+{% endcomment %}
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {"@type": "ListItem", "position": 1, "name": "Giải pháp", "item": "{{ request.scheme }}://{{ request.get_host }}{% url 'home' %}"},
+        {"@type": "ListItem", "position": 2, "name": "Theo lĩnh vực", "item": "{{ request.scheme }}://{{ request.get_host }}{% url 'industry_index' %}"},
+        {"@type": "ListItem", "position": 3, "name": "{{ page.label }}", "item": "{{ seo_canonical_url }}"}
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        {% for intent in page.intents %}{% for example in intent.examples|slice:":3" %}{
+          "@type": "Question",
+          "name": "{{ example|escapejs }}",
+          "acceptedAnswer": {"@type": "Answer", "text": "{{ intent.answer|escapejs }}"}
+        }{% if not forloop.last %},{% endif %}{% endfor %}{% if not forloop.last %},{% endif %}{% endfor %}
+      ]
+    }
+  ]
+}
+</script>
+{% endblock %}
+
+{% block content %}
+<section class="ind-hero">
+    <div class="container">
+        <nav class="ind-crumbs" aria-label="Đường dẫn">
+            <a href="{% url 'home' %}">Giải pháp</a>
+            <span aria-hidden="true">›</span>
+            <a href="{% url 'industry_index' %}">Theo lĩnh vực</a>
+            <span aria-hidden="true">›</span>
+            <span>{{ page.label }}</span>
+        </nav>
+
+        <span class="ind-hero-icon" aria-hidden="true">{{ page.icon }}</span>
+        <h1 class="ind-hero-title">Chatbot cho <span class="gradient-text">{{ page.label }}</span></h1>
+        <p class="ind-hero-desc">{{ page.description }}</p>
+
+        <div class="ind-hero-stats">
+            <div class="ind-stat"><b>{{ page.intent_count }}</b><span>tình huống dựng sẵn</span></div>
+            <div class="ind-stat"><b>{{ page.example_count }}</b><span>câu khách thường hỏi</span></div>
+            <div class="ind-stat"><b>3</b><span>kênh: Facebook, Zalo, web</span></div>
+        </div>
+
+        <div class="hero-actions">
+            <a href="{% url 'login' %}" class="btn-primary-lg">Dùng bộ {{ page.label|lower }} này</a>
+            <a href="#tinh-huong" class="btn-outline-lg">Xem bot xử lý gì</a>
+        </div>
+
+        {% if page.keywords %}
+        <p class="ind-keywords">Phù hợp với: {% for kw in page.keywords %}{{ kw }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>
+        {% endif %}
+    </div>
+</section>
+
+<section class="ind-section" id="tinh-huong">
+    <div class="container">
+        <div class="section-header">
+            <span class="section-badge">Nội dung có sẵn</span>
+            <h2 class="section-title">{{ page.intent_count }} tình huống, kèm câu khách hỏi thật</h2>
+            <p class="section-desc">
+                Đây đúng là bộ intent bot sẽ chạy sau khi bạn chọn lĩnh vực này — không phải
+                bản demo riêng. Mỗi tình huống đã có sẵn câu ví dụ để bot nhận diện.
+            </p>
+        </div>
+
+        <div class="ind-intent-grid">
+            {% for intent in page.intents %}
+            <article class="ind-intent">
+                <header>
+                    <h3>{{ intent.name }}</h3>
+                    <span class="ind-count">{{ intent.example_count }} câu</span>
+                </header>
+                <p class="ind-intent-desc">{{ intent.description }}</p>
+                <p class="ind-intent-answer">{{ intent.answer }}</p>
+                <ul class="ind-examples">
+                    {% for example in intent.examples|slice:":5" %}
+                    <li>{{ example }}</li>
+                    {% endfor %}
+                </ul>
+                {% if intent.example_count > 5 %}
+                <p class="ind-more">+{{ intent.example_count|add:"-5" }} câu nữa trong bộ mẫu</p>
+                {% endif %}
+            </article>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+
+{% if page.quick_replies or page.knowledge_prompts %}
+<section class="ind-section ind-section--alt">
+    <div class="container ind-two-col">
+        {% if page.quick_replies %}
+        <div>
+            <h2 class="ind-sub">Nút gợi ý cho khách</h2>
+            <p class="ind-sub-desc">Hiện ngay dưới khung chat để khách bấm thay vì phải gõ.</p>
+            <div class="ind-chips">
+                {% for reply in page.quick_replies %}<span class="ind-chip">{{ reply }}</span>{% endfor %}
+            </div>
+        </div>
+        {% endif %}
+        {% if page.knowledge_prompts %}
+        <div>
+            <h2 class="ind-sub">Tài liệu nên nạp cho bot</h2>
+            <p class="ind-sub-desc">Nạp mấy thứ này là bot trả lời được bằng số liệu của bạn.</p>
+            <ul class="ind-checklist">
+                {% for prompt in page.knowledge_prompts %}<li>{{ prompt }}</li>{% endfor %}
+            </ul>
+        </div>
+        {% endif %}
+    </div>
+</section>
+{% endif %}
+
+{% if page.persona %}
+<section class="ind-section">
+    <div class="container">
+        <h2 class="ind-sub">Giọng nói mẫu của bot</h2>
+        <p class="ind-sub-desc">Prompt được điền sẵn khi bạn chọn lĩnh vực này, sửa lại tuỳ ý.</p>
+        <blockquote class="ind-persona">{{ page.persona }}</blockquote>
+    </div>
+</section>
+{% endif %}
+
+<section class="ind-section ind-section--alt">
+    <div class="container">
+        <div class="section-header">
+            <h2 class="section-title">Lĩnh vực khác</h2>
+        </div>
+        <div class="ind-related">
+            {% for other in related %}
+            <a href="{% url 'industry_landing' other.url_slug %}" class="ind-related-card">
+                <span aria-hidden="true">{{ other.icon }}</span>
+                <b>{{ other.label }}</b>
+                <small>{{ other.intent_count }} tình huống · {{ other.example_count }} câu</small>
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+
+<section class="cta" id="contact">
+    <div class="container cta-content">
+        <h2>Bắt đầu với bộ {{ page.label|lower }}</h2>
+        <p>Chọn lĩnh vực là có ngay {{ page.intent_count }} tình huống ở dạng nháp. Xem lại rồi bấm publish.</p>
+        <div class="cta-actions">
+            <a href="{% url 'login' %}" class="btn-primary-lg">Đăng nhập &amp; dựng bot</a>
+            <a href="{% url 'home' %}" class="btn-outline-lg">Xem toàn bộ giải pháp</a>
+        </div>
+        {% include "core/includes/lead_form.html" with lead_form_industry=page.url_slug lead_form_title="Cần tư vấn cho ngành này? Để lại số giúp em" %}
+    </div>
+</section>
+{% endblock %}

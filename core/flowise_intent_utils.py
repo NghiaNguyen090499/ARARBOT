@@ -231,6 +231,13 @@ def save_flowise_intent_record(
     if duplicate_record:
         update_fields = []
 
+        # Bản ghi cũ (tạo trước khi có scoping) chưa có công ty — vá luôn ở đây
+        # để nó xuất hiện lại đúng tenant thay vì bị lọc mất.
+        conversation_company_id = getattr(conversation, 'company_id', None)
+        if duplicate_record.company_id is None and conversation_company_id:
+            duplicate_record.company_id = conversation_company_id
+            update_fields.append('company')
+
         if flowise_intent and duplicate_record.flowise_intent != flowise_intent:
             duplicate_record.flowise_intent = flowise_intent
             update_fields.append('flowise_intent')
@@ -295,7 +302,8 @@ def save_flowise_intent_record(
         return duplicate_record
 
     try:
-        return FlowiseIntentRecord.objects.create(
+        record = FlowiseIntentRecord.objects.create(
+            company_id=getattr(conversation, 'company_id', None),
             conversation=conversation,
             session_id=session_id,
             chat_id=chat_id,
@@ -323,6 +331,29 @@ def save_flowise_intent_record(
             exc
         )
         return None
+
+    from core.automation import run_automations
+
+    run_automations(
+        'intent_matched',
+        conversation,
+        extra={
+            'intent': resolved_intent or intent_detail or flowise_intent,
+            'confidence': confidence,
+            'message_text': resolved_question,
+        },
+    )
+    if confidence is not None:
+        run_automations(
+            'bot_unsure',
+            conversation,
+            extra={
+                'intent': resolved_intent,
+                'confidence': confidence,
+                'message_text': resolved_question,
+            },
+        )
+    return record
 
 
 def attach_flowise_bot_reply(

@@ -4,7 +4,6 @@ Handles sending messages through Facebook Messenger
 """
 import json
 import logging
-import requests
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
@@ -13,6 +12,7 @@ from django.utils import timezone
 from core.facebook_models import FacebookPage
 from core.models import Message, Conversation
 from core.decorators import require_bearer_token
+from core.connection_permissions import resolve_facebook_page_for_request, scoped_facebook_pages
 from core.views import sync_broadcast_message_to_websocket
 
 logger = logging.getLogger(__name__)
@@ -68,18 +68,17 @@ def facebook_send_message(request):
     if not text:
         return JsonResponse({'error': 'Missing text'}, status=400)
     
-    # Get Page
-    page_id = data.get('page_id')
-    if page_id:
-        try:
-            page = FacebookPage.objects.get(page_id=page_id, is_active=True)
-        except FacebookPage.DoesNotExist:
-            return JsonResponse({'error': 'Page not found or inactive'}, status=404)
-    else:
-        # Get first active Page
-        page = FacebookPage.objects.filter(is_active=True).first()
-        if not page:
-            return JsonResponse({'error': 'No active Facebook Page found'}, status=404)
+    # Resolve Page with user/company permission when session auth is used.
+    conversation = Conversation.objects.filter(session_id=f"facebook:{psid}").first()
+    page_id = data.get('page_id') or (
+        conversation.metadata.get('page_id')
+        if conversation and isinstance(conversation.metadata, dict)
+        else ''
+    )
+    page, page_error = resolve_facebook_page_for_request(request, page_id=page_id, action='send')
+    if page_error:
+        status = 400 if 'required' in page_error else 404
+        return JsonResponse({'error': page_error}, status=status)
     
     # Send message
     result = page.send_text_message(psid, text)
@@ -160,7 +159,11 @@ def facebook_list_pages(request):
         ]
     }
     """
-    pages = FacebookPage.objects.filter(is_active=True)
+    user = getattr(request, 'user', None)
+    if user and user.is_authenticated:
+        pages = scoped_facebook_pages(user, action='view', active=True)
+    else:
+        pages = FacebookPage.objects.filter(is_active=True)
     
     return JsonResponse({
         'pages': [
@@ -195,10 +198,9 @@ def facebook_refresh_token(request, page_id):
         "message": "Token refreshed successfully"
     }
     """
-    try:
-        page = FacebookPage.objects.get(page_id=page_id)
-    except FacebookPage.DoesNotExist:
-        return JsonResponse({'error': 'Page not found'}, status=404)
+    page, page_error = resolve_facebook_page_for_request(request, page_id=page_id, action='manage')
+    if page_error:
+        return JsonResponse({'error': page_error}, status=404)
     
     success, error_msg = page.refresh_access_token()
     
@@ -231,10 +233,9 @@ def facebook_sync_page_info(request, page_id):
         "page": {...}
     }
     """
-    try:
-        page = FacebookPage.objects.get(page_id=page_id)
-    except FacebookPage.DoesNotExist:
-        return JsonResponse({'error': 'Page not found'}, status=404)
+    page, page_error = resolve_facebook_page_for_request(request, page_id=page_id, action='manage')
+    if page_error:
+        return JsonResponse({'error': page_error}, status=404)
     
     success = page.sync_page_info()
     

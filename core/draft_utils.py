@@ -13,6 +13,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from .bot_schedule import schedule_forces_review
 from .messaging import deliver_agent_message, facebook_messaging_window_error
 from .models import Conversation, Message, MessageDraft
 from .realtime import sync_broadcast_draft_event
@@ -56,13 +57,16 @@ def _metadata_flag(metadata, keys):
     return None
 
 
-def review_mode_enabled(page=None, conversation=None, company=None):
+def review_mode_configured(page=None, conversation=None, company=None):
     """
-    Chế độ duyệt tin có bật cho hội thoại này không.
+    Cờ duyệt tin do người dùng đặt, chưa tính lịch chạy bot theo giờ.
 
     Phân tầng đúng như công tắc bot: Page/OA đè lên workspace, workspace đè lên
     mặc định hệ thống. Mặc định tắt — bật chế độ duyệt phải là quyết định có ý
     thức vì nó đưa tốc độ trả lời khách phụ thuộc vào người trực.
+
+    Giao diện cần hàm này để nút "Bật/Tắt duyệt tin" phản ánh đúng công tắc
+    người dùng đã gạt, thay vì nhảy theo giờ trong ngày.
     """
     page_flag = _metadata_flag(
         getattr(page, 'metadata', None),
@@ -84,6 +88,19 @@ def review_mode_enabled(page=None, conversation=None, company=None):
         return company_flag
 
     return bool(getattr(settings, 'DRAFT_REVIEW_MODE_DEFAULT', False))
+
+
+def review_mode_enabled(page=None, conversation=None, company=None, now=None):
+    """
+    Câu trả lời cho hội thoại này có phải qua bước duyệt trước khi gửi không.
+
+    Ngoài khung giờ đã đặt thì luôn phải duyệt, bất kể cờ ở tầng nào: lịch chạy
+    bot không tắt AI mà chỉ chặn đường gửi thẳng, nên tin ngoài giờ rơi vào hàng
+    chờ duyệt thay vì biến mất.
+    """
+    if schedule_forces_review(page=page, conversation=conversation, company=company, now=now):
+        return True
+    return review_mode_configured(page=page, conversation=conversation, company=company)
 
 
 def mark_open_drafts_stale(session_id, reason=STALE_CUSTOMER_REPLIED, exclude_id=None):

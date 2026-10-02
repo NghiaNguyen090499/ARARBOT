@@ -1,5 +1,5 @@
 {% with resolved_variant=variant|default:"card" %}
-<div class="component-skeleton component-skeleton--{{ resolved_variant }}{% if class_name %} {{ class_name }}{% endif %}">
+<div class="component-skeleton component-skeleton--{{ resolved_variant }}{% if class_name %} {{ class_name }}{% endif %}" role="status" aria-label="Đang tải" aria-busy="true">
     {% if resolved_variant == "list" %}
     <div class="component-skeleton__row">
         <div class="component-skeleton__avatar"></div>

@@ -1,0 +1,16 @@
+{% extends "_error_base.html" %}
+{% comment %}
+Rendered with an EMPTY context - no context processors, no request, no user.
+Do not add template variables or {% url %} tags that depend on request state.
+{% endcomment %}
+{% block title %}Lỗi hệ thống{% endblock %}
+{% block code_color %}var(--danger){% endblock %}
+{% block code %}500 — Lỗi hệ thống{% endblock %}
+{% block heading %}Hệ thống đang gặp sự cố{% endblock %}
+{% block body %}
+  <p>Yêu cầu của bạn không hoàn tất được. Lỗi đã được ghi lại và đội kỹ thuật sẽ nhận được cảnh báo.</p>
+  <p>Thao tác vừa rồi có thể chưa được lưu — kiểm tra lại trước khi làm lần nữa.</p>
+{% endblock %}
+{% block meta %}
+  <p class="meta">Khi báo lỗi, kèm theo <b>thời điểm xảy ra</b> và <b>đường dẫn</b> — đội kỹ thuật đối chiếu được với <b>X-Request-ID</b> trong log.</p>
+{% endblock %}

@@ -2,7 +2,7 @@
 Management command to create sample users for development
 """
 import secrets
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.contrib.auth.models import User
 
 
@@ -31,7 +31,18 @@ class Command(BaseCommand):
             help='Tạo các tài khoản mẫu',
         )
 
+    def _deprecated(self):
+        raise CommandError(
+            'Lệnh này đã ngừng dùng: danh tính người dùng nay là email '
+            '(xem core/accounts.py), tạo user theo username sẽ sinh tài khoản '
+            'không đăng nhập được bằng Google.\n'
+            'Dùng thay thế:\n'
+            '  python manage.py grant_access <email> --company <slug> --role admin\n'
+            '  python manage.py grant_access <email> --superuser'
+        )
+
     def handle(self, *args, **options):
+        self._deprecated()
         if options['samples']:
             # Tạo các tài khoản mẫu
             self.create_sample_users()

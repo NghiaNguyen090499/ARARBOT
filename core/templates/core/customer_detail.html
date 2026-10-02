@@ -2,6 +2,7 @@
 {% load static %}
 
 {% block title %}Hồ sơ khách hàng - {{ customer.name|default:"Khách hàng" }}{% endblock %}
+{% block topbar_title %}Hồ sơ khách hàng{% endblock %}
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/customer.css' %}">
@@ -127,12 +128,12 @@
             </div>
             {% else %}
             <div class="empty-state">
-                <div style="font-size: 2.5rem;">📭</div>
+                <div class="customer-empty-icon" aria-hidden="true">📭</div>
                 <h3>Chưa có sản phẩm quan tâm</h3>
                 <p>Khách hàng này chưa được ghi nhận quan tâm sản phẩm nào qua tính năng tracking.</p>
 
                 {% if customer.products_list %}
-                <div class="chip-group" style="justify-content: center;">
+                <div class="chip-group chip-group--center">
                     {% for prod in customer.products_list %}
                     <span class="chip chip-muted">{{ prod }}</span>
                     {% endfor %}

@@ -1,0 +1,9 @@
+{% extends "_error_base.html" %}
+{% block title %}Yêu cầu không hợp lệ{% endblock %}
+{% block code_color %}var(--warning){% endblock %}
+{% block code %}400 — Yêu cầu không hợp lệ{% endblock %}
+{% block heading %}Yêu cầu không hợp lệ{% endblock %}
+{% block body %}
+  <p>Hệ thống không xử lý được yêu cầu này. Thường là do đường dẫn bị cắt dở, hoặc tham số bị sai định dạng.</p>
+  <p>Thử lại từ trang chủ. Nếu lỗi lặp lại, gửi ảnh chụp màn hình cho quản trị viên.</p>
+{% endblock %}

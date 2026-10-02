@@ -1,3 +1,5 @@
+'use strict';
+
 /**
  * WebSocket Client for Real-time Chat
  * Handles connection, reconnection, ping/pong, and message deduplication.
@@ -9,7 +11,12 @@ class WebSocketClient {
         this.options = {
             reconnectInterval: options.reconnectInterval || 5000,
             maxReconnectAttempts: options.maxReconnectAttempts || 10,
-            pingInterval: options.pingInterval || 30000
+            maxReconnectDelay: options.maxReconnectDelay || 30000,
+            pingInterval: options.pingInterval || 25000,
+            heartbeatTimeout: options.heartbeatTimeout || 15000,
+            maxTrackedMessages: options.maxTrackedMessages || 1000,
+            path: options.path || null,
+            requestRecentOnConnect: options.requestRecentOnConnect !== false
         };
 
         this.ws = null;
@@ -17,26 +24,44 @@ class WebSocketClient {
         this.isConnected = false;
         this.isReconnecting = false;
         this.pingTimer = null;
+        this.heartbeatTimer = null;
+        this.reconnectTimer = null;
         this.lastPing = null;
+        this.manualDisconnect = false;
 
         this.onMessage = options.onMessage || function() {};
         this.onConnectionChange = options.onConnectionChange || function() {};
         this.onError = options.onError || function() {};
+        this.onEvent = options.onEvent || function() {};
 
         this.receivedMessageIds = new Set();
         this.lastMessageTimestamp = null;
+
+        this.handleOnline = this.handleOnline.bind(this);
+        this.handleOffline = this.handleOffline.bind(this);
+        window.addEventListener('online', this.handleOnline);
+        window.addEventListener('offline', this.handleOffline);
     }
 
     connect() {
-        if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
+            return;
+        }
+
+        if (!window.navigator.onLine) {
+            this.notifyConnection(false, 'offline');
             return;
         }
 
         try {
+            this.clearReconnectTimer();
+            this.manualDisconnect = false;
             var protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-            var wsUrl = protocol + '//' + window.location.host + '/ws/conversation/' + this.sessionId + '/';
+            var path = this.options.path || ('/ws/conversation/' + encodeURIComponent(this.sessionId) + '/');
+            var wsUrl = protocol + '//' + window.location.host + path;
             this.ws = new WebSocket(wsUrl);
             this.setupEventHandlers();
+            this.notifyConnection(false, this.reconnectAttempts ? 'reconnecting' : 'connecting');
         } catch (error) {
             this.onError(error);
             this.scheduleReconnect();
@@ -50,9 +75,9 @@ class WebSocketClient {
             self.isConnected = true;
             self.isReconnecting = false;
             self.reconnectAttempts = 0;
-            self.onConnectionChange(true);
+            self.notifyConnection(true, 'connected');
             self.startPingTimer();
-            self.getRecentMessages();
+            if (self.options.requestRecentOnConnect) self.getRecentMessages();
         };
 
         this.ws.onmessage = function(event) {
@@ -66,10 +91,11 @@ class WebSocketClient {
 
         this.ws.onclose = function(event) {
             self.isConnected = false;
-            self.onConnectionChange(false);
+            self.ws = null;
+            self.notifyConnection(false, self.closeReason(event));
             self.stopPingTimer();
 
-            if (!self.isReconnecting && event.code !== 1000) {
+            if (!self.manualDisconnect && event.code !== 1000 && event.code !== 4401 && event.code !== 4404) {
                 self.scheduleReconnect();
             }
         };
@@ -85,6 +111,10 @@ class WebSocketClient {
                 break;
             case 'pong':
                 this.lastPing = new Date(data.timestamp);
+                this.clearHeartbeatTimer();
+                break;
+            case 'ping':
+                this.send({ type: 'pong', timestamp: new Date().toISOString() });
                 break;
             case 'message_update':
                 this.handleNewMessage(data.message);
@@ -95,6 +125,9 @@ class WebSocketClient {
             case 'error':
                 this.onError(new Error(data.error));
                 break;
+            default:
+                this.onEvent(data);
+                break;
         }
     }
 
@@ -103,6 +136,7 @@ class WebSocketClient {
         if (this.receivedMessageIds.has(message.id)) return;
 
         this.receivedMessageIds.add(message.id);
+        this.pruneTrackedMessages();
         this.lastMessageTimestamp = message.ts;
         this.onMessage(message);
     }
@@ -115,6 +149,7 @@ class WebSocketClient {
             if (!message.id) continue;
             if (!this.receivedMessageIds.has(message.id)) {
                 this.receivedMessageIds.add(message.id);
+                this.pruneTrackedMessages();
                 this.onMessage(message);
             }
         }
@@ -131,7 +166,14 @@ class WebSocketClient {
     }
 
     ping() {
-        this.send({ type: 'ping', timestamp: new Date().toISOString() });
+        if (!this.send({ type: 'ping', timestamp: new Date().toISOString() })) return;
+        this.clearHeartbeatTimer();
+        var self = this;
+        this.heartbeatTimer = setTimeout(function() {
+            if (self.ws && self.ws.readyState === WebSocket.OPEN) {
+                self.ws.close(4000, 'Heartbeat timeout');
+            }
+        }, this.options.heartbeatTimeout);
     }
 
     getRecentMessages(since) {
@@ -149,23 +191,39 @@ class WebSocketClient {
             clearInterval(this.pingTimer);
             this.pingTimer = null;
         }
+        this.clearHeartbeatTimer();
     }
 
     scheduleReconnect() {
-        if (this.isReconnecting || this.reconnectAttempts >= this.options.maxReconnectAttempts) {
+        if (this.manualDisconnect || this.reconnectTimer || !window.navigator.onLine) {
+            return;
+        }
+
+        if (this.reconnectAttempts >= this.options.maxReconnectAttempts) {
+            this.isReconnecting = false;
+            this.notifyConnection(false, 'exhausted');
             return;
         }
 
         this.isReconnecting = true;
         this.reconnectAttempts++;
 
-        var delay = this.options.reconnectInterval * Math.pow(2, this.reconnectAttempts - 1);
+        var exponentialDelay = this.options.reconnectInterval * Math.pow(2, this.reconnectAttempts - 1);
+        var delay = Math.min(exponentialDelay, this.options.maxReconnectDelay);
+        delay += Math.floor(Math.random() * Math.min(1000, delay * 0.2));
         var self = this;
-        setTimeout(function() { self.connect(); }, delay);
+        this.notifyConnection(false, 'reconnecting', { delay: delay });
+        this.reconnectTimer = setTimeout(function() {
+            self.reconnectTimer = null;
+            self.isReconnecting = false;
+            self.connect();
+        }, delay);
     }
 
     disconnect() {
-        this.isReconnecting = true;
+        this.manualDisconnect = true;
+        this.isReconnecting = false;
+        this.clearReconnectTimer();
         this.stopPingTimer();
 
         if (this.ws) {
@@ -174,7 +232,63 @@ class WebSocketClient {
         }
 
         this.isConnected = false;
-        this.onConnectionChange(false);
+        this.notifyConnection(false, 'disconnected');
+    }
+
+    destroy() {
+        this.disconnect();
+        window.removeEventListener('online', this.handleOnline);
+        window.removeEventListener('offline', this.handleOffline);
+        this.receivedMessageIds.clear();
+    }
+
+    handleOnline() {
+        if (!this.isConnected && !this.manualDisconnect) {
+            this.reconnectAttempts = 0;
+            this.connect();
+        }
+    }
+
+    handleOffline() {
+        this.clearReconnectTimer();
+        this.notifyConnection(false, 'offline');
+    }
+
+    notifyConnection(connected, state, extra) {
+        this.onConnectionChange(connected, Object.assign({
+            state: state,
+            attempt: this.reconnectAttempts,
+            maxAttempts: this.options.maxReconnectAttempts
+        }, extra || {}));
+    }
+
+    closeReason(event) {
+        if (!window.navigator.onLine) return 'offline';
+        if (event.code === 4401) return 'unauthorized';
+        if (event.code === 4404) return 'not_found';
+        if (event.code === 1000) return 'disconnected';
+        return 'reconnecting';
+    }
+
+    clearReconnectTimer() {
+        if (this.reconnectTimer) {
+            clearTimeout(this.reconnectTimer);
+            this.reconnectTimer = null;
+        }
+    }
+
+    clearHeartbeatTimer() {
+        if (this.heartbeatTimer) {
+            clearTimeout(this.heartbeatTimer);
+            this.heartbeatTimer = null;
+        }
+    }
+
+    pruneTrackedMessages() {
+        while (this.receivedMessageIds.size > this.options.maxTrackedMessages) {
+            var oldest = this.receivedMessageIds.values().next().value;
+            this.receivedMessageIds.delete(oldest);
+        }
     }
 
     getConnectionStatus() {
@@ -183,6 +297,7 @@ class WebSocketClient {
             reconnecting: this.isReconnecting,
             reconnectAttempts: this.reconnectAttempts,
             lastPing: this.lastPing,
+            state: this.isConnected ? 'connected' : (window.navigator.onLine ? (this.isReconnecting ? 'reconnecting' : 'disconnected') : 'offline'),
             receivedMessages: this.receivedMessageIds.size
         };
     }

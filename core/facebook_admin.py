@@ -7,12 +7,20 @@ from django.contrib import admin
 from django.utils.html import format_html
 from django.urls import reverse
 from django.utils import timezone
+from core.admin_security import PreserveSensitiveFieldsAdminMixin
 from core.facebook_models import FacebookPage
 
 
 @admin.register(FacebookPage)
-class FacebookPageAdmin(admin.ModelAdmin):
+class FacebookPageAdmin(PreserveSensitiveFieldsAdminMixin, admin.ModelAdmin):
     """Admin interface for Facebook Pages"""
+
+    sensitive_fields = (
+        'app_secret',
+        'page_access_token',
+        'user_access_token',
+        'webhook_verify_token',
+    )
     
     list_display = [
         'page_name_display',
@@ -258,6 +266,12 @@ class FacebookPageAdmin(admin.ModelAdmin):
             'target_id': str(obj.id),
         })
         oauth_url = f'{base_url}/facebook/oauth/start/?{oauth_query}'
+        connect_all_query = {
+            'app_id': obj.app_id,
+        }
+        if obj.company_id:
+            connect_all_query['company_id'] = str(obj.company_id)
+        connect_all_url = f'{base_url}/facebook/oauth/start/?{urlencode(connect_all_query)}'
         
         # Use JavaScript to get current domain from browser (most reliable)
         js_fix = format_html(
@@ -285,22 +299,27 @@ class FacebookPageAdmin(admin.ModelAdmin):
             obj.page_id,
             str(obj.id),
         )
+        js_fix = ''
         
         if obj.page_access_token:
             return format_html(
                 '{}'
                 '<a href="{}" target="_blank" class="button" style="background-color: #4CAF50; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px; display: inline-block; margin-top: 10px;">'
                 '🔄 Refresh OAuth Token</a>'
+                '<a href="{}" target="_blank" class="button" style="background-color: #2196F3; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px; display: inline-block; margin: 10px 0 0 8px;">'
+                '➕ Kết nối thêm Page</a>'
                 '<br><small style="color: #666; margin-top: 5px; display: block;">Click để refresh token nếu cần</small>',
-                js_fix, oauth_url
+                js_fix, oauth_url, connect_all_url
             )
         else:
             return format_html(
                 '{}'
                 '<a href="{}" target="_blank" class="button" style="background-color: #2196F3; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px; display: inline-block; margin-top: 10px; font-weight: bold;">'
                 '🔐 Connect OAuth (Lấy Access Token)</a>'
+                '<a href="{}" target="_blank" class="button" style="background-color: #4CAF50; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px; display: inline-block; margin: 10px 0 0 8px;">'
+                '➕ Kết nối thêm Page</a>'
                 '<br><small style="color: #666; margin-top: 5px; display: block;">Click để kết nối Page và lấy access token</small>',
-                js_fix, oauth_url
+                js_fix, oauth_url, connect_all_url
             )
     oauth_connect_button.short_description = 'OAuth Connection'
     
@@ -355,6 +374,8 @@ class FacebookPageAdmin(admin.ModelAdmin):
     
     def save_model(self, request, obj, form, change):
         """Override save to handle initial setup"""
+        self.preserve_sensitive_fields(obj, form, change)
+
         # If this is a new Page without page_access_token, ensure it's not active yet
         if not change and not obj.page_access_token:
             # New Page without token - set to inactive
@@ -371,4 +392,3 @@ class FacebookPageAdmin(admin.ModelAdmin):
                 'Visit: /facebook/oauth/start/?app_id={}'.format(obj.app_id),
                 level='info'
             )
-

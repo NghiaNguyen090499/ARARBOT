@@ -1,0 +1,273 @@
+{% extends 'core/base.html' %}
+{% load static %}
+
+{% block title %}Tự động hoá · ARARBOT{% endblock %}
+{% block topbar_title %}Tự động hoá{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/config-pages.css' %}?v=20260727-3">{% endblock %}
+
+{% block content %}
+<div class="pg-wrap" id="automationPage" data-can-manage="{{ can_manage|yesno:'1,0' }}">
+    {% include 'core/includes/ai_workspace_nav.html' %}
+    <header class="pg-header">
+        <div class="pg-header__main">
+            <span class="pg-eyebrow">Thiết lập bot</span>
+            <h1 class="pg-title">Automation</h1>
+            <p class="pg-sub">
+                Luật chạy trên tin nhắn thật: <em>khi</em> có sự kiện → <em>nếu</em> thoả điều kiện →
+                <em>làm</em> hành động. Mỗi lần chạy đều được ghi lại ở phần Hoạt động bên dưới.
+            </p>
+        </div>
+        <div class="pg-actions">
+            {% if can_manage %}
+            <button type="button" class="cfg-btn" id="newLabelBtn">+ Nhãn</button>
+            <button type="button" class="cfg-btn cfg-btn--primary" id="newRuleBtn">+ Luật mới</button>
+            {% endif %}
+        </div>
+    </header>
+
+    {% if not can_manage %}
+    <p class="cfg-note cfg-note--warn" style="margin-bottom:18px">
+        Chế độ chỉ đọc — cần quyền quản trị hoặc quản lý để tạo và sửa luật.
+    </p>
+    {% endif %}
+
+    <section class="stat-grid" aria-label="Tổng quan automation">
+        <article class="stat-tile">
+            <div class="stat-tile__k">Luật đang bật</div>
+            <div class="stat-tile__v">{{ rules_active }}</div>
+            <div class="stat-tile__d">Trên tổng {{ rules_total }} luật</div>
+        </article>
+        <article class="stat-tile">
+            <div class="stat-tile__k">Lần chạy 24 giờ</div>
+            <div class="stat-tile__v">{{ runs_today }}</div>
+            <div class="stat-tile__d">Số lần luật khớp và thực thi</div>
+        </article>
+        <article class="stat-tile">
+            <div class="stat-tile__k">Nhãn phân loại</div>
+            <div class="stat-tile__v">{{ labels_total }}</div>
+            <div class="stat-tile__d">Dùng cho hành động gắn nhãn</div>
+        </article>
+    </section>
+
+    <div class="cfg-grid cfg-grid--2">
+        <div class="cfg-stack">
+            <section class="surface-card">
+                <div class="surface-card__head"><h2>Luật tự động hoá</h2></div>
+                <div id="ruleList"></div>
+            </section>
+
+            {% if can_manage %}
+            <section class="surface-card">
+                <div class="surface-card__head"><h2>Playbook dựng sẵn</h2></div>
+                <div class="surface-card__body">
+                    <p class="cfg-hint" style="margin-bottom:12px">
+                        Tạo nhanh một luật đầy đủ điều kiện và hành động. Luật sinh ra ở trạng thái
+                        <strong>tắt</strong> — xem lại rồi mới bật.
+                    </p>
+                    <div class="cfg-card-select">
+                        {% for playbook in playbooks %}
+                        <button type="button" data-playbook="{{ playbook.slug }}">
+                            <strong>{{ playbook.title }}</strong>
+                            <small>{{ playbook.summary }}</small>
+                        </button>
+                        {% endfor %}
+                    </div>
+                </div>
+            </section>
+            {% endif %}
+
+            <section class="surface-card">
+                <div class="surface-card__head"><h2>Hoạt động gần đây</h2></div>
+                <div class="cfg-table-wrap">
+                    <table class="cfg-table">
+                        <thead>
+                            <tr><th>Thời điểm</th><th>Luật</th><th>Hội thoại</th><th>Kết quả</th></tr>
+                        </thead>
+                        <tbody>
+                            {% for run in runs %}
+                            <tr>
+                                <td>{{ run.created_at|date:'d/m H:i' }}</td>
+                                <td>{{ run.rule.name }}<small>{{ run.trigger }}</small></td>
+                                <td>
+                                    {% if run.session_id %}
+                                    <a href="{% url 'conversation_detail' run.session_id %}">{{ run.session_id|truncatechars:26 }}</a>
+                                    {% else %}—{% endif %}
+                                </td>
+                                <td>
+                                    {% if run.error %}
+                                    <span class="cfg-tag cfg-tag--danger">Lỗi</span>
+                                    <small>{{ run.error|truncatechars:120 }}</small>
+                                    {% else %}
+                                    <div class="cfg-tag-list">
+                                        {% for result in run.results %}
+                                        <span class="cfg-tag {% if result.ok %}cfg-tag--ok{% else %}cfg-tag--danger{% endif %}">{{ result.detail|truncatechars:60 }}</span>
+                                        {% endfor %}
+                                    </div>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr><td colspan="4"><div class="cfg-empty">
+                                <strong>Chưa có luật nào chạy</strong>
+                                Bật một luật rồi gửi thử tin nhắn từ kênh của bạn để thấy hoạt động ở đây.
+                            </div></td></tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+
+        <div class="cfg-stack">
+            <section class="surface-card">
+                <div class="surface-card__head"><h2>Thử luật</h2></div>
+                <div class="surface-card__body">
+                    <p class="cfg-hint" style="margin-bottom:10px">
+                        Mô phỏng một tình huống để xem luật nào khớp. Không đụng vào dữ liệu thật.
+                    </p>
+                    <div class="cfg-field">
+                        <label for="simTrigger">Sự kiện</label>
+                        <select id="simTrigger">
+                            {% for value, label in trigger_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+                        </select>
+                    </div>
+                    <div class="cfg-field">
+                        <label for="simText">Tin nhắn khách</label>
+                        <input type="text" id="simText" value="Mình muốn mua iPhone 15, sđt 0901234567">
+                    </div>
+                    <div class="cfg-inline" style="margin-bottom:14px">
+                        <div class="cfg-field">
+                            <label for="simChannel">Kênh</label>
+                            <select id="simChannel">
+                                <option value="web">Website</option>
+                                <option value="facebook">Facebook</option>
+                                <option value="zalo">Zalo</option>
+                            </select>
+                        </div>
+                        <div class="cfg-field">
+                            <label for="simPhone">SĐT khách</label>
+                            <input type="text" id="simPhone" value="0901234567">
+                        </div>
+                        <div class="cfg-field">
+                            <label for="simConfidence">Độ tự tin</label>
+                            <input type="number" id="simConfidence" step="0.05" min="0" max="1" value="0.4">
+                        </div>
+                    </div>
+                    <button type="button" class="cfg-btn cfg-btn--primary" id="simulateBtn">Chạy thử</button>
+                    <div id="simulateResult" style="margin-top:12px"></div>
+                </div>
+            </section>
+
+            <section class="surface-card">
+                <div class="surface-card__head"><h2>Nhãn phân loại</h2></div>
+                <!-- Giới hạn chiều cao: bộ nhãn mặc định đã 15 mục, để tràn tự do
+                     thì cột phải dài gấp đôi cột trái và trang mất cân đối. -->
+                <div id="labelList" style="max-height:520px;overflow-y:auto"></div>
+            </section>
+        </div>
+    </div>
+</div>
+
+<div class="cfg-modal" id="ruleModal" hidden role="dialog" aria-modal="true" aria-labelledby="ruleModalTitle">
+    <div class="cfg-modal__panel">
+        <div class="cfg-modal__head">
+            <h2 id="ruleModalTitle">Luật mới</h2>
+            <button type="button" class="cfg-btn cfg-btn--sm" data-close>Đóng</button>
+        </div>
+        <div class="cfg-modal__body">
+            <input type="hidden" id="ruleId">
+            <div class="cfg-field">
+                <label for="ruleName">Tên luật</label>
+                <input type="text" id="ruleName" maxlength="160" placeholder="Ví dụ: Chuyển Sales khi khách hỏi giá">
+            </div>
+            <div class="cfg-field">
+                <label for="ruleDescription">Mô tả</label>
+                <input type="text" id="ruleDescription" placeholder="Luật này giải quyết việc gì">
+            </div>
+            <div class="cfg-inline" style="margin-bottom:14px">
+                <div class="cfg-field">
+                    <label for="ruleTrigger">Khi nào chạy</label>
+                    <select id="ruleTrigger">
+                        {% for value, label in trigger_choices %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="cfg-field">
+                    <label for="rulePriority">Thứ tự ưu tiên</label>
+                    <input type="number" id="rulePriority" min="0" max="9999" value="100">
+                </div>
+            </div>
+
+            <div class="cfg-field">
+                <span class="cfg-label">Điều kiện (tất cả phải đúng)</span>
+                <div class="cfg-rows" id="conditionRows"></div>
+                <button type="button" class="cfg-btn cfg-btn--sm" id="addConditionBtn" style="justify-self:start;margin-top:8px">+ Thêm điều kiện</button>
+                <p class="cfg-hint">Không có điều kiện nào = luật chạy với mọi tin nhắn của sự kiện đã chọn.</p>
+            </div>
+
+            <div class="cfg-field">
+                <span class="cfg-label">Hành động</span>
+                <div class="cfg-rows" id="actionRows"></div>
+                <button type="button" class="cfg-btn cfg-btn--sm" id="addActionBtn" style="justify-self:start;margin-top:8px">+ Thêm hành động</button>
+            </div>
+
+            <label class="cfg-check" style="margin-right:16px">
+                <input type="checkbox" id="ruleActive" checked> Bật luật ngay
+            </label>
+            <label class="cfg-check">
+                <input type="checkbox" id="ruleStop"> Khớp luật này thì bỏ qua các luật sau
+            </label>
+        </div>
+        <div class="cfg-modal__foot">
+            <button type="button" class="cfg-btn" data-close>Huỷ</button>
+            <button type="button" class="cfg-btn cfg-btn--primary" id="saveRuleBtn">Lưu luật</button>
+        </div>
+    </div>
+</div>
+
+<div class="cfg-modal" id="labelModal" hidden role="dialog" aria-modal="true" aria-labelledby="labelModalTitle">
+    <div class="cfg-modal__panel">
+        <div class="cfg-modal__head">
+            <h2 id="labelModalTitle">Nhãn mới</h2>
+            <button type="button" class="cfg-btn cfg-btn--sm" data-close>Đóng</button>
+        </div>
+        <div class="cfg-modal__body">
+            <input type="hidden" id="labelId">
+            <div class="cfg-field">
+                <label for="labelName">Tên nhãn</label>
+                <input type="text" id="labelName" maxlength="100" placeholder="Ví dụ: Lead nóng">
+            </div>
+            <div class="cfg-field">
+                <label for="labelKeywords">Từ khoá nhận diện</label>
+                <input type="text" id="labelKeywords" placeholder="mua, muốn mua, chốt đơn (ngăn cách bằng dấu phẩy)">
+            </div>
+            <div class="cfg-inline" style="margin-bottom:14px">
+                <div class="cfg-field">
+                    <label for="labelPriority">Ưu tiên</label>
+                    <input type="number" id="labelPriority" min="0" max="9999" value="0">
+                </div>
+                <div class="cfg-field" style="flex:0 0 auto">
+                    <span class="cfg-label">Trạng thái</span>
+                    <label class="cfg-check"><input type="checkbox" id="labelActive" checked> Đang dùng</label>
+                </div>
+            </div>
+            <div class="cfg-field">
+                <label for="labelDescription">Mô tả</label>
+                <input type="text" id="labelDescription" placeholder="Nhãn này dùng khi nào">
+            </div>
+        </div>
+        <div class="cfg-modal__foot">
+            <button type="button" class="cfg-btn" data-close>Huỷ</button>
+            <button type="button" class="cfg-btn cfg-btn--primary" id="saveLabelBtn">Lưu nhãn</button>
+        </div>
+    </div>
+</div>
+
+{{ rules|json_script:"rulesData" }}
+{{ labels|json_script:"labelsData" }}
+{{ schema|json_script:"schemaData" }}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/config-pages.js' %}?v=20260727-1"></script>
+<script src="{% static 'js/automation-hub.js' %}?v=20260727-1"></script>
+{% endblock %}

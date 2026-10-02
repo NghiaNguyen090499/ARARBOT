@@ -5,12 +5,20 @@ from django.contrib import admin
 from django.utils.html import format_html
 from django.urls import reverse
 from django.utils import timezone
+from core.admin_security import PreserveSensitiveFieldsAdminMixin
 from core.zalo_models import ZaloOfficialAccount
 
 
 @admin.register(ZaloOfficialAccount)
-class ZaloOfficialAccountAdmin(admin.ModelAdmin):
+class ZaloOfficialAccountAdmin(PreserveSensitiveFieldsAdminMixin, admin.ModelAdmin):
     """Admin interface for Zalo Official Accounts"""
+
+    sensitive_fields = (
+        'app_secret',
+        'access_token',
+        'refresh_token',
+        'webhook_secret',
+    )
     
     list_display = [
         'oa_name_display',
@@ -327,6 +335,8 @@ class ZaloOfficialAccountAdmin(admin.ModelAdmin):
     
     def save_model(self, request, obj, form, change):
         """Override save to handle initial setup"""
+        self.preserve_sensitive_fields(obj, form, change)
+
         # If this is a new OA without access_token, ensure it's not active yet
         if not change and not obj.access_token:
             # New OA without token - set to inactive

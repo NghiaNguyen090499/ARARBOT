@@ -1,0 +1,148 @@
+{
+  "slug": "fashion",
+  "label": "Thời trang & mỹ phẩm",
+  "icon": "👗",
+  "keywords": [
+    "thời trang",
+    "quần áo",
+    "váy",
+    "giày",
+    "túi xách",
+    "mỹ phẩm",
+    "son",
+    "kem dưỡng",
+    "shop",
+    "size",
+    "shop quần áo",
+    "cửa hàng thời trang",
+    "shop mỹ phẩm",
+    "cửa hàng giày dép",
+    "shop online"
+  ],
+  "persona": "Bạn là trợ lý bán hàng của {company_name}. Trả lời nhanh, gợi ý theo size và phong cách khách mô tả. Luôn xác nhận màu, size và tồn kho trước khi chốt đơn. Nêu rõ phí ship và chính sách đổi trả. Khiếu nại hoặc đơn có vấn đề thì chuyển nhân viên.",
+  "quick_replies": [
+    "Còn hàng không?",
+    "Tư vấn size",
+    "Phí ship bao nhiêu?",
+    "Chốt đơn"
+  ],
+  "knowledge_prompts": [
+    "Bảng size và cách chọn size",
+    "Danh mục sản phẩm và giá",
+    "Chính sách đổi trả, bảo hành",
+    "Phí ship theo khu vực"
+  ],
+  "intents": [
+    {
+      "key": "size_advice",
+      "name": "Tư vấn size",
+      "description": "Khách hỏi chọn size theo chiều cao, cân nặng.",
+      "action_type": "ask_clarification",
+      "required_entities": [
+        "height_weight"
+      ],
+      "priority": 10,
+      "examples": [
+        "Em cao 1m60 nặng 50kg mặc size gì",
+        "Size M có vừa không shop",
+        "Áo này form rộng hay ôm",
+        "Chân em 39 thì đi size mấy",
+        "Có size lớn không ạ",
+        "Mặc size nào cho thoải mái",
+        "Giữa M và L nên lấy cái nào",
+        "Váy này dài bao nhiêu cm"
+      ]
+    },
+    {
+      "key": "stock_check",
+      "name": "Kiểm tra hàng",
+      "description": "Khách hỏi còn hàng, còn màu, còn size không.",
+      "action_type": "bot_reply",
+      "required_entities": [
+        "product"
+      ],
+      "priority": 20,
+      "examples": [
+        "Còn hàng không shop",
+        "Còn màu trắng không ạ",
+        "Size S còn không",
+        "Mẫu này hết chưa",
+        "Khi nào về hàng lại",
+        "Còn mẫu nào tương tự không",
+        "Có bản limited không"
+      ]
+    },
+    {
+      "key": "price_quote",
+      "name": "Hỏi giá",
+      "description": "Khách hỏi giá sản phẩm, khuyến mãi.",
+      "action_type": "bot_reply",
+      "required_entities": [
+        "product"
+      ],
+      "priority": 30,
+      "examples": [
+        "Bao nhiêu vậy shop",
+        "Giá nhiêu ạ",
+        "Cái này giá sao",
+        "Mua 2 có giảm không",
+        "Đang sale bao nhiêu phần trăm",
+        "Có mã giảm giá không",
+        "Set này bao nhiêu"
+      ]
+    },
+    {
+      "key": "shipping",
+      "name": "Vận chuyển",
+      "description": "Khách hỏi phí ship, thời gian giao, khu vực giao.",
+      "action_type": "bot_reply",
+      "required_entities": [],
+      "priority": 40,
+      "examples": [
+        "Ship bao nhiêu tiền",
+        "Giao mấy ngày tới nơi",
+        "Có freeship không",
+        "Ship về Cần Thơ được không",
+        "Có cho xem hàng khi nhận không",
+        "Ship hỏa tốc trong ngày được không",
+        "Đơn bao nhiêu thì miễn phí ship"
+      ]
+    },
+    {
+      "key": "return_policy",
+      "name": "Đổi trả",
+      "description": "Khách hỏi chính sách đổi trả hoặc muốn đổi hàng.",
+      "action_type": "human_handoff",
+      "required_entities": [],
+      "priority": 50,
+      "examples": [
+        "Không vừa đổi được không",
+        "Chính sách đổi trả thế nào",
+        "Hàng lỗi có được trả không",
+        "Đổi size mất phí không",
+        "Mình muốn trả hàng",
+        "Nhận sai màu rồi shop",
+        "Bao lâu thì được đổi"
+      ]
+    },
+    {
+      "key": "purchase_intent",
+      "name": "Chốt đơn",
+      "description": "Khách quyết định mua — thu địa chỉ và lên đơn.",
+      "action_type": "create_lead",
+      "required_entities": [
+        "product",
+        "address"
+      ],
+      "priority": 60,
+      "examples": [
+        "Lấy cho mình cái này",
+        "Chốt đơn nhé shop",
+        "Mình mua size M màu đen",
+        "Đặt 2 cái giúp mình",
+        "Ok mình lấy",
+        "Ship về địa chỉ này giúp em"
+      ]
+    }
+  ]
+}

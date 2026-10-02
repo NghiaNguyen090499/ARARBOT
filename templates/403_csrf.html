@@ -1,0 +1,13 @@
+{% extends "_error_base.html" %}
+{% block title %}Phiên làm việc đã hết hạn{% endblock %}
+{% block code_color %}var(--warning){% endblock %}
+{% block code %}403 — CSRF{% endblock %}
+{% block heading %}Phiên làm việc đã hết hạn{% endblock %}
+{% block body %}
+  <p>Biểu mẫu vừa gửi mang một token bảo mật không còn hợp lệ — thường là do trang đã mở quá lâu, hoặc bạn đã đăng nhập ở tab khác.</p>
+  <p>Tải lại trang rồi thao tác lại. Dữ liệu vừa nhập chưa được lưu.</p>
+{% endblock %}
+{% block actions %}
+  <a class="btn btn-primary" href="/">Tải lại từ trang chủ</a>
+  <a class="btn btn-ghost" href="/login/">Đăng nhập lại</a>
+{% endblock %}

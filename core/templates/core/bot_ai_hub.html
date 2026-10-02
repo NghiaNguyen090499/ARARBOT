@@ -1,0 +1,131 @@
+{% extends 'core/base.html' %}
+{% load static %}
+
+{% block title %}Bot & AI · ARARBOT{% endblock %}
+{% block topbar_title %}Bot & AI{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/config-pages.css' %}?v=20260727-3">{% endblock %}
+
+{% block content %}
+<div class="pg-wrap ai-hub">
+    {% include 'core/includes/ai_workspace_nav.html' %}
+
+    <header class="pg-header">
+        <div class="pg-header__main">
+            <span class="pg-eyebrow">Bot &amp; AI{% if company %} · {{ company.name }}{% endif %}</span>
+            <h1 class="pg-title">Trung tâm điều khiển AI</h1>
+            <p class="pg-sub">
+                Thiết lập bot theo đúng thứ tự, sau đó dùng dữ liệu thật để đánh giá và cải thiện.
+                Mỗi mục bên dưới cho biết trạng thái hiện tại và việc nên làm tiếp theo.
+            </p>
+        </div>
+        {% if next_step %}
+        <div class="pg-actions">
+            <a class="cfg-btn cfg-btn--primary" href="{% url next_step.url_name %}">
+                Tiếp theo: {{ next_step.cta }}
+            </a>
+        </div>
+        {% endif %}
+    </header>
+
+    {% if sees_all and not company %}
+    <p class="cfg-note cfg-note--warn" style="margin-bottom:18px">
+        Bạn đang xem số liệu tổng hợp của toàn hệ thống. Chọn một công ty trong Admin Console
+        trước khi thay đổi cấu hình.
+    </p>
+    {% endif %}
+
+    <section class="ai-readiness surface-card" aria-labelledby="readinessTitle">
+        <div class="ai-readiness__copy">
+            <span class="pg-eyebrow">Mức hoàn thiện workspace</span>
+            <h2 id="readinessTitle">{{ completed_steps }}/4 bước đã sẵn sàng</h2>
+            <p>
+                {% if completed_steps == 4 %}
+                Nền tảng đã đủ bốn lớp. Hãy chuyển sang Đánh giá để cải thiện bằng hội thoại thật.
+                {% elif next_step %}
+                Việc nên làm tiếp: <strong>{{ next_step.title }}</strong> — {{ next_step.description }}
+                {% endif %}
+            </p>
+        </div>
+        <div class="ai-readiness__score" aria-label="{{ completion_percent }} phần trăm hoàn thành">
+            <strong>{{ completion_percent }}%</strong>
+            <span>hoàn thành</span>
+        </div>
+        <div class="ai-readiness__bar" aria-hidden="true">
+            <span style="width:{{ completion_percent }}%"></span>
+        </div>
+    </section>
+
+    <section class="ai-step-grid" aria-label="Lộ trình thiết lập">
+        {% for step in setup_steps %}
+        <article class="ai-step-card {% if step.done %}is-done{% endif %}">
+            <div class="ai-step-card__top">
+                <span class="ai-step-card__number">{% if step.done %}✓{% else %}{{ step.number }}{% endif %}</span>
+                <span class="cfg-tag {% if step.done %}cfg-tag--ok{% else %}cfg-tag--muted{% endif %}">
+                    {% if step.done %}Đã sẵn sàng{% else %}Chưa hoàn tất{% endif %}
+                </span>
+            </div>
+            <h2>{{ step.title }}</h2>
+            <p>{{ step.description }}</p>
+            <div class="ai-step-card__foot">
+                <span>{{ step.metric }}</span>
+                <a href="{% url step.url_name %}">{{ step.cta }} →</a>
+            </div>
+        </article>
+        {% endfor %}
+    </section>
+
+    <div class="cfg-grid cfg-grid--2 ai-observe-grid">
+        <section class="surface-card">
+            <div class="surface-card__head">
+                <div>
+                    <span class="pg-eyebrow">Chất lượng</span>
+                    <h2>Duyệt cách bot hiểu khách</h2>
+                </div>
+                <a class="cfg-btn cfg-btn--sm" href="{% url 'flowise_intents' %}">Mở nhận diện</a>
+            </div>
+            <div class="surface-card__body">
+                <div class="ai-signal-grid">
+                    <div><strong>{{ pending_reviews }}</strong><span>lượt chờ duyệt</span></div>
+                    <div>
+                        <strong>{% if approval_rate != None %}{{ approval_rate }}%{% else %}—{% endif %}</strong>
+                        <span>được chấp nhận / 7 ngày</span>
+                    </div>
+                </div>
+                <p class="cfg-hint">
+                    Dùng mục này khi muốn xác nhận bot đã gán đúng ý định và câu trả lời có chấp nhận được hay không.
+                    Câu khách thật có thể được thêm thẳng vào bộ ví dụ huấn luyện.
+                </p>
+            </div>
+        </section>
+
+        <section class="surface-card">
+            <div class="surface-card__head">
+                <div>
+                    <span class="pg-eyebrow">Kỹ thuật</span>
+                    <h2>Theo dõi lượt gọi AI</h2>
+                </div>
+                <a class="cfg-btn cfg-btn--sm" href="{% url 'flowise_logs' %}">Mở nhật ký</a>
+            </div>
+            <div class="surface-card__body">
+                <div class="ai-signal-grid">
+                    <div><strong>{{ recent_logs }}</strong><span>lượt gọi / 7 ngày</span></div>
+                    <div class="{% if recent_log_errors %}has-error{% endif %}">
+                        <strong>{{ recent_log_errors }}</strong><span>lượt có lỗi</span>
+                    </div>
+                </div>
+                <p class="cfg-hint">
+                    Dùng Nhật ký AI khi cần tìm nguyên nhân kỹ thuật: dữ liệu đầu vào, phản hồi lõi AI,
+                    thời gian xử lý hoặc cờ cảnh báo.
+                </p>
+            </div>
+        </section>
+    </div>
+
+    {% if failed_documents %}
+    <p class="cfg-note cfg-note--warn">
+        Có <strong>{{ failed_documents }}</strong> nguồn tri thức đọc lỗi.
+        <a href="{% url 'knowledge_hub' %}?status=failed">Mở danh sách cần xử lý →</a>
+    </p>
+    {% endif %}
+</div>
+{% endblock %}

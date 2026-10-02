@@ -225,3 +225,73 @@ def send_message_by_channel(channel, user_id, text, attachments=None, conversati
     else:
         logger.error(f"Unknown channel: {channel}")
         return False, {"error": f"Unknown channel: {channel}"}
+
+
+def send_attachment_by_channel(channel, user_id, media_url, media_type='image',
+                               conversation=None, user=None):
+    """
+    Gửi file đính kèm tới khách qua đúng kênh của hội thoại.
+
+    Args:
+        channel: 'facebook', 'zalo' hoặc 'web'
+        user_id: ID người nhận theo nền tảng
+        media_url: URL công khai của file (Facebook/Zalo sẽ tự tải về)
+        media_type: image | video | audio | file (Zalo chỉ hỗ trợ image)
+        conversation: Conversation để lấy page_id/oa_id từ metadata
+        user: user để giới hạn Page/OA theo quyền
+
+    Returns:
+        (success: bool, response_data: dict)
+    """
+    metadata = conversation.metadata if conversation and isinstance(conversation.metadata, dict) else {}
+
+    if channel == 'facebook':
+        from core.facebook_models import FacebookPage
+
+        page_id = metadata.get('page_id')
+        active_pages = FacebookPage.objects.filter(is_active=True)
+        scoped_pages, scope_label = _scope_channel_connections(active_pages, user, 'facebook')
+        page = scoped_pages.filter(page_id=page_id).first() if page_id else scoped_pages.first()
+
+        if not page:
+            error_msg = (
+                f"Facebook Page {page_id} not accessible for this account."
+                if page_id else
+                "No active Facebook Page found."
+            )
+            logger.error("❌ %s scope=%s", error_msg, scope_label)
+            return False, {"error": error_msg}
+
+        result = page.send_attachment(user_id, media_url, media_type=media_type)
+        return bool(result.get('success')), result
+
+    if channel == 'zalo':
+        from core.zalo_models import ZaloOfficialAccount
+
+        if media_type != 'image':
+            return False, {"error": "Zalo OA chỉ hỗ trợ gửi ảnh từ dashboard."}
+
+        oa_id = metadata.get('oa_id')
+        active_oas = ZaloOfficialAccount.objects.filter(is_active=True)
+        scoped_oas, scope_label = _scope_channel_connections(active_oas, user, 'zalo')
+        oa = scoped_oas.filter(oa_id=oa_id).first() if oa_id else scoped_oas.first()
+
+        if not oa:
+            error_msg = (
+                f"Zalo OA {oa_id} not accessible for this account."
+                if oa_id else
+                "No active Zalo OA found."
+            )
+            logger.error("❌ %s scope=%s", error_msg, scope_label)
+            return False, {"error": error_msg}
+
+        result = oa.send_image_message(user_id, media_url)
+        return bool(result.get('success')), result
+
+    if channel == 'web':
+        # Widget web đọc tin nhắn từ DB nên không cần gọi API ngoài.
+        logger.info("Web channel attachment for %s: %s", user_id, media_url)
+        return True, {"channel": "web", "user_id": user_id, "url": media_url}
+
+    logger.error("Unknown channel: %s", channel)
+    return False, {"error": f"Unknown channel: {channel}"}

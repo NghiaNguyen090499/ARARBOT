@@ -1,3 +1,5 @@
+'use strict';
+
 /**
  * Mobile City Chat Widget Embed Script
  * Tự động load widget vào trang web

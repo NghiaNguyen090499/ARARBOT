@@ -33,6 +33,8 @@ fi
 
 # Collect static files
 echo "📦 Running collectstatic..."
+# Ignore patterns are centralised in chatdash/staticfiles.py so every
+# invocation - from any deploy script - inherits them.
 $PYTHON_CMD manage.py collectstatic --noinput
 
 if [ $? -eq 0 ]; then

@@ -1,171 +1,118 @@
 {% extends "core/base.html" %}
 {% load static %}
 
-{% block title %}Đăng nhập - ChatDash{% endblock %}
-
-{% block extra_css %}
-<style>
-    /* Ẩn navbar trên trang login */
-    .navbar {
-        display: none;
-    }
-    .login-container {
-        min-height: 100vh;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: linear-gradient(135deg, #2d5e87 0%, #16625d 100%);
-        padding: 2rem;
-    }
-    .login-card {
-        background: white;
-        border-radius: 1.5rem;
-        box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
-        padding: 3rem;
-        max-width: 450px;
-        width: 100%;
-    }
-    .login-header {
-        text-align: center;
-        margin-bottom: 2.5rem;
-    }
-    .login-logo {
-        font-size: 3rem;
-        margin-bottom: 1rem;
-    }
-    .login-title {
-        font-size: 2rem;
-        font-weight: 800;
-        color: var(--text);
-        margin-bottom: 0.5rem;
-    }
-    .login-subtitle {
-        color: var(--text-light);
-        font-size: 1rem;
-    }
-    .login-form {
-        display: flex;
-        flex-direction: column;
-        gap: 1.5rem;
-    }
-    .form-group {
-        display: flex;
-        flex-direction: column;
-        gap: 0.5rem;
-    }
-    .form-label {
-        font-weight: 600;
-        color: var(--text);
-        font-size: 0.95rem;
-    }
-    .form-input {
-        padding: 1rem 1.25rem;
-        border: 2px solid rgba(15, 23, 42, 0.1);
-        border-radius: 0.75rem;
-        font-size: 1rem;
-        transition: all 0.2s;
-    }
-    .form-input:focus {
-        outline: none;
-        border-color: var(--primary);
-        box-shadow: 0 0 0 3px rgba(17, 68, 115, 0.1);
-    }
-    .login-btn {
-        padding: 1rem 1.5rem;
-        background: linear-gradient(135deg, #2d5e87 0%, #16625d 100%);
-        color: white;
-        border: none;
-        border-radius: 0.75rem;
-        font-size: 1.1rem;
-        font-weight: 600;
-        cursor: pointer;
-        transition: transform 0.2s, box-shadow 0.2s;
-        margin-top: 0.5rem;
-    }
-    .login-btn:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 10px 25px rgba(102, 126, 234, 0.4);
-    }
-    .login-btn:active {
-        transform: translateY(0);
-    }
-    .alert {
-        padding: 1rem 1.25rem;
-        border-radius: 0.75rem;
-        margin-bottom: 1.5rem;
-        font-size: 0.95rem;
-    }
-    .alert-error {
-        background: rgba(239, 68, 68, 0.1);
-        color: #ef4444;
-        border: 1px solid rgba(239, 68, 68, 0.2);
-    }
-    .alert-info {
-        background: rgba(59, 130, 246, 0.1);
-        color: #3b82f6;
-        border: 1px solid rgba(59, 130, 246, 0.2);
-    }
-    .alert-success {
-        background: rgba(34, 197, 94, 0.1);
-        color: #22c55e;
-        border: 1px solid rgba(34, 197, 94, 0.2);
-    }
-</style>
-{% endblock %}
+{% block title %}Đăng nhập · ARARBOT{% endblock %}
+{% block body_class %}auth-page{% endblock %}
+{% block extra_css %}<link rel="stylesheet" href="{% static 'css/login.css' %}?v=20260728-2">{% endblock %}
 
 {% block content %}
-<div class="login-container">
-    <div class="login-card">
-        <div class="login-header">
-            <div class="login-logo">🔐</div>
-            <h1 class="login-title">ChatDash</h1>
-            <p class="login-subtitle">Hệ thống quản lý hội thoại đa kênh</p>
+<main class="auth-layout">
+    <section class="auth-story" aria-labelledby="authStoryTitle">
+        <a class="auth-brand" href="/">
+            <span class="auth-brand__mark">A</span>
+            <span>
+                <strong>ARARBOT</strong>
+                <small>Omnichannel AI Workspace</small>
+            </span>
+        </a>
+
+        <div class="auth-story__content">
+            <span class="auth-eyebrow">Một nơi cho toàn bộ vận hành khách hàng</span>
+            <h1 id="authStoryTitle">Hiểu khách nhanh hơn.<br>Phản hồi nhất quán hơn.</h1>
+            <p>
+                Quản lý hội thoại đa kênh, huấn luyện bot bằng dữ liệu của doanh nghiệp
+                và theo dõi chất lượng AI trong cùng một workspace.
+            </p>
+            <ul class="auth-points">
+                <li>
+                    <span aria-hidden="true">01</span>
+                    <div><strong>Hội thoại tập trung</strong><small>Facebook, Zalo và Website trong một hộp thư.</small></div>
+                </li>
+                <li>
+                    <span aria-hidden="true">02</span>
+                    <div><strong>AI theo dữ liệu của bạn</strong><small>Prompt, kho tri thức và ý định nằm trong không gian riêng.</small></div>
+                </li>
+                <li>
+                    <span aria-hidden="true">03</span>
+                    <div><strong>Có thể kiểm chứng</strong><small>Duyệt nhận diện và truy vết từng lượt gọi AI.</small></div>
+                </li>
+            </ul>
         </div>
 
-        {% if messages %}
-            {% for message in messages %}
-            <div class="alert alert-{{ message.tags }}">
-                {{ message }}
-            </div>
-            {% endfor %}
-        {% endif %}
+        <p class="auth-story__foot">ARAR Technology · Dữ liệu được tách biệt và bảo vệ theo tài khoản</p>
+    </section>
 
-        <form method="POST" action="/login/" class="login-form" id="loginForm">
-            {% csrf_token %}
-            {% if request.GET.next %}
-            <input type="hidden" name="next" value="{{ request.GET.next }}">
+    <section class="auth-panel" aria-labelledby="loginTitle">
+        <div class="auth-card">
+            <div class="auth-card__head">
+                <span class="auth-card__icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                        <rect x="4" y="8" width="16" height="12" rx="3"/>
+                        <path d="M12 8V4M9 4h6"/>
+                        <circle cx="9" cy="14" r="1"/><circle cx="15" cy="14" r="1"/>
+                    </svg>
+                </span>
+                <div>
+                    <span class="auth-eyebrow">Chào mừng trở lại</span>
+                    <h2 id="loginTitle">Đăng nhập ARARBOT</h2>
+                </div>
+            </div>
+
+            {% if messages %}
+            <div class="auth-alerts" aria-live="polite">
+                {% for message in messages %}
+                <div class="auth-alert auth-alert--{{ message.tags }}">{{ message }}</div>
+                {% endfor %}
+            </div>
             {% endif %}
-            
-            <div class="form-group">
-                <label for="username" class="form-label">Tên đăng nhập</label>
-                <input 
-                    type="text" 
-                    id="username" 
-                    name="username" 
-                    class="form-input" 
-                    placeholder="Nhập tên đăng nhập"
-                    required
-                    autofocus
-                >
-            </div>
 
-            <div class="form-group">
-                <label for="password" class="form-label">Mật khẩu</label>
-                <input 
-                    type="password" 
-                    id="password" 
-                    name="password" 
-                    class="form-input" 
-                    placeholder="Nhập mật khẩu"
-                    required
-                >
-            </div>
+            {% if google_oauth_enabled %}
+            <form method="post" action="{% url 'google_login_start' %}">
+                {% csrf_token %}
+                {% if request.GET.next %}<input type="hidden" name="next" value="{{ request.GET.next }}">{% endif %}
+                <button type="submit" class="auth-google">
+                    <svg width="20" height="20" viewBox="0 0 18 18" aria-hidden="true">
+                        <path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.91c1.7-1.57 2.69-3.88 2.69-6.62z"/>
+                        <path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.91-2.26c-.81.54-1.84.86-3.05.86-2.34 0-4.32-1.58-5.03-3.71H.96v2.33A9 9 0 0 0 9 18z"/>
+                        <path fill="#FBBC05" d="M3.97 10.71a5.41 5.41 0 0 1 0-3.42V4.96H.96a9 9 0 0 0 0 8.08l3.01-2.33z"/>
+                        <path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.59C13.46.89 11.43 0 9 0A9 9 0 0 0 .96 4.96l3.01 2.33C4.68 5.16 6.66 3.58 9 3.58z"/>
+                    </svg>
+                    Tiếp tục bằng Google
+                </button>
+            </form>
+            <div class="auth-divider"><span>hoặc đăng nhập bằng email</span></div>
+            {% endif %}
 
-            <button type="submit" class="login-btn">
-                🚀 Đăng nhập
-            </button>
-        </form>
-    </div>
-</div>
+            <form method="post" action="{% url 'login' %}" class="auth-form" id="loginPageForm">
+                {% csrf_token %}
+                {% if request.GET.next %}<input type="hidden" name="next" value="{{ request.GET.next }}">{% endif %}
+                <div class="auth-field">
+                    <label for="username">Email công việc</label>
+                    <input type="email" id="username" name="username" autocomplete="username"
+                           placeholder="ten@congty.vn" required {% if not google_oauth_enabled %}autofocus{% endif %}>
+                </div>
+                <div class="auth-field">
+                    <label for="password">Mật khẩu</label>
+                    <input type="password" id="password" name="password" autocomplete="current-password"
+                           placeholder="Nhập mật khẩu" required>
+                </div>
+                <button type="submit" class="auth-submit">
+                    Đăng nhập
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path d="M5 12h14M13 6l6 6-6 6"/>
+                    </svg>
+                </button>
+            </form>
+
+            <p class="auth-help">
+                Lần đầu sử dụng? Tiếp tục bằng Google, hệ thống sẽ tự tạo không gian riêng từ email của bạn.
+            </p>
+            <div class="auth-links">
+                <a href="{% url 'terms_of_service' %}">Điều khoản</a>
+                <a href="{% url 'privacy_policy' %}">Quyền riêng tư</a>
+                <a href="{% url 'data_deletion_instructions' %}">Xoá dữ liệu</a>
+            </div>
+        </div>
+    </section>
+</main>
 {% endblock %}
-

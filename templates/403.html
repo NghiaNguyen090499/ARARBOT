@@ -1,0 +1,13 @@
+{% extends "_error_base.html" %}
+{% block title %}Không có quyền truy cập{% endblock %}
+{% block code_color %}var(--warning){% endblock %}
+{% block code %}403 — Không có quyền{% endblock %}
+{% block heading %}Bạn không có quyền xem trang này{% endblock %}
+{% block body %}
+  <p>Tài khoản của bạn không được cấp quyền cho khu vực này. Đây là hành vi đúng của hệ thống, không phải lỗi.</p>
+  <p>Nếu bạn cần truy cập, liên hệ quản trị viên workspace để được cấp quyền.</p>
+{% endblock %}
+{% block actions %}
+  <a class="btn btn-primary" href="/">Về Inbox</a>
+  <a class="btn btn-ghost" href="/logout/">Đăng nhập tài khoản khác</a>
+{% endblock %}

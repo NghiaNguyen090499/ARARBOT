@@ -1,0 +1,118 @@
+name: ararbot-asa
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${ASA_POSTGRES_DB:-chatdash_asa}
+      POSTGRES_USER: ${ASA_POSTGRES_USER:-chatdash_asa}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env.asa}
+    volumes:
+      - asa_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${ASA_POSTGRES_USER:-chatdash_asa} -d ${ASA_POSTGRES_DB:-chatdash_asa}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - asa_redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  web:
+    build:
+      context: .
+    restart: unless-stopped
+    user: "${APP_UID:-1001}:${APP_GID:-999}"
+    env_file:
+      - ${ASA_ENV_FILE:-.env.asa}
+    environment:
+      PORT: 8000
+      RUN_STARTUP_CHECK: ${RUN_STARTUP_CHECK:-1}
+      RUN_MIGRATIONS: ${RUN_MIGRATIONS:-1}
+      RUN_COLLECTSTATIC: ${RUN_COLLECTSTATIC:-1}
+      DATABASE_URL: "postgresql://${ASA_POSTGRES_USER:-chatdash_asa}:${DB_PASSWORD:?set DB_PASSWORD in .env.asa}@postgres:5432/${ASA_POSTGRES_DB:-chatdash_asa}"
+      REDIS_URL: "redis://redis:6379/0"
+      CACHE_URL: "redis://redis:6379/1"
+      CELERY_BROKER_URL: "redis://redis:6379/2"
+      CELERY_RESULT_BACKEND: "redis://redis:6379/3"
+    volumes:
+      - ./deploy/asa/media:/app/media
+      - ./deploy/asa/staticfiles:/app/staticfiles
+    ports:
+      - "127.0.0.1:${ASA_WEB_PORT:-8001}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  celery:
+    build:
+      context: .
+    restart: unless-stopped
+    user: "${APP_UID:-1001}:${APP_GID:-999}"
+    healthcheck:
+      disable: true
+    env_file:
+      - ${ASA_ENV_FILE:-.env.asa}
+    entrypoint: ["/bin/sh", "/app/docker/celery-worker.sh"]
+    environment:
+      DATABASE_URL: "postgresql://${ASA_POSTGRES_USER:-chatdash_asa}:${DB_PASSWORD:?set DB_PASSWORD in .env.asa}@postgres:5432/${ASA_POSTGRES_DB:-chatdash_asa}"
+      REDIS_URL: "redis://redis:6379/0"
+      CACHE_URL: "redis://redis:6379/1"
+      CELERY_BROKER_URL: "redis://redis:6379/2"
+      CELERY_RESULT_BACKEND: "redis://redis:6379/3"
+      CELERY_QUEUES: ${CELERY_QUEUES:-celery}
+      CELERY_CONCURRENCY: ${CELERY_CONCURRENCY:-2}
+    volumes:
+      - ./deploy/asa/media:/app/media
+      - ./deploy/asa/staticfiles:/app/staticfiles
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  celery-gsheet:
+    build:
+      context: .
+    restart: unless-stopped
+    user: "${APP_UID:-1001}:${APP_GID:-999}"
+    healthcheck:
+      disable: true
+    env_file:
+      - ${ASA_ENV_FILE:-.env.asa}
+    entrypoint: ["/bin/sh", "/app/docker/celery-worker.sh"]
+    environment:
+      DATABASE_URL: "postgresql://${ASA_POSTGRES_USER:-chatdash_asa}:${DB_PASSWORD:?set DB_PASSWORD in .env.asa}@postgres:5432/${ASA_POSTGRES_DB:-chatdash_asa}"
+      REDIS_URL: "redis://redis:6379/0"
+      CACHE_URL: "redis://redis:6379/1"
+      CELERY_BROKER_URL: "redis://redis:6379/2"
+      CELERY_RESULT_BACKEND: "redis://redis:6379/3"
+      CELERY_QUEUES: ${GSHEET_REALTIME_SYNC_QUEUE:-asa_gsheet_sync_realtime},${GSHEET_SYNC_QUEUE:-asa_gsheet_sync}
+      CELERY_CONCURRENCY: ${GSHEET_CELERY_CONCURRENCY:-1}
+      CELERY_MAX_TASKS_PER_CHILD: ${GSHEET_CELERY_MAX_TASKS_PER_CHILD:-500}
+    volumes:
+      - ./deploy/asa/media:/app/media
+      - ./deploy/asa/staticfiles:/app/staticfiles
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+volumes:
+  asa_postgres_data:
+  asa_redis_data:

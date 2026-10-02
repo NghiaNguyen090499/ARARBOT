@@ -337,11 +337,6 @@ def process_facebook_image_batch_task(self, session_id: str, image_message_id: s
         logger.info("Image batch skipped as stale: session_id=%s batch_id=%s", session_id, batch_id)
         return {'status': 'stale'}
 
-    if conversation.mode != 'bot':
-        _clear_matching_pending_image_batch(conversation, batch_id)
-        logger.info("Image batch skipped because conversation is not in bot mode: session_id=%s", session_id)
-        return {'status': 'not_bot_mode'}
-
     metadata = conversation.metadata if isinstance(conversation.metadata, dict) else {}
     page_id = metadata.get('page_id')
     page = get_active_facebook_page(page_id_from_event=page_id)
@@ -350,9 +345,21 @@ def process_facebook_image_batch_task(self, session_id: str, image_message_id: s
         logger.warning("Image batch skipped, no active Facebook page: session_id=%s page_id=%s", session_id, page_id)
         return {'status': 'missing_page'}
 
+    from .draft_utils import review_mode_enabled
     from .facebook_views import _facebook_bot_enabled
 
-    if not _facebook_bot_enabled(page=page, conversation=conversation):
+    # Chế độ duyệt tin — kể cả khi nó đến từ lịch chạy bot ngoài giờ — vẫn phải
+    # xử lý ảnh, vì đích đến là bản nháp chờ duyệt chứ không phải tin gửi thẳng.
+    # Lúc đó hội thoại đã bị hạ sang mode 'human' nên hai chốt dưới đây sẽ chặn
+    # nhầm nếu không chừa đường cho nó.
+    review_active = review_mode_enabled(page=page, conversation=conversation)
+
+    if conversation.mode != 'bot' and not review_active:
+        _clear_matching_pending_image_batch(conversation, batch_id)
+        logger.info("Image batch skipped because conversation is not in bot mode: session_id=%s", session_id)
+        return {'status': 'not_bot_mode'}
+
+    if not _facebook_bot_enabled(page=page, conversation=conversation) and not review_active:
         _clear_matching_pending_image_batch(conversation, batch_id)
         logger.info(
             "Facebook image batch skipped by scoped bot switch: session_id=%s page_id=%s",

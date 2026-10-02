@@ -1,0 +1,171 @@
+{
+  "slug": "general",
+  "label": "Dịch vụ tổng quát",
+  "icon": "💬",
+  "keywords": [
+    "doanh nghiệp dịch vụ",
+    "công ty dịch vụ",
+    "hộ kinh doanh",
+    "cửa hàng bán lẻ",
+    "văn phòng đại diện",
+    "phòng kinh doanh"
+  ],
+  "persona": "Bạn là trợ lý của {company_name}. Trả lời ngắn gọn, lịch sự và bám sát thông tin công ty đã cung cấp. Khi không chắc chắn hoặc câu hỏi vượt phạm vi tài liệu, nói rõ là cần kiểm tra lại và chuyển nhân viên thay vì phỏng đoán.",
+  "quick_replies": [
+    "Bảng giá",
+    "Giờ làm việc",
+    "Gặp nhân viên",
+    "Đặt lịch",
+    "Khuyến mãi"
+  ],
+  "knowledge_prompts": [
+    "Giới thiệu sản phẩm hoặc dịch vụ chính",
+    "Bảng giá",
+    "Địa chỉ, giờ làm việc, cách liên hệ",
+    "Câu hỏi khách hay gặp nhất",
+    "Chính sách bảo hành và đổi trả",
+    "Khuyến mãi đang chạy"
+  ],
+  "intents": [
+    {
+      "key": "general_advice",
+      "name": "Tư vấn chung",
+      "description": "Khách muốn được đề xuất phương án phù hợp.",
+      "action_type": "ask_clarification",
+      "required_entities": [
+        "need"
+      ],
+      "priority": 100,
+      "examples": [
+        "Bên mình có dịch vụ gì",
+        "Tư vấn giúp mình phương án phù hợp",
+        "Mình đang cần hỗ trợ việc này",
+        "Có gói nào phù hợp với mình không",
+        "Cho mình hỏi chút thông tin",
+        "Bên bạn làm về mảng gì vậy",
+        "Mình chưa biết bắt đầu từ đâu"
+      ]
+    },
+    {
+      "key": "pricing",
+      "name": "Chi phí / báo giá",
+      "description": "Khách hỏi giá hoặc xin báo giá.",
+      "action_type": "bot_reply",
+      "required_entities": [],
+      "priority": 110,
+      "examples": [
+        "Chi phí bao nhiêu",
+        "Cho mình xin báo giá",
+        "Giá thế nào vậy ạ",
+        "Bảng giá gửi mình với",
+        "Có phát sinh thêm phí gì không",
+        "Trọn gói bao nhiêu",
+        "Giá đã gồm VAT chưa"
+      ]
+    },
+    {
+      "key": "operating_info",
+      "name": "Giờ làm việc / địa chỉ",
+      "description": "Khách hỏi thông tin liên hệ, vị trí, giờ hoạt động.",
+      "action_type": "bot_reply",
+      "required_entities": [],
+      "priority": 120,
+      "examples": [
+        "Bên mình ở đâu",
+        "Mấy giờ làm việc",
+        "Cuối tuần có làm không",
+        "Số điện thoại liên hệ là gì",
+        "Cho xin địa chỉ",
+        "Có làm ngày lễ không"
+      ]
+    },
+    {
+      "key": "human_support",
+      "name": "Gặp nhân viên",
+      "description": "Khách muốn nói chuyện trực tiếp với người thật.",
+      "action_type": "human_handoff",
+      "required_entities": [],
+      "priority": 130,
+      "examples": [
+        "Cho mình gặp nhân viên",
+        "Tôi cần người hỗ trợ",
+        "Có ai ở đó không",
+        "Muốn nói chuyện với người thật",
+        "Bot trả lời không đúng ý mình",
+        "Gọi cho mình được không",
+        "Chuyển máy cho tư vấn viên"
+      ]
+    },
+    {
+      "key": "appointment_booking",
+      "name": "Đặt lịch hẹn",
+      "description": "Khách muốn hẹn giờ làm việc, hẹn gặp hoặc đặt chỗ trước.",
+      "action_type": "ask_clarification",
+      "required_entities": [
+        "preferred_time"
+      ],
+      "priority": 9,
+      "examples": [
+        "Mình muốn đặt lịch",
+        "Đặt hẹn giúp mình chiều mai được không",
+        "Còn slot nào trống cuối tuần không ạ",
+        "Book cho mình 9h sáng thứ 3 nhé",
+        "Cho mình hẹn gặp tư vấn",
+        "Mai mình qua được không cần đặt trước không",
+        "Đổi lịch hẹn hôm qua sang tuần sau giúp mình",
+        "Huỷ lịch hẹn giúp mình với ạ"
+      ]
+    },
+    {
+      "key": "policy_warranty",
+      "name": "Chính sách bảo hành & đổi trả",
+      "description": "Khách hỏi điều kiện bảo hành, đổi trả, hoàn tiền trước hoặc sau khi mua.",
+      "action_type": "bot_reply",
+      "required_entities": [],
+      "priority": 7,
+      "examples": [
+        "Bảo hành bao lâu vậy shop",
+        "Có được đổi trả không ạ",
+        "Nếu không vừa ý thì hoàn tiền được không",
+        "Chính sách bảo hành thế nào",
+        "Hàng lỗi thì xử lý sao ạ",
+        "Đổi trả trong bao nhiêu ngày",
+        "Bảo hành có mất phí không"
+      ]
+    },
+    {
+      "key": "promotion",
+      "name": "Khuyến mãi đang có",
+      "description": "Khách hỏi ưu đãi, giảm giá, mã giảm hoặc chương trình đang chạy.",
+      "action_type": "bot_reply",
+      "required_entities": [],
+      "priority": 6,
+      "examples": [
+        "Đang có khuyến mãi gì không",
+        "Có mã giảm giá không ạ",
+        "Tháng này có ưu đãi gì",
+        "Bên mình có chương trình giảm giá nào không",
+        "Khách mới có ưu đãi gì không shop",
+        "Có voucher không ạ",
+        "Mua nhiều có giảm thêm không"
+      ]
+    },
+    {
+      "key": "complaint",
+      "name": "Phản ánh chất lượng",
+      "description": "Khách không hài lòng và cần người thật xử lý — không để bot tự trả lời.",
+      "action_type": "human_handoff",
+      "required_entities": [],
+      "priority": 12,
+      "examples": [
+        "Mình không hài lòng về dịch vụ",
+        "Sao lâu vậy mình chờ mãi",
+        "Cho mình gặp quản lý",
+        "Mình muốn khiếu nại",
+        "Dịch vụ tệ quá",
+        "Nhân viên thái độ không được",
+        "Mình đã nhắn từ hôm qua mà chưa ai trả lời"
+      ]
+    }
+  ]
+}

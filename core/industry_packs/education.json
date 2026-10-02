@@ -1,0 +1,151 @@
+{
+  "slug": "education",
+  "label": "Giáo dục & trung tâm",
+  "icon": "🎓",
+  "keywords": [
+    "trung tâm",
+    "khóa học",
+    "học viên",
+    "giáo dục",
+    "tiếng anh",
+    "luyện thi",
+    "gia sư",
+    "đào tạo",
+    "lớp học",
+    "học phí",
+    "trung tâm tiếng anh",
+    "trung tâm ngoại ngữ",
+    "trung tâm gia sư",
+    "trung tâm luyện thi",
+    "trung tâm kỹ năng"
+  ],
+  "persona": "Bạn là trợ lý tuyển sinh của {company_name}. Hỏi rõ trình độ hiện tại, mục tiêu và lịch rảnh của học viên trước khi gợi ý khóa. Nêu học phí, lịch khai giảng và chính sách ưu đãi minh bạch. Không cam kết chắc chắn đạt điểm số; muốn kiểm tra đầu vào hoặc chốt ghi danh thì chuyển nhân viên.",
+  "quick_replies": [
+    "Xem khóa học",
+    "Học phí bao nhiêu?",
+    "Lịch khai giảng",
+    "Đăng ký học thử"
+  ],
+  "knowledge_prompts": [
+    "Danh sách khóa học, lộ trình và đầu ra",
+    "Bảng học phí và chính sách ưu đãi",
+    "Lịch khai giảng và khung giờ học",
+    "Thông tin giảng viên và cơ sở"
+  ],
+  "intents": [
+    {
+      "key": "course_recommendation",
+      "name": "Tư vấn khóa học",
+      "description": "Khách chưa biết chọn khóa nào, cần hỏi trình độ và mục tiêu.",
+      "action_type": "ask_clarification",
+      "required_entities": [
+        "learning_goal",
+        "level"
+      ],
+      "priority": 10,
+      "examples": [
+        "Mình mất gốc thì học khóa nào",
+        "Muốn thi IELTS 6.5 nên học lộ trình gì",
+        "Con em lớp 8 nên học lớp nào",
+        "Tư vấn giúp em khóa phù hợp",
+        "Người đi làm bận thì học khóa nào",
+        "Học giao tiếp hay học ngữ pháp trước",
+        "Bao lâu thì lên được trình độ B1",
+        "Có khóa cấp tốc không ạ",
+        "Học online hay offline tốt hơn"
+      ]
+    },
+    {
+      "key": "tuition_fee",
+      "name": "Học phí",
+      "description": "Khách hỏi chi phí khóa học, ưu đãi, trả góp.",
+      "action_type": "bot_reply",
+      "required_entities": [
+        "course"
+      ],
+      "priority": 20,
+      "examples": [
+        "Học phí bao nhiêu vậy ạ",
+        "Cho xin bảng học phí",
+        "Một khóa bao nhiêu tiền",
+        "Có giảm học phí cho học viên cũ không",
+        "Đóng theo tháng được không",
+        "Đăng ký 2 khóa có ưu đãi gì",
+        "Học phí đã gồm tài liệu chưa",
+        "Có trả góp học phí không",
+        "Anh chị em học chung có giảm không"
+      ]
+    },
+    {
+      "key": "schedule_inquiry",
+      "name": "Lịch học & khai giảng",
+      "description": "Khách hỏi khi nào khai giảng, khung giờ, số buổi mỗi tuần.",
+      "action_type": "bot_reply",
+      "required_entities": [],
+      "priority": 30,
+      "examples": [
+        "Khi nào khai giảng lớp mới",
+        "Có lớp tối không ạ",
+        "Học mấy buổi một tuần",
+        "Cuối tuần có lớp không",
+        "Một buổi học bao lâu",
+        "Lớp sáng còn chỗ không",
+        "Nghỉ buổi có học bù không",
+        "Khóa học kéo dài mấy tháng"
+      ]
+    },
+    {
+      "key": "trial_class",
+      "name": "Học thử / kiểm tra đầu vào",
+      "description": "Khách muốn học thử hoặc test trình độ — tạo cơ hội tuyển sinh.",
+      "action_type": "create_lead",
+      "required_entities": [
+        "preferred_time"
+      ],
+      "priority": 40,
+      "examples": [
+        "Có học thử không ạ",
+        "Mình muốn test trình độ",
+        "Đăng ký học thử buổi đầu",
+        "Kiểm tra đầu vào mất phí không",
+        "Cho em đăng ký thi thử",
+        "Mai qua test được không",
+        "Học thử mấy buổi vậy"
+      ]
+    },
+    {
+      "key": "enrollment",
+      "name": "Đăng ký nhập học",
+      "description": "Khách quyết định ghi danh — chuyển nhân viên hoàn tất thủ tục.",
+      "action_type": "create_lead",
+      "required_entities": [
+        "course"
+      ],
+      "priority": 50,
+      "examples": [
+        "Mình muốn đăng ký khóa này",
+        "Đăng ký thế nào ạ",
+        "Cần giấy tờ gì để nhập học",
+        "Chốt cho em một suất",
+        "Em đóng học phí ở đâu",
+        "Cho em giữ chỗ lớp khai giảng tuần sau"
+      ]
+    },
+    {
+      "key": "teacher_facility",
+      "name": "Giảng viên & cơ sở",
+      "description": "Khách hỏi về giáo viên, sĩ số, cơ sở vật chất.",
+      "action_type": "bot_reply",
+      "required_entities": [],
+      "priority": 60,
+      "examples": [
+        "Giáo viên là người bản xứ hả",
+        "Một lớp bao nhiêu học viên",
+        "Trung tâm ở đâu vậy",
+        "Có giữ xe không ạ",
+        "Giáo viên có bằng cấp gì",
+        "Có camera cho phụ huynh xem không"
+      ]
+    }
+  ]
+}

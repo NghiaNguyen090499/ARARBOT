@@ -16,6 +16,111 @@ User ← → Chatbot Widget (Frontend)
          Facebook/Zalo API
 ```
 
+## API agent đồng bộ cho Facebook (tương thích Flowise)
+
+### Endpoint
+
+```http
+POST {FLOWISE_API_BASE}/{FLOWISE_FLOW_ID}
+```
+
+Production IRC:
+
+```http
+POST https://irc-asa.arar.vn/api/v1/prediction/facebook-agent
+```
+
+### Headers
+
+```http
+Content-Type: application/json
+Accept: application/json
+Authorization: Bearer {FLOWISE_API_TOKEN}
+```
+
+### Body — khách mới, chưa có hồ sơ
+
+```json
+{
+  "question": "Khách hàng mới, chưa có hồ sơ\n\nNgày/giờ: 2026-07-21 20:30:00\nContent từ khách hàng: Đau vai gáy thì IRC chữa được không?",
+  "overrideConfig": {
+    "sessionId": "facebook:123456789012345"
+  }
+}
+```
+
+### Body — đã có thông tin khách
+
+```json
+{
+  "question": "Tên: Nguyễn Văn A | SĐT: 0912345678\n\nNgày/giờ: 2026-07-21 20:30:00\nContent từ khách hàng: Cơ sở nào gần Cầu Giấy?",
+  "overrideConfig": {
+    "sessionId": "facebook:123456789012345"
+  }
+}
+```
+
+### Response thành công
+
+API luôn trả về HTTP `200` với cấu trúc:
+
+```json
+{
+  "text": "Nội dung bot trả lời"
+}
+```
+
+### Ràng buộc bắt buộc
+
+| Trường | Quy tắc |
+|---|---|
+| `question` | Chuỗi không rỗng, từ 1 đến 100.000 ký tự. Xuống dòng dùng `\n` khi biểu diễn trong JSON. |
+| `overrideConfig.sessionId` | Bắt buộc có dạng `facebook:<PSID>`, dài từ 1 đến 220 ký tự. Sai định dạng trả về `422`. Cùng PSID được nối vào cùng phiên hội thoại đang mở. |
+| `{flow_id}` trên URL | Phải là `facebook-agent`; giá trị khác trả về `404`. |
+| `Authorization` | Thiếu hoặc sai Bearer token trả về `401`. |
+
+### Mã lỗi
+
+| HTTP | Ý nghĩa |
+|---|---|
+| `200` | Thành công — `{ "text": "..." }` |
+| `401` | Thiếu hoặc sai Bearer token |
+| `404` | Sai `flow_id` |
+| `422` | `question` rỗng hoặc `sessionId` sai định dạng |
+| `502` | Agent không trả về nội dung |
+| `503` | Server chưa cấu hình token, tenant hoặc bot |
+
+### Lưu ý tích hợp
+
+- Engine chạy tối đa khoảng 45 giây; timeout phía ChatDash/frontend phải từ 60 giây trở lên.
+- Phần thông tin khách hàng, `Ngày/giờ:` và `Content từ khách hàng:` do ChatDash ghép để làm giàu ngữ cảnh. Bot hiểu bằng LLM, không phụ thuộc một parser format cứng.
+- Toàn bộ `question` được lưu nguyên văn làm tin nhắn khách trong log `/admin/`; không đưa thêm thông tin nhạy cảm không cần thiết.
+- Một request đồng bộ tương ứng một câu trả lời. Server tự lưu lịch sử theo `sessionId`; client không cần gửi lại history.
+- Với `FACEBOOK_BOT_TEST_ONLY=True`, ChatDash vẫn gọi API và lưu `FlowiseLog`, nhưng không tạo/hiển thị tin bot trong hội thoại và không gửi câu trả lời về Facebook.
+
+### Kiểm tra nhanh bằng curl
+
+```bash
+curl -X POST "https://irc-asa.arar.vn/api/v1/prediction/facebook-agent" \
+  -H "Authorization: Bearer {FLOWISE_API_TOKEN}" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  --data '{"question":"Content từ khách hàng: Xin chào","overrideConfig":{"sessionId":"facebook:123456789012345"}}'
+```
+
+### Cấu hình ChatDash tương ứng
+
+```env
+FLOWISE_API_BASE=https://irc-asa.arar.vn/api/v1/prediction/
+FLOWISE_FLOW_ID=facebook-agent
+FLOWISE_API_TOKEN=replace-with-real-agent-token
+FLOWISE_REQUEST_TIMEOUT=60
+FLOWISE_ALLOWED_HOSTS=irc-asa.arar.vn
+FLOWISE_ALLOW_PRIVATE_HOSTS=False
+```
+
+Không đặt `facebook-agent` trong cả `FLOWISE_API_BASE` và `FLOWISE_FLOW_ID`; ChatDash tự nối hai giá trị để tạo endpoint hoàn chỉnh.
+
 ## Flow hoàn chỉnh
 
 ### 1. User gửi tin qua Widget

@@ -1,0 +1,55 @@
+{% extends "core/base.html" %}
+
+{% block title %}Tất cả kết nối · ARARBOT{% endblock %}
+{% block topbar_title %}Kết nối hệ thống{% endblock %}
+
+{% block content %}
+<div class="pg-wrap">
+    <header class="pg-header">
+        <div class="pg-header__main">
+            <span class="pg-eyebrow">System connections</span>
+            <h1 class="pg-title">Tất cả kết nối</h1>
+            <p class="pg-sub">Theo dõi trạng thái Facebook Page và Zalo OA trên toàn bộ công ty.</p>
+        </div>
+        <form method="get" class="pg-actions">
+            <label for="connection-company" class="sr-only">Lọc theo công ty</label>
+            <select id="connection-company" name="company" onchange="this.form.submit()">
+                <option value="">Tất cả công ty</option>
+                {% for company in companies %}
+                <option value="{{ company.id }}"{% if selected_company == company.id|stringformat:'s' %} selected{% endif %}>{{ company.name }}</option>
+                {% endfor %}
+            </select>
+        </form>
+    </header>
+
+    <section class="surface-card">
+        <div class="surface-card__head"><h2>Facebook Pages</h2></div>
+        <div class="surface-card__body">
+            <div class="ops-table-wrap"><table class="ops-table">
+                <thead><tr><th>Kết nối</th><th>Công ty</th><th>Trạng thái</th><th>Ngày tạo</th></tr></thead>
+                <tbody>{% for item in facebook_page %}<tr>
+                    <td><strong>{{ item.page_name|default:item.page_id }}</strong><small>{{ item.page_id }}</small></td>
+                    <td>{{ item.company.name|default:"Chưa gán" }}</td>
+                    <td><span class="ops-status{% if item.status == 'active' %} ops-status--ready{% elif item.status == 'error' or item.status == 'expired' %} ops-status--failed{% endif %}">{{ item.get_status_display }}</span></td>
+                    <td>{{ item.created_at|date:"d/m/Y H:i" }}</td>
+                </tr>{% empty %}<tr><td colspan="4"><div class="component-empty-state" role="status">Chưa có Facebook Page.</div></td></tr>{% endfor %}</tbody>
+            </table></div>
+        </div>
+    </section>
+
+    <section class="surface-card connection-section">
+        <div class="surface-card__head"><h2>Zalo Official Accounts</h2></div>
+        <div class="surface-card__body">
+            <div class="ops-table-wrap"><table class="ops-table">
+                <thead><tr><th>Kết nối</th><th>Công ty</th><th>Trạng thái</th><th>Ngày tạo</th></tr></thead>
+                <tbody>{% for item in zalo_page %}<tr>
+                    <td><strong>{{ item.oa_name|default:item.oa_id }}</strong><small>{{ item.oa_id }}</small></td>
+                    <td>{{ item.company.name|default:"Chưa gán" }}</td>
+                    <td><span class="ops-status{% if item.status == 'active' %} ops-status--ready{% elif item.status == 'error' or item.status == 'expired' %} ops-status--failed{% endif %}">{{ item.get_status_display }}</span></td>
+                    <td>{{ item.created_at|date:"d/m/Y H:i" }}</td>
+                </tr>{% empty %}<tr><td colspan="4"><div class="component-empty-state" role="status">Chưa có Zalo OA.</div></td></tr>{% endfor %}</tbody>
+            </table></div>
+        </div>
+    </section>
+</div>
+{% endblock %}

@@ -242,6 +242,103 @@ class ZaloOfficialAccount(models.Model):
             if success:
                 return self.access_token
         return None
+
+    def get_flowise_config(self):
+        """
+        Resolve Flowise configuration overrides for this Zalo OA.
+
+        Supported metadata keys match FacebookPage:
+        - metadata.flowise.api_base
+        - metadata.flowise.flow_id
+        - metadata.flowise.api_token
+        - metadata.flowise.request_timeout
+        - metadata.flowise.allowed_hosts
+        - metadata.flowise.allow_private_hosts
+        - flat metadata.flowise_* variants
+        """
+        metadata = self.metadata if isinstance(self.metadata, dict) else {}
+        flowise_meta = metadata.get('flowise') if isinstance(metadata.get('flowise'), dict) else {}
+
+        def _clean_string(value):
+            if value is None:
+                return ''
+            return str(value).strip()
+
+        def _parse_timeout(value):
+            if value in (None, ''):
+                return None
+            try:
+                parsed = int(value)
+                return parsed if parsed > 0 else None
+            except (TypeError, ValueError):
+                return None
+
+        def _parse_allowed_hosts(value):
+            if value is None:
+                return None
+            if isinstance(value, str):
+                return [item.strip() for item in value.split(',') if item and item.strip()]
+            if isinstance(value, (list, tuple, set)):
+                hosts = []
+                for item in value:
+                    item_str = str(item).strip()
+                    if item_str:
+                        hosts.append(item_str)
+                return hosts
+            return None
+
+        def _parse_optional_bool(value):
+            if value is None or value == '':
+                return None
+            if isinstance(value, bool):
+                return value
+            if isinstance(value, (int, float)):
+                return bool(value)
+            if isinstance(value, str):
+                normalized = value.strip().lower()
+                if normalized in {'1', 'true', 'yes', 'y', 'on'}:
+                    return True
+                if normalized in {'0', 'false', 'no', 'n', 'off'}:
+                    return False
+            return None
+
+        api_base = _clean_string(flowise_meta.get('api_base') or metadata.get('flowise_api_base'))
+        flow_id = _clean_string(flowise_meta.get('flow_id') or metadata.get('flowise_flow_id'))
+        api_token = _clean_string(flowise_meta.get('api_token') or metadata.get('flowise_api_token'))
+
+        timeout_raw = flowise_meta.get('request_timeout')
+        if timeout_raw in (None, ''):
+            timeout_raw = metadata.get('flowise_request_timeout')
+        request_timeout = _parse_timeout(timeout_raw)
+
+        allowed_hosts_raw = flowise_meta.get('allowed_hosts')
+        if allowed_hosts_raw is None:
+            allowed_hosts_raw = metadata.get('flowise_allowed_hosts')
+        allowed_hosts = _parse_allowed_hosts(allowed_hosts_raw)
+
+        allow_private_raw = flowise_meta.get('allow_private_hosts')
+        if allow_private_raw is None:
+            allow_private_raw = metadata.get('flowise_allow_private_hosts')
+        allow_private_hosts = _parse_optional_bool(allow_private_raw)
+
+        has_overrides = bool(
+            api_base
+            or flow_id
+            or api_token
+            or request_timeout is not None
+            or allowed_hosts is not None
+            or allow_private_hosts is not None
+        )
+
+        return {
+            'api_base': api_base,
+            'flow_id': flow_id,
+            'api_token': api_token,
+            'request_timeout': request_timeout,
+            'allowed_hosts': allowed_hosts,
+            'allow_private_hosts': allow_private_hosts,
+            'has_overrides': has_overrides,
+        }
     
     def sync_oa_info(self):
         """
@@ -382,6 +479,77 @@ class ZaloOfficialAccount(models.Model):
             logger.error(f"❌ Zalo send message unexpected error: {error_msg}", exc_info=True)
             return {'error': error_msg, 'success': False}
     
+    def send_image_message(self, user_id, image_url):
+        """Gửi ảnh cho khách qua Zalo OA (message/cs, template media).
+
+        Zalo tự tải ảnh từ ``image_url`` nên URL phải công khai trên internet.
+
+        Args:
+            user_id: Zalo user ID
+            image_url: URL công khai của ảnh
+
+        Returns:
+            dict: phản hồi Zalo, thêm khoá ``success``
+        """
+        import logging
+        logger = logging.getLogger(__name__)
+
+        token = self.get_valid_token()
+        if not token:
+            error_msg = 'No valid access token'
+            logger.error(f"❌ Zalo send image failed: {error_msg}")
+            return {'error': error_msg, 'success': False}
+
+        try:
+            url = 'https://openapi.zalo.me/v3.0/oa/message/cs'
+            headers = {'access_token': token, 'Content-Type': 'application/json'}
+            payload = {
+                'recipient': {'user_id': user_id},
+                'message': {
+                    'attachment': {
+                        'type': 'template',
+                        'payload': {
+                            'template_type': 'media',
+                            'elements': [{'media_type': 'image', 'url': image_url}],
+                        },
+                    }
+                },
+            }
+
+            logger.info(f"📤 Sending Zalo image: user_id={user_id}, oa_id={self.oa_id}")
+
+            response = requests.post(url, headers=headers, json=payload, timeout=20)
+
+            try:
+                result = response.json()
+            except ValueError:
+                logger.error(f"❌ Zalo API invalid JSON: {response.text[:200]}")
+                return {'error': f'Invalid JSON response: {response.text[:200]}', 'success': False}
+
+            is_success = response.status_code == 200 and result.get('error') == 0
+            result['success'] = is_success
+
+            if is_success:
+                logger.info(f"✅ Zalo image sent: user_id={user_id}")
+            else:
+                result['error'] = (
+                    f"Zalo API error {result.get('error', 'Unknown')}: "
+                    f"{result.get('error_name', 'Unknown error')} - {result.get('message', 'No error message')}"
+                )
+                logger.error(f"❌ Zalo image failed: {result['error']}")
+
+            return result
+
+        except requests.exceptions.Timeout:
+            logger.error("❌ Zalo send image timeout")
+            return {'error': 'Zalo API timeout', 'success': False}
+        except requests.exceptions.RequestException as e:
+            logger.error(f"❌ Zalo send image request error: {e}")
+            return {'error': f'Zalo API request error: {str(e)}', 'success': False}
+        except Exception as e:
+            logger.error(f"❌ Zalo send image unexpected error: {e}", exc_info=True)
+            return {'error': f'Unexpected error: {str(e)}', 'success': False}
+
     def send_template_message(self, user_id, template_id, template_data):
         """
         Send a template message to a user

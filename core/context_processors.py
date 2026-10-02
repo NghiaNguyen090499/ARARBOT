@@ -110,3 +110,21 @@ def workspace(request):
         # Không có gì để chọn thì không hiện bộ chọn: một dòng chữ tĩnh đủ rồi.
         "workspace_switchable": bool(user.is_superuser or len(options) > 1),
     }
+
+
+def llm_health(request):
+    """
+    Dải cảnh báo khi lớp AI đọc hội thoại đang lỗi (core/llm_health.py).
+
+    Chỉ cho người đã đăng nhập: trang công khai không có gì để làm với nó, và
+    một lượt đọc cache cho mỗi request ẩn danh là phí.
+    """
+    user = getattr(request, 'user', None)
+    if not getattr(user, 'is_authenticated', False):
+        return {}
+    from . import llm_health as health
+
+    state = health.status()
+    if not state['degraded'] and not (state['recovered_outage'] and user.is_superuser):
+        return {}
+    return {'llm_health': state}

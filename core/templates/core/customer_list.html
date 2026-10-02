@@ -1,109 +1,99 @@
 {% extends "core/base.html" %}
 {% load static chat_filters sales_extras %}
 
-{% block title %}Danh sách khách hàng - ARARBOTboard{% endblock %}
+{% block title %}Khách hàng{% endblock %}
 {% block topbar_title %}Khách hàng{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/customer.css' %}?v=20260917-cards5">
+<link rel="stylesheet" href="{% static 'css/customer.css' %}?v=20261002-crm1">
+<link rel="stylesheet" href="{% static 'css/crm.css' %}?v=20261002-2">
 {% endblock %}
 
 {% block content %}
-<div class="customer-page customer-list-page">
+<div class="customer-page customer-list-page crm">
     <div class="container">
-        <section class="customer-hero">
-            <div class="hero-top">
-                <div>
-                    <div class="hero-kicker">Quản lý khách hàng</div>
-                    <h1 class="hero-title">Danh sách khách hàng</h1>
-                    <p class="hero-subtitle">Theo dõi nhu cầu, sản phẩm quan tâm và cấu hình đang được khách hàng cân nhắc.</p>
-                </div>
-                <div class="hero-stat">
-                    <div class="hero-stat-label">Tổng khách hàng</div>
-                    <div class="hero-stat-value">{{ page_obj.paginator.count }}</div>
-                    <div class="hero-stat-note">{% if has_active_filters %}Theo bộ lọc hiện tại{% else %}Toàn bộ {{ workspace_label }}{% endif %}</div>
-                </div>
+        <header class="crm-head">
+            <div class="crm-head-text">
+                <p class="crm-eyebrow">Khách hàng · {{ workspace_label }}</p>
+                <h1 class="crm-title">Mọi người đã nhắn tin tới</h1>
+                <p class="crm-sub">Gồm cả người chỉ hỏi một câu rồi đi. Ai để lại số điện thoại thì có thêm hồ sơ trên <a href="{% url 'sales_dashboard' %}">Bảng Sales</a> để gọi lại. Số liệu tổng hợp theo kỳ nằm ở <a href="{% url 'sales_report' %}">Báo cáo khách hàng</a>.</p>
             </div>
+            <div class="crm-head-actions">
+                <a href="{% url 'sales_report' %}" class="crm-btn primary">Xem báo cáo</a>
+            </div>
+        </header>
 
-            <form method="get" class="filter-bar">
-                <div class="filter-group search">
-                    <label for="customer-search">Tìm kiếm</label>
-                    <input id="customer-search" type="text" name="q" value="{{ query }}" class="filter-input"
-                        placeholder="Tên, SĐT, cửa hàng...">
+        {% comment %} Tab thay cho hai checkbox "Có SĐT / Có sản phẩm quan tâm": một cú
+           bấm, số đếm hiện sẵn, và tab chủ đề dùng chung bộ phân loại với trang Báo
+           cáo nên con số hai bên khớp nhau. {% endcomment %}
+        <nav class="crm-seg" aria-label="Lọc nhanh">
+            <a href="{% qs phone='' has_phone='' topic='' page='' %}" class="crm-count{% if not phone_filter and not topic_filter %} active{% endif %}"><b>{{ coverage.total }}</b> tất cả</a>
+            <a href="{% qs phone='yes' has_phone='' page='' %}" class="crm-count{% if phone_filter == 'yes' %} active{% endif %}"><b>{{ coverage.phone }}</b> có SĐT{% if coverage.total %} · {% widthratio coverage.phone coverage.total 100 %}%{% endif %}</a>
+            <a href="{% qs phone='no' has_phone='' page='' %}" class="crm-count{% if phone_filter == 'no' %} active{% endif %}"><b>{{ coverage.no_phone }}</b> chưa có SĐT</a>
+            {% if topic_tabs %}<span class="crm-seg-sep" aria-hidden="true"></span>{% endif %}
+            {% for t in topic_tabs|slice:":4" %}
+            <a href="{% if topic_filter == t.code %}{% qs topic='' page='' %}{% else %}{% qs topic=t.code page='' %}{% endif %}" class="crm-count{% if topic_filter == t.code %} active{% endif %}"{% if topic_filter == t.code %} aria-current="true"{% endif %}><b>{{ t.count }}</b> {{ t.label|lower }}</a>
+            {% endfor %}
+            {% if topic_tabs|length > 4 %}
+            {% comment %} Mười tab chủ đề tràn ba dòng; bốn nhóm lớn nhất là đủ cho phần
+               lớn lần lọc, phần còn lại gom vào menu. {% endcomment %}
+            <details class="crm-menu">
+                <summary class="crm-count{% if topic_filter and topic_filter not in top_topic_codes %} active{% endif %}">+{{ topic_tabs|length|add:"-4" }} chủ đề khác</summary>
+                <div class="crm-menu-panel">
+                    {% for t in topic_tabs|slice:"4:" %}
+                    <a href="{% qs topic=t.code page='' %}"{% if topic_filter == t.code %} aria-current="true"{% endif %}><b>{{ t.count }}</b> {{ t.label|lower }}</a>
+                    {% endfor %}
                 </div>
-                <div class="filter-group source">
-                    <label for="customer-source">Nguồn</label>
-                    <select id="customer-source" name="source" class="filter-select" onchange="this.form.submit()">
-                        <option value="">Tất cả nguồn</option>
-                        {% for s in sources %}
-                        {% if s %}
+            </details>
+            {% endif %}
+            {% if unclassified_count %}<span class="crm-count is-muted" title="Câu nhu cầu mới đọc được, đang chờ mô hình xếp chủ đề">{{ unclassified_count }} chưa phân loại</span>{% endif %}
+        </nav>
+
+        <section class="crm-card crm-data">
+            <form method="get" class="crm-filters">
+                {% if phone_filter %}<input type="hidden" name="phone" value="{{ phone_filter }}">{% endif %}
+                {% if topic_filter %}<input type="hidden" name="topic" value="{{ topic_filter }}">{% endif %}
+                <label class="crm-field grow">Tìm
+                    <input id="customer-search" type="search" name="q" value="{{ query }}" placeholder="Tên, SĐT, cửa hàng…">
+                </label>
+                <label class="crm-field">Nguồn
+                    <select id="customer-source" name="source" data-autosubmit>
+                        <option value="">Tất cả</option>
+                        {% for s in sources %}{% if s %}
                         <option value="{{ s }}" {% if s == current_source %}selected{% endif %}>{{ s|customer_source_label }}</option>
-                        {% endif %}
-                        {% endfor %}
+                        {% endif %}{% endfor %}
                     </select>
-                </div>
-                {% comment %} Bộ lọc theo sản phẩm (kèm fuzzy match) đã tồn tại trong
-                   customer_views.customer_list từ lâu nhưng chưa bao giờ có ô nhập
-                   nào gọi tới - một tính năng chỉ dùng được bằng cách gõ tay URL. {% endcomment %}
-                <div class="filter-group product">
-                    <label for="customer-product">{{ vocab.interest_label }}</label>
-                    <input id="customer-product" type="text" name="product" value="{{ product_search }}"
-                        class="filter-input" placeholder="Tên sản phẩm / dịch vụ...">
-                </div>
-                <div class="filter-group sort">
-                    <label for="customer-sort">Sắp xếp</label>
-                    <select id="customer-sort" name="sort" class="filter-select" onchange="this.form.submit()">
+                </label>
+                <label class="crm-field">{{ vocab.interest_label }}
+                    <input id="customer-product" type="text" name="product" value="{{ product_search }}" placeholder="Tên sản phẩm / dịch vụ…">
+                </label>
+                <label class="crm-field">Sắp xếp
+                    <select id="customer-sort" name="sort" data-autosubmit>
                         {% for opt in sort_options %}
                         <option value="{{ opt.value }}" {% if opt.selected %}selected{% endif %}>{{ opt.label }}</option>
                         {% endfor %}
                     </select>
-                </div>
-                <div class="filter-actions">
-                    <button type="submit" class="btn btn-primary">Tìm</button>
-                    {% if has_active_filters %}
-                    <a href="{% url 'customer_list' %}" class="btn btn-secondary">Xóa lọc</a>
-                    {% endif %}
-                </div>
-                <div class="filter-group status">
-                    <label>Bộ lọc nhanh</label>
-                    <div class="filter-toggle-group">
-                        <label class="filter-toggle{% if has_phone %} active{% endif %}">
-                            <input type="checkbox" name="has_phone" value="1" {% if has_phone %}checked{% endif %}
-                                onchange="this.form.submit()">
-                            Có SĐT
-                        </label>
-                        <label class="filter-toggle{% if has_interest %} active{% endif %}">
-                            <input type="checkbox" name="has_interest" value="1" {% if has_interest %}checked{% endif %}
-                                onchange="this.form.submit()">
-                            Có sản phẩm quan tâm
-                        </label>
-                    </div>
+                </label>
+                <div class="crm-filter-actions">
+                    <button type="submit" class="crm-btn primary">Tìm</button>
+                    {% if has_active_filters %}<a href="{% url 'customer_list' %}" class="crm-btn ghost">Xoá lọc</a>{% endif %}
                 </div>
             </form>
 
             {% if has_active_filters %}
-            <div class="filter-tags">
-                {% if query %}
-                <span class="filter-tag">Tìm: "{{ query }}"</span>
-                {% endif %}
-                {% if current_source %}
-                <span class="filter-tag">Nguồn: {{ current_source|customer_source_label }}</span>
-                {% endif %}
-                {% if has_phone %}
-                <span class="filter-tag">Có SĐT</span>
-                {% endif %}
-                {% if has_interest %}
-                <span class="filter-tag">Có {{ vocab.interest_label|lower }}</span>
-                {% endif %}
-                {% if product_search %}
-                <span class="filter-tag">Sản phẩm: "{{ product_search }}"</span>
-                {% endif %}
+            <div class="filter-tags" role="status">
+                <span class="filter-tag is-count">{{ page_obj.paginator.count }} người khớp</span>
+                {% if query %}<span class="filter-tag">Tìm: "{{ query }}"</span>{% endif %}
+                {% if current_source %}<span class="filter-tag">Nguồn: {{ current_source|customer_source_label }}</span>{% endif %}
+                {% if phone_filter == 'yes' %}<span class="filter-tag">Có SĐT</span>{% elif phone_filter == 'no' %}<span class="filter-tag">Chưa có SĐT</span>{% endif %}
+                {% if topic_filter %}<span class="filter-tag">Chủ đề: {{ topic_filter_label }}</span>{% endif %}
+                {% if has_interest %}<span class="filter-tag">Có {{ vocab.interest_label|lower }}</span>{% endif %}
+                {% if product_search %}<span class="filter-tag">Sản phẩm: "{{ product_search }}"</span>{% endif %}
             </div>
             {% endif %}
 
             {% comment %} Tìm theo sản phẩm chạy fuzzy match, nên phải nói rõ nó đã khớp
-               vào những sản phẩm nào. Nếu không, người dùng gõ "iphone 13" rồi nhận về
-               một danh sách có cả 13 Pro Max mà không hiểu vì sao. {% endcomment %}
+               vào những sản phẩm nào. {% endcomment %}
             {% if product_matches %}
             <div class="product-matches">
                 <span class="product-matches-label">Khớp {{ product_matches|length }} sản phẩm:</span>
@@ -112,65 +102,44 @@
                 {% endfor %}
             </div>
             {% endif %}
-        </section>
 
-        <div class="table-card">
             {% if page_obj %}
             <div class="table-wrap">
-                <table class="customer-table">
+                <table class="customer-table crm-table">
+                    <caption class="sr-only">Danh sách khách hàng, {{ page_obj.paginator.count }} người</caption>
                     <thead>
                         <tr>
-                            <th>Khách hàng</th>
-                            <th>Liên hệ</th>
-                            <th>Nhu cầu</th>
-                            <th>{{ vocab.interest_label }}</th>
-                            <th>Cập nhật</th>
-                            <th></th>
+                            <th scope="col">Khách</th>
+                            <th scope="col">Liên hệ</th>
+                            <th scope="col">Nhu cầu</th>
+                            {% if show_interest_column %}<th scope="col">{{ vocab.interest_label }}</th>{% endif %}
+                            <th scope="col">Nhắn gần nhất</th>
+                            <th scope="col"><span class="sr-only">Mở</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for customer in page_obj %}
                         <tr class="customer-row" style="--row-index: {{ forloop.counter0 }};">
                             <td class="cell-identity">
-                                <div class="customer-main">
-                                    <a href="{% url 'customer_detail' customer.id %}" class="customer-name-link">
-                                        {{ customer.name|default:"(Chưa có tên)" }}
-                                    </a>
-                                    {% if customer.source %}
-                                    <span class="source-pill">{{ customer.source|customer_source_label }}</span>
-                                    {% endif %}
-                                </div>
-                                {% comment %} Nhu cầu từng nằm ở đây dưới dạng dòng phụ xám
-                                   cắt còn 40 ký tự; giờ nó có cột riêng. Không thay bằng
-                                   `store` - cột chi nhánh đã bị gỡ khỏi ô danh tính có chủ
-                                   đích (xem test_address_column_shows_the_address_not_the_branch). {% endcomment %}
+                                <a href="{% url 'customer_detail' customer.id %}" class="crm-name">{{ customer.name|default:"(Chưa có tên)" }}</a>
+                                {% if customer.source %}<div class="cell-note">{{ customer.source|customer_source_label }}</div>{% endif %}
                             </td>
-                            {% comment %} Ô trống mang class is-blank để chế độ thẻ trên
-                               màn hẹp giấu hẳn đi, thay vì xếp chồng một cột dấu gạch
-                               ngang cao bằng nửa màn hình. {% endcomment %}
-                            <td data-label="Liên hệ"{% if not customer.phone and not customer.address %} class="is-blank"{% endif %}>
-                                <div class="contact-stack">
-                                    <div{% if not customer.phone %} class="is-blank"{% endif %}>
-                                        <div class="contact-label">SĐT</div>
-                                        <div class="contact-value">{{ customer.phone|default:"-" }}</div>
-                                    </div>
-                                    <div{% if not customer.address %} class="is-blank"{% endif %}>
-                                        <div class="contact-label">Địa chỉ</div>
-                                        <div class="contact-value">{{ customer.address|default:"-" }}</div>
-                                    </div>
-                                </div>
+                            <td data-label="Liên hệ">
+                                {% if customer.phone %}<a class="crm-phone" href="tel:{{ customer.phone }}">{{ customer.phone }}</a>
+                                {% else %}<span class="crm-muted">Chưa có SĐT</span>{% endif %}
+                                {% if customer.address %}<div class="cell-note contact-address">{{ customer.address }}</div>{% endif %}
                             </td>
-                            {% comment %} Nhu cầu là lý do khách nhắn tới - thứ sales đọc đầu
-                               tiên. Trước đây nó bị nhét làm dòng phụ xám dưới tên khách, cắt
-                               còn 40 ký tự, và không có tiêu đề cột nên chế độ thẻ trên màn hẹp
-                               giấu luôn. {% endcomment %}
+                            {% comment %} Ô trống mang class is-blank để chế độ thẻ trên màn hẹp
+                               giấu hẳn đi. {% endcomment %}
                             <td data-label="Nhu cầu"{% if not customer.needs_latest %} class="is-blank"{% endif %}>
                                 {% if customer.needs_latest %}
-                                <div class="need-text" title="{{ customer.needs_latest }}">{{ customer.needs_latest|truncatechars:90 }}</div>
+                                {% if customer.need_topic_label %}<span class="crm-topic t-{{ customer.need_topic }}"{% if customer.need_topic_source == 'rules' %} title="Tạm xếp bằng từ khoá — sẽ được mô hình phân loại lại"{% endif %}>{{ customer.need_topic_label }}</span>{% endif %}
+                                <div class="crm-need need-text" title="{{ customer.needs_latest }}">{{ customer.needs_latest|truncatechars:110 }}</div>
                                 {% else %}
-                                <div class="product-empty">Chưa đọc được</div>
+                                <span class="crm-muted">Chưa đọc được</span>
                                 {% endif %}
                             </td>
+                            {% if show_interest_column %}
                             <td data-label="{{ vocab.interest_label }}"{% if not customer.product_interests.all and not customer.products_latest and not customer.products_list %} class="is-blank"{% endif %}>
                                 {% with interests=customer.product_interests.all %}
                                 {% if interests %}
@@ -179,44 +148,33 @@
                                     <div class="product-item">
                                         <div class="product-title">
                                             <span>{{ interest.product }}</span>
-                                            <span class="level-pill level-{{ interest.interest_level }}">
-                                                {{ interest.get_interest_level_display }}
-                                            </span>
+                                            <span class="level-pill level-{{ interest.interest_level }}">{{ interest.get_interest_level_display }}</span>
                                         </div>
-                                        {% if interest.config_interested %}
-                                        <div class="product-config">{{ interest.config_interested }}</div>
-                                        {% endif %}
+                                        {% if interest.config_interested %}<div class="product-config">{{ interest.config_interested }}</div>{% endif %}
                                     </div>
                                     {% endfor %}
-                                    {% if interests|length > 2 %}
-                                    <div class="product-more">+{{ interests|length|add:"-2" }} sản phẩm khác</div>
-                                    {% endif %}
+                                    {% if interests|length > 2 %}<div class="product-more">+{{ interests|length|add:"-2" }} sản phẩm khác</div>{% endif %}
                                 </div>
                                 {% elif customer.products_latest %}
-                                <div class="product-empty">{{ customer.products_latest|truncatechars:60 }}</div>
+                                <div class="crm-need">{{ customer.products_latest|truncatechars:60 }}</div>
                                 {% elif customer.products_list %}
-                                <div class="product-list">
-                                    {% for prod in customer.products_list|slice:":2" %}
-                                    <div class="product-item">{{ prod }}</div>
-                                    {% endfor %}
-                                </div>
+                                <div class="product-list">{% for prod in customer.products_list|slice:":2" %}<div class="product-item">{{ prod }}</div>{% endfor %}</div>
                                 {% else %}
-                                <div class="product-empty">Chưa có</div>
+                                <span class="crm-muted">Chưa có</span>
                                 {% endif %}
                                 {% endwith %}
                             </td>
-                            <td data-label="Cập nhật">
-                                <div>{{ customer.updated_at|date:"d/m/Y H:i" }}</div>
-                                <div class="updated-meta">{{ customer.updated_at|timesince }} trước</div>
+                            {% endif %}
+                            <td data-label="Nhắn gần nhất" class="cell-meta">
+                                {% with last=customer.conversation.last_message_at|default:customer.updated_at %}
+                                {{ last|ago }}
+                                <div class="cell-note">{{ last|date:"d/m/Y H:i" }}</div>
+                                {% endwith %}
                             </td>
-                            {% comment %} "Chat ID: 8f3a2b1c…" là chuỗi kỹ thuật không ai tra
-                               cứu bằng mắt. Chỗ đó giờ là đường mở thẳng hội thoại gốc - việc
-                               sales thực sự cần làm khi nghi ngờ một hồ sơ đọc sai. {% endcomment %}
                             <td class="cell-actions">
-                                <a href="{% url 'customer_detail' customer.id %}" class="btn btn-ghost">Chi tiết</a>
+                                <a href="{% url 'customer_detail' customer.id %}" class="crm-btn small ghost">Hồ sơ</a>
                                 {% if customer.conversation.session_id %}
-                                <a href="{% url 'conversation_detail' customer.conversation.session_id %}"
-                                   class="btn btn-ghost">Hội thoại</a>
+                                <a href="{% url 'conversation_detail' customer.conversation.session_id %}" class="crm-btn small ghost">Hội thoại</a>
                                 {% endif %}
                             </td>
                         </tr>
@@ -225,33 +183,24 @@
                 </table>
             </div>
 
-            {% comment %} Link phân trang dựng từ querystring hiện tại thay vì ghép tay:
-               bản ghép tay quên mất tham số "product", nên lọc theo sản phẩm rồi sang
-               trang 2 là mất bộ lọc mà không có dấu hiệu gì. {% endcomment %}
+            {% comment %} Link phân trang dựng từ querystring hiện tại để không mất bộ lọc. {% endcomment %}
             {% if page_obj.has_other_pages %}
-            <div class="pagination">
+            <nav class="pagination" aria-label="Phân trang">
                 {% if page_obj.has_previous %}
-                <div class="page-item">
-                    <a class="page-link" href="{% qs page=page_obj.previous_page_number %}" aria-label="Trang trước">&laquo;</a>
-                </div>
+                <div class="page-item"><a class="page-link" href="{% qs page=page_obj.previous_page_number %}" aria-label="Trang trước">&laquo;</a></div>
                 {% endif %}
-
                 {% for i in page_obj.paginator.page_range %}
                 {% if page_obj.number == i %}
                 <div class="page-item active"><span class="page-link" aria-current="page">{{ i }}</span></div>
                 {% elif i > page_obj.number|add:'-3' and i < page_obj.number|add:'3' %}
-                <div class="page-item">
-                    <a class="page-link" href="{% qs page=i %}">{{ i }}</a>
-                </div>
+                <div class="page-item"><a class="page-link" href="{% qs page=i %}">{{ i }}</a></div>
                 {% endif %}
                 {% endfor %}
-
                 {% if page_obj.has_next %}
-                <div class="page-item">
-                    <a class="page-link" href="{% qs page=page_obj.next_page_number %}" aria-label="Trang sau">&raquo;</a>
-                </div>
+                <div class="page-item"><a class="page-link" href="{% qs page=page_obj.next_page_number %}" aria-label="Trang sau">&raquo;</a></div>
                 {% endif %}
-            </div>
+                <span class="page-summary">{{ page_obj.start_index }}–{{ page_obj.end_index }} / {{ page_obj.paginator.count }}</span>
+            </nav>
             {% endif %}
 
             {% else %}
@@ -259,7 +208,7 @@
                 {% if has_active_filters %}
                 <h3>Không có khách hàng khớp bộ lọc</h3>
                 <p>Trong phạm vi <strong>{{ workspace_label }}</strong>.</p>
-                <a href="{% url 'customer_list' %}" class="btn btn-secondary">Xóa bộ lọc</a>
+                <a href="{% url 'customer_list' %}" class="crm-btn ghost">Xoá bộ lọc</a>
                 {% else %}
                 <h3>Chưa có khách hàng nào trong {{ workspace_label }}</h3>
                 <p>Hồ sơ khách được tạo tự động khi hệ thống đọc được tên, số điện thoại
@@ -274,7 +223,17 @@
                 {% endif %}
             </div>
             {% endif %}
-        </div>
+        </section>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// Đổi nguồn / cách sắp xếp là lọc ngay, không cần bấm Tìm. Gắn bằng JS thay cho
+// onchange inline để trang vẫn chạy khi CSP bỏ 'unsafe-inline'.
+document.querySelectorAll('[data-autosubmit]').forEach(function (el) {
+    el.addEventListener('change', function () { el.form.submit(); });
+});
+</script>
 {% endblock %}

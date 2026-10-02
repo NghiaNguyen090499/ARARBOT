@@ -1,7 +1,10 @@
 {% extends 'core/base.html' %}
+{% load static %}
 {% block title %}Lead: {{ lead.product_interest_text|default:lead.customer.phone }}{% endblock %}
+{% block topbar_title %}Chi tiết lead{% endblock %}
 
 {% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/crm.css' %}?v=20261002-2">
 <style>
     .ld-container { max-width:1440px; margin:0 auto; padding:1rem 1.2rem 2rem; display:flex; flex-direction:column; gap:1rem; }
 
@@ -166,6 +169,8 @@
             </div>
         </div>
     </div>
+
+    {% include 'core/partials/customer_summary.html' %}
 
     <!-- Pipeline + Actions -->
     <div class="ld-section">

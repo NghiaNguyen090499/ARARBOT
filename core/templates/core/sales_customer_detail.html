@@ -1,8 +1,10 @@
 {% extends 'core/base.html' %}
+{% load static %}
 {% block title %}KH: {{ customer.name|default:customer.phone }}{% endblock %}
 {% block topbar_title %}Khách hàng{% endblock %}
 
 {% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/crm.css' %}?v=20261002-2">
 <style>
     .sc-container {
         max-width: 1440px;
@@ -512,6 +514,8 @@
             </div>
         </div>
     </div>
+
+    {% include 'core/partials/customer_summary.html' %}
 
     <!-- Action bar -->
     <div class="sc-action-bar">

@@ -172,7 +172,7 @@
                             <div class="info-label">Đồng bộ lần cuối</div>
                             <div class="info-value">
                                 {% if page.last_sync_at %}
-                                {{ page.last_sync_at|timesince }} trước
+                                {{ page.last_sync_at|ago }}
                                 {% else %}
                                 Chưa đồng bộ
                                 {% endif %}

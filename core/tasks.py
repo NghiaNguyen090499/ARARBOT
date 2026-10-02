@@ -546,6 +546,15 @@ def extract_customer_profile_task(self, session_id: str) -> dict:
         return {'status': 'nothing_found', 'session_id': session_id}
 
     customer, sales_customer, lead = apply_profile(conversation, profile)
+    if customer is not None:
+        # Chủ đề nhu cầu: chỉ tốn một lượt gọi khi needs_latest thực sự đổi
+        # (mã băm khớp thì bỏ qua). Lỗi ở đây không được làm hỏng hồ sơ vừa ghi.
+        from .need_topics import classify_customer_safely
+        classify_customer_safely(customer)
+        # Tóm tắt lịch sử: chỉ gửi những tin nhắn sau mốc lần trước, nên mỗi
+        # lượt nhỏ như nhau dù hội thoại đã dài bao nhiêu.
+        from .customer_summary import summarize_customer_safely
+        summarize_customer_safely(customer)
     logger.info(
         'Trích xuất hồ sơ xong session_id=%s backend=%s phone=%s lead=%s',
         session_id,

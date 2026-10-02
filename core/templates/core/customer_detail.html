@@ -6,6 +6,7 @@
 
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/customer.css' %}">
+<link rel="stylesheet" href="{% static 'css/crm.css' %}?v=20261002-2">
 {% endblock %}
 
 {% block content %}
@@ -52,6 +53,8 @@
                 </div>
             </div>
         </section>
+
+        {% include 'core/partials/customer_summary.html' %}
 
         <section class="summary-grid">
             <div class="summary-card" style="--delay: 0;">

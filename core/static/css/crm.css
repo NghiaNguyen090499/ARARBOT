@@ -1,0 +1,338 @@
+/*
+ * Thành phần dùng chung của nhóm trang Khách hàng & Sales (Bảng Sales, Khách
+ * hàng, Báo cáo khách hàng). Trước đây mỗi trang tự vẽ tiêu đề, nút, nhãn và bộ
+ * lọc theo một kiểu — cùng một khái niệm "khách chưa có SĐT" hiện bằng ba màu
+ * khác nhau ở ba trang.
+ *
+ * Màu chữ luôn là token chữ (--text / --text-light); màu chỉ nằm ở nền nhãn.
+ */
+
+.crm {
+    --crm-ink: var(--text, #152337);
+    --crm-muted: var(--text-light, #627187);
+    --crm-line: var(--border, #dce4eb);
+    --crm-soft: var(--surface-muted, #eef3f7);
+    --crm-main: #114473;
+    --crm-alert-bg: #fdecea;
+    --crm-alert-ink: #9b2c26;
+    --crm-ok-bg: #dcf3e9;
+    --crm-ok-ink: #0e5a43;
+    --crm-info-bg: #e2ecf7;
+    color: var(--crm-ink);
+}
+
+/* Tiêu đề trang ------------------------------------------------------- */
+.crm-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+    padding: 1.1rem 1.25rem;
+    background: var(--card, #fff);
+    border: 1px solid var(--crm-line);
+    border-radius: 12px;
+}
+.crm-head-text { flex: 1 1 420px; min-width: 0; }
+.crm-eyebrow {
+    margin: 0;
+    font-size: .7rem;
+    font-weight: 700;
+    letter-spacing: .06em;
+    text-transform: uppercase;
+    color: var(--crm-muted);
+}
+.crm-title { margin: .2rem 0 .3rem; font-size: clamp(1.2rem, 2.2vw, 1.5rem); font-weight: 760; color: var(--crm-ink); }
+.crm-sub { margin: 0; max-width: 78ch; font-size: .86rem; line-height: 1.55; color: var(--crm-muted); }
+.crm-sub a { color: var(--crm-main); font-weight: 600; }
+.crm-head-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.crm-head .import-status { flex-basis: 100%; font-size: .8rem; }
+.crm-head .import-status:empty { display: none; }
+
+/* Nút ----------------------------------------------------------------- */
+.crm-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .35rem;
+    min-height: 36px;
+    padding: .35rem .85rem;
+    border-radius: 8px;
+    border: 1px solid var(--border-strong, #7d8b99);
+    background: #fff;
+    color: var(--crm-ink);
+    font: inherit;
+    font-size: .84rem;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.crm-btn:hover { border-color: var(--crm-main); color: var(--crm-main); }
+.crm-btn:focus-visible { outline: 2px solid var(--crm-main); outline-offset: 2px; }
+.crm-btn.primary { background: var(--crm-main); border-color: var(--crm-main); color: #fff; }
+.crm-btn.primary:hover { background: #0c3357; color: #fff; }
+.crm-btn.ghost { border-color: var(--crm-line); }
+.crm-btn.small { min-height: 32px; padding: .2rem .65rem; font-size: .8rem; }
+.crm-btn[disabled] { opacity: .6; cursor: progress; }
+
+/* Menu "Công cụ": gom các thao tác hiếm dùng khỏi hàng nút chính. */
+.crm-menu { position: relative; }
+.crm-menu > summary { list-style: none; }
+.crm-menu > summary::-webkit-details-marker { display: none; }
+.crm-menu > summary::after { content: "▾"; font-size: .7rem; margin-left: .15rem; }
+.crm-menu-panel {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 4px);
+    z-index: 20;
+    min-width: 220px;
+    padding: .35rem;
+    background: #fff;
+    border: 1px solid var(--crm-line);
+    border-radius: 10px;
+    box-shadow: 0 12px 28px rgba(16, 36, 58, .14);
+    display: flex;
+    flex-direction: column;
+}
+.crm-menu-panel > a,
+.crm-menu-panel > label,
+.crm-menu-panel > button {
+    display: block;
+    padding: .55rem .7rem;
+    border: 0;
+    border-radius: 6px;
+    background: none;
+    color: var(--crm-ink);
+    font: inherit;
+    font-size: .85rem;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+}
+.crm-menu-panel > *:hover { background: var(--crm-soft); }
+
+/* Thẻ ----------------------------------------------------------------- */
+.crm-card {
+    background: var(--card, #fff);
+    border: 1px solid var(--crm-line);
+    border-radius: 12px;
+    padding: 1rem 1.2rem;
+}
+.crm-card h2 { margin: 0 0 .2rem; font-size: 1.02rem; font-weight: 720; }
+.crm-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: .75rem 1rem;
+    margin-bottom: .8rem;
+}
+.crm-muted { color: var(--crm-muted); font-size: .82rem; margin: 0; }
+.crm-counts { display: flex; flex-wrap: wrap; gap: .4rem; }
+.crm-count {
+    display: inline-flex;
+    align-items: baseline;
+    gap: .3rem;
+    padding: .3rem .65rem;
+    border-radius: 999px;
+    border: 1px solid var(--crm-line);
+    background: #fff;
+    font-size: .8rem;
+    color: var(--crm-ink);
+    text-decoration: none;
+}
+.crm-count b { font-variant-numeric: tabular-nums; }
+a.crm-count:hover { border-color: var(--crm-main); }
+.crm-count.is-alert { background: var(--crm-alert-bg); border-color: #f1b8b3; color: var(--crm-alert-ink); }
+.crm-count.active { border-color: var(--crm-main); background: var(--crm-info-bg); }
+
+.crm-callout {
+    margin-top: .9rem;
+    padding: .7rem .9rem;
+    border-radius: 10px;
+    background: #fff7e8;
+    border: 1px solid #e9c27a;
+    font-size: .84rem;
+    line-height: 1.55;
+}
+.crm-empty { padding: 1.4rem 1rem; text-align: center; color: var(--crm-muted); font-size: .88rem; }
+.crm-more { display: inline-block; margin-top: .7rem; font-size: .84rem; font-weight: 600; color: var(--crm-main); text-decoration: none; }
+.crm-more:hover { text-decoration: underline; }
+
+/* Nhãn ---------------------------------------------------------------- */
+.crm-pill,
+.crm-topic {
+    display: inline-block;
+    padding: .12rem .5rem;
+    border-radius: 999px;
+    font-size: .72rem;
+    font-weight: 650;
+    white-space: nowrap;
+    background: var(--crm-soft);
+    color: var(--crm-ink);
+}
+.crm-pill.is-alert { background: var(--crm-alert-bg); color: var(--crm-alert-ink); }
+.crm-pill.is-info { background: var(--crm-info-bg); color: var(--crm-main); }
+/* Chủ đề: một màu nền trung tính cho mọi nhóm, trừ "Đặt lịch" — tín hiệu mua
+   rõ nhất, đáng được nhìn thấy ngay giữa một cột toàn "Hỏi giá". */
+.crm-topic { background: var(--crm-info-bg); color: var(--crm-main); }
+.crm-topic.t-booking { background: var(--crm-ok-bg); color: var(--crm-ok-ink); }
+.crm-topic.t-other { background: var(--crm-soft); color: var(--crm-muted); }
+
+.crm-name { font-weight: 650; color: var(--crm-ink); text-decoration: none; }
+.crm-name:hover { color: var(--crm-main); text-decoration: underline; }
+.crm-phone { font-variant-numeric: tabular-nums; color: var(--crm-main); text-decoration: none; font-weight: 600; white-space: nowrap; }
+.crm-phone:hover { text-decoration: underline; }
+.crm-phone.small { font-size: .78rem; font-weight: 500; }
+.crm-need { font-size: .84rem; line-height: 1.45; color: var(--crm-ink); }
+.crm-need-cell .crm-need { margin-top: .25rem; max-width: 46ch; }
+
+/* Hàng "Cần gọi lại" ----------------------------------------------------- */
+.crm-queue { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--crm-line); }
+.crm-queue-row {
+    display: grid;
+    grid-template-columns: 150px minmax(160px, 1.1fr) minmax(0, 2.4fr) auto;
+    gap: .5rem 1rem;
+    align-items: center;
+    padding: .65rem 0;
+    border-bottom: 1px solid var(--border-soft, #e9eef3);
+    transition: opacity .25s;
+}
+.crm-queue-who { display: flex; flex-direction: column; gap: .1rem; min-width: 0; }
+.crm-queue-need { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem; min-width: 0; }
+.crm-queue-need .crm-need { flex: 1 1 240px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crm-queue-act { display: flex; gap: .4rem; justify-content: flex-end; }
+.crm-queue-row.is-done,
+tr.is-done { opacity: .5; }
+.crm-row-act { text-align: right; white-space: nowrap; }
+
+/* Bộ lọc có nhãn -------------------------------------------------------- */
+.crm-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .6rem;
+    align-items: flex-end;
+    margin-bottom: .8rem;
+}
+.crm-field {
+    display: flex;
+    flex-direction: column;
+    gap: .25rem;
+    font-size: .72rem;
+    font-weight: 650;
+    color: var(--crm-muted);
+    min-width: 130px;
+}
+.crm-field.grow { flex: 1 1 220px; }
+.crm-field input,
+.crm-field select {
+    min-height: 38px;
+    padding: .35rem .6rem;
+    border: 1px solid var(--border-strong, #7d8b99);
+    border-radius: 8px;
+    background: #fff;
+    font: inherit;
+    font-size: .86rem;
+    font-weight: 400;
+    color: var(--crm-ink);
+}
+.crm-field input:focus,
+.crm-field select:focus { outline: 2px solid var(--crm-main); outline-offset: 1px; }
+.crm-filter-actions { display: flex; gap: .4rem; flex-wrap: wrap; }
+
+/* Tab phân đoạn (trang Khách hàng) ------------------------------------- */
+.crm-seg { display: flex; flex-wrap: wrap; gap: .4rem; margin: .9rem 0 0; }
+.crm-seg-sep { width: 1px; align-self: stretch; background: var(--crm-line); margin: 0 .2rem; }
+
+/* Bảng ------------------------------------------------------------------ */
+.crm-table td { vertical-align: top; }
+.crm-table .cell-note { font-size: .74rem; color: var(--crm-muted); margin-top: .15rem; }
+
+@media (max-width: 900px) {
+    .crm-queue-row { grid-template-columns: 1fr auto; }
+    .crm-queue-when { grid-column: 1 / -1; }
+    .crm-queue-need { grid-column: 1 / -1; grid-row: 3; }
+    .crm-queue-act { grid-column: 2; grid-row: 2; }
+    .crm-queue-need .crm-need { white-space: normal; }
+}
+@media (max-width: 560px) {
+    .crm-head, .crm-card { padding: .9rem 16px; }
+    .crm-field { min-width: calc(50% - .3rem); flex: 1 1 calc(50% - .3rem); }
+    .crm-field.grow { flex-basis: 100%; }
+    .crm-menu-panel { right: auto; left: 0; }
+}
+
+/* Trang Khách hàng: khoảng cách giữa các khối, đếm kết quả, phân trang. */
+.customer-list-page.crm .container { display: flex; flex-direction: column; gap: .9rem; }
+.customer-list-page.crm .crm-seg { margin: 0; }
+.customer-list-page.crm .filter-tag.is-count { background: var(--crm-main); color: #fff; border-color: var(--crm-main); }
+.customer-list-page.crm .cell-actions { white-space: nowrap; text-align: right; }
+.customer-list-page.crm .cell-actions .crm-btn + .crm-btn { margin-left: .3rem; }
+.crm .page-summary { margin-left: .6rem; font-size: .78rem; color: var(--crm-muted); align-self: center; }
+
+/* Bảng ở trang Khách hàng: customer.css vẽ cho dạng thẻ to, chữ 1rem+; trong
+   bảng danh sách thì một dòng cao gấp đôi cần thiết. */
+.customer-list-page.crm .customer-table { font-size: .86rem; }
+.customer-list-page.crm .customer-table td { padding-top: .65rem; padding-bottom: .65rem; }
+.customer-list-page.crm .customer-table .cell-meta { font-size: .82rem; white-space: nowrap; }
+.customer-list-page.crm .crm-name { font-size: .92rem; }
+.customer-list-page.crm .crm-phone { font-size: .86rem; }
+.crm-seg .crm-menu > summary.crm-count { cursor: pointer; }
+.crm-seg .crm-menu-panel { left: 0; right: auto; }
+.crm-seg .crm-menu-panel a b { font-variant-numeric: tabular-nums; margin-right: .3rem; }
+
+/* td dạng flex (customer.css) làm hai nút xếp chồng và dòng cao gấp đôi; trên
+   màn rộng trả ô về dạng bảng, hai nút nằm cạnh nhau. */
+@media (min-width: 1280px) {
+    .customer-list-page.crm .customer-table td.cell-actions { display: table-cell; vertical-align: middle; }
+}
+.crm-filters .crm-field:not(.grow) { flex: 0 1 150px; min-width: 120px; }
+.crm-filters .crm-field input[type="date"] { min-width: 0; }
+
+@media (max-width: 560px) {
+    /* Dải tab cuộn ngang trong khung của nó — trang không cuộn ngang. */
+    .crm-seg { flex-wrap: nowrap; overflow-x: auto; padding-bottom: .25rem; scrollbar-width: thin; }
+    .crm-seg > * { flex: 0 0 auto; }
+    .crm-seg .crm-menu { position: static; }
+    .crm-filters .crm-field:not(.grow) { flex: 1 1 calc(50% - .3rem); min-width: 0; }
+    .crm-counts { width: 100%; }
+}
+.crm-count.is-muted { color: var(--crm-muted); border-style: dashed; }
+
+/* Khối tóm tắt lịch sử khách (partials/customer_summary.html) — dùng ở cả trang
+   không nạp .crm, nên tự mang màu. */
+.cs-card {
+    margin: 0 0 1rem;
+    padding: 1rem 1.2rem;
+    background: #fff;
+    border: 1px solid #dce4eb;
+    border-left: 4px solid #114473;
+    border-radius: 12px;
+    color: #152337;
+}
+.cs-head { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; }
+.cs-head h2 { margin: 0; font-size: 1rem; font-weight: 720; }
+.cs-ready { padding: .15rem .6rem; border-radius: 999px; font-size: .74rem; font-weight: 700; cursor: help; }
+.cs-ready.is-high { background: #dcf3e9; color: #0e5a43; }
+.cs-ready.is-mid { background: #e2ecf7; color: #114473; }
+.cs-ready.is-low { background: #fff1d6; color: #7a4a06; }
+.cs-ready.is-unknown { background: #eef3f7; color: #627187; }
+.cs-overview { margin: .6rem 0 .7rem; font-size: .95rem; line-height: 1.55; }
+.cs-rows { margin: 0; display: grid; gap: .45rem; }
+.cs-row { display: grid; grid-template-columns: 140px 1fr; gap: .8rem; font-size: .86rem; line-height: 1.5; }
+.cs-row dt { color: #627187; font-weight: 600; }
+.cs-row dd { margin: 0; }
+.cs-row ul { margin: 0; padding-left: 1.1rem; }
+.cs-next { margin: .8rem 0 0; padding: .55rem .75rem; background: #f4f7fa; border-radius: 8px; font-size: .88rem; }
+.cs-meta, .cs-empty { margin: .7rem 0 0; font-size: .76rem; color: #627187; line-height: 1.5; }
+.cs-empty { font-size: .86rem; }
+.cs-meta a { color: #114473; }
+@media (max-width: 640px) { .cs-row { grid-template-columns: 1fr; gap: .1rem; } }
+
+/* Dòng tổng quan trong hàng "Cần gọi lại". */
+.crm-queue-need .crm-overview { flex: 1 1 100%; font-size: .8rem; color: var(--crm-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crm-ready { font-size: .7rem; font-weight: 700; padding: .1rem .45rem; border-radius: 999px; }
+.crm-ready.is-high { background: #dcf3e9; color: #0e5a43; }
+.crm-ready.is-mid { background: #e2ecf7; color: #114473; }
+.crm-ready.is-low { background: #fff1d6; color: #7a4a06; }

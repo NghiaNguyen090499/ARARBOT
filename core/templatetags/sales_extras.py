@@ -89,3 +89,12 @@ def blank_dash(value):
     """Giá trị rỗng hiện dấu gạch, không hiện ô trắng trông như lỗi tải."""
     text = str(value or '').strip()
     return text or '—'
+
+
+@register.filter(name='get_item')
+def get_item(mapping, key):
+    """``{{ labels|get_item:code }}`` — tra dict trong template."""
+    try:
+        return mapping.get(key, key)
+    except AttributeError:
+        return key

@@ -20,16 +20,20 @@ def customer_list(request):
         from .product_utils import fuzzy_match_product, calculate_similarity
         
         # Get sort parameter
-        sort_by = request.GET.get('sort', '-updated_at')
+        # Mặc định theo lần khách nhắn gần nhất: updated_at đổi cả khi hệ thống
+        # chạy lại trích xuất, nên "Mới nhất" cũ đưa lên đầu những người không
+        # hề nhắn gì thêm.
+        sort_by = request.GET.get('sort', '-conversation__last_message_at')
         # Validate sort parameter to prevent SQL injection
         allowed_sorts = [
+            '-conversation__last_message_at',
             '-updated_at', 'updated_at',  # Mới nhất / Cũ nhất
             '-created_at', 'created_at',
             'name', '-name',
             'phone', '-phone'
         ]
         if sort_by not in allowed_sorts:
-            sort_by = '-updated_at'
+            sort_by = '-conversation__last_message_at'
         
         # Base query with sorting
         customers = scope_queryset(Customer.objects.all(), request).order_by(sort_by)
@@ -49,10 +53,32 @@ def customer_list(request):
         if source:
             customers = customers.filter(source=source)
 
-        # Filter by phone presence
-        has_phone = request.GET.get('has_phone', '').strip().lower() in ('1', 'true', 'yes', 'on')
-        if has_phone:
+        # Lọc theo SĐT: tab "Có SĐT / Chưa có SĐT". has_phone=1 là tham số cũ
+        # (checkbox "Có SĐT"), giữ để link đã lưu không gãy.
+        phone_filter = request.GET.get('phone', '').strip()
+        if request.GET.get('has_phone', '').strip().lower() in ('1', 'true', 'yes', 'on'):
+            phone_filter = 'yes'
+        if phone_filter not in ('yes', 'no'):
+            phone_filter = ''
+        has_phone = phone_filter == 'yes'
+        if phone_filter == 'yes':
             customers = customers.exclude(phone__isnull=True).exclude(phone__exact='')
+        elif phone_filter == 'no':
+            customers = customers.filter(Q(phone__isnull=True) | Q(phone__exact=''))
+
+        # Lọc theo chủ đề nhu cầu — kết quả LLM đã lưu trên hồ sơ (need_topic),
+        # cùng nguồn với trang Báo cáo nên con số hai bên khớp nhau. Đếm và lọc
+        # bằng SQL, không phân loại lại khi mở trang.
+        from .need_topics import taxonomy_for, topic_counts
+        taxonomy = taxonomy_for(getattr(request, 'company', None))
+        topic_tabs, unclassified_count = topic_counts(
+            scope_queryset(Customer.objects.all(), request), taxonomy,
+        )
+        topic_filter = request.GET.get('topic', '').strip()
+        if topic_filter not in {t['code'] for t in topic_tabs}:
+            topic_filter = ''
+        if topic_filter:
+            customers = customers.filter(need_topic=topic_filter)
 
         # Filter by product interest presence
         has_interest = request.GET.get('has_interest', '').strip().lower() in ('1', 'true', 'yes', 'on')
@@ -112,6 +138,8 @@ def customer_list(request):
         paginator = Paginator(customers, 20) # 20 items per page
         page_number = request.GET.get('page')
         page_obj = paginator.get_page(page_number)
+        for customer in page_obj.object_list:
+            customer.need_topic_label = taxonomy.label(customer.need_topic)
         
         # Danh sách nguồn cho bộ lọc, trong phạm vi công ty. Trước đây đọc
         # Customer.objects.all() nên dropdown của một công ty liệt kê cả những
@@ -125,8 +153,9 @@ def customer_list(request):
         
         # Prepare sort options for template (avoid string comparison in template)
         sort_options = [
-            {'value': '-updated_at', 'label': 'Mới nhất', 'selected': sort_by == '-updated_at'},
-            {'value': 'updated_at', 'label': 'Cũ nhất', 'selected': sort_by == 'updated_at'},
+            {'value': '-conversation__last_message_at', 'label': 'Nhắn gần nhất', 'selected': sort_by == '-conversation__last_message_at'},
+            {'value': '-updated_at', 'label': 'Hồ sơ mới cập nhật', 'selected': sort_by == '-updated_at'},
+            {'value': 'updated_at', 'label': 'Hồ sơ cũ nhất', 'selected': sort_by == 'updated_at'},
             {'value': '-created_at', 'label': 'Ngày tạo (Mới)', 'selected': sort_by == '-created_at'},
             {'value': 'created_at', 'label': 'Ngày tạo (Cũ)', 'selected': sort_by == 'created_at'},
             {'value': 'name', 'label': 'Tên (A-Z)', 'selected': sort_by == 'name'},
@@ -141,10 +170,37 @@ def customer_list(request):
         # danh sách nhãn và trạng thái rỗng không lệch nhau. Trước đây ba chỗ
         # tự liệt kê lấy và cả ba đều quên mất bộ lọc theo sản phẩm.
         has_active_filters = bool(
-            query or source or has_phone or has_interest or product_search
+            query or source or phone_filter or has_interest or product_search or topic_filter
         )
 
+        # Cột "Dịch vụ quan tâm" chỉ có nghĩa khi workspace thực sự có dữ liệu
+        # đó. IRC không có một bản ghi nào, nên cột luôn là một hàng "Chưa có".
+        scoped = scope_queryset(Customer.objects.all(), request)
+        show_interest_column = (
+            scoped.filter(product_interests__isnull=False).exists()
+            or scoped.exclude(products_latest='').exists()
+        )
+
+        # Ba con số cho biết bảng này đầy đủ tới đâu: phần lớn người nhắn chỉ
+        # hỏi một câu rồi đi, nên "Tổng khách hàng" một mình làm người đọc báo
+        # cáo tưởng có chừng ấy khách gọi được.
+        from django.db.models import Count
+        coverage = scope_queryset(Customer.objects.all(), request).aggregate(
+            total=Count('id'),
+            phone=Count('id', filter=~Q(phone='')),
+            need=Count('id', filter=~Q(needs_latest='')),
+        )
+        coverage['no_phone'] = (coverage['total'] or 0) - (coverage['phone'] or 0)
+
         context = {
+            'coverage': coverage,
+            'phone_filter': phone_filter,
+            'topic_filter': topic_filter,
+            'topic_filter_label': next((t['label'] for t in topic_tabs if t['code'] == topic_filter), ''),
+            'topic_tabs': topic_tabs,
+            'top_topic_codes': [t['code'] for t in topic_tabs[:4]],
+            'unclassified_count': unclassified_count,
+            'show_interest_column': show_interest_column,
             'vocab': vocabulary_for(getattr(request, 'company', None)),
             'has_active_filters': has_active_filters,
             'extraction_backend': resolve_backend(),
@@ -180,10 +236,15 @@ def customer_detail(request, customer_id):
         # Get related info
         interested_products = customer.get_interested_products()
         
+        from .customer_summary import display
+        industry = (getattr(customer.company, 'industry', '') or '') if customer.company_id else ''
+
         context = {
             'customer': customer,
             'interested_products': interested_products,
             'conversation': customer.conversation,
+            'summary': display(customer.history_summary, industry),
+            'summary_customer': customer,
         }
         return render(request, 'core/customer_detail.html', context)
     except Http404:

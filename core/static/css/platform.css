@@ -3315,6 +3315,7 @@ body:not(.chat-dashboard-body) .container,
 }
 
 .sales-subtitle,
+.sales-hero .sales-subtitle, /* thắng rule #fff cũ ở trên — hero giờ nền trắng */
 .sc-eyebrow,
 .ld-eyebrow,
 .customer-list-page .hero-subtitle,

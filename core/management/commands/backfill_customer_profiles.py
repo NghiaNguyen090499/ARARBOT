@@ -30,6 +30,18 @@ class Command(BaseCommand):
             help='Chỉ lấy hội thoại có tin nhắn trong N ngày gần đây.',
         )
         parser.add_argument(
+            '--since',
+            help='Chỉ lấy hội thoại có tin nhắn từ thời điểm này (YYYY-MM-DD hoặc YYYY-MM-DDTHH:MM, giờ địa phương).',
+        )
+        parser.add_argument(
+            '--since-outage',
+            action='store_true',
+            help=(
+                'Chỉ lấy hội thoại từ lúc sự cố AI gần nhất bắt đầu (core/llm_health.py) — '
+                'đúng những hội thoại đã bị đọc bằng từ khoá. Dùng kèm --refresh.'
+            ),
+        )
+        parser.add_argument(
             '--limit',
             type=int,
             help='Dừng sau N hội thoại. Dùng để chạy thử trước khi quét cả kho.',
@@ -103,6 +115,29 @@ class Command(BaseCommand):
         if options['days']:
             cutoff = timezone.now() - timedelta(days=options['days'])
             conversations = conversations.filter(last_message_at__gte=cutoff)
+
+        since = None
+        if options['since_outage']:
+            from core.llm_health import last_outage_start
+            since = last_outage_start()
+            if since is None:
+                raise CommandError(
+                    'Không có sự cố AI nào được ghi nhận. Dùng --since YYYY-MM-DD để chọn mốc tay.'
+                )
+        elif options['since']:
+            from django.utils.dateparse import parse_date, parse_datetime
+            raw = options['since']
+            since = parse_datetime(raw) or (
+                timezone.datetime.combine(parse_date(raw), timezone.datetime.min.time())
+                if parse_date(raw) else None
+            )
+            if since is None:
+                raise CommandError(f'--since không đọc được: {raw!r}')
+            if timezone.is_naive(since):
+                since = timezone.make_aware(since, timezone.get_current_timezone())
+        if since is not None:
+            conversations = conversations.filter(last_message_at__gte=since)
+            self.stdout.write(f'Từ: {timezone.localtime(since):%H:%M %d/%m/%Y}')
 
         # Hội thoại không có tin nhắn nào thì không có gì để đọc.
         conversations = conversations.annotate(message_count=Count('id'))
@@ -207,6 +242,11 @@ class Command(BaseCommand):
             # dấu hiệu đáng tin hơn là đếm số lần gọi.
             if customer is not None and customer.updated_at >= run_started:
                 refreshed += 1
+            if customer is not None:
+                # Cùng việc tác vụ nền làm sau mỗi lượt đọc: nhu cầu đổi thì chủ đề
+                # phải được phân loại lại, nếu không trang hiện chủ đề của câu cũ.
+                from core.need_topics import classify_customer_safely
+                classify_customer_safely(customer)
             if sales_customer is not None:
                 applied += 1
             if lead is not None:
@@ -233,3 +273,7 @@ class Command(BaseCommand):
             self.stdout.write(f'Lead tạo mới     {leads}')
         if failures:
             self.stdout.write(self.style.ERROR(f'Lỗi              {failures}'))
+        if options['since_outage'] and not options['dry_run'] and not failures:
+            from core.llm_health import mark_outage_backfilled
+            mark_outage_backfilled()
+            self.stdout.write('Đã đánh dấu sự cố là đã đọc lại — dải nhắc trên giao diện sẽ tắt.')

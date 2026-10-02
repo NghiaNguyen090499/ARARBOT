@@ -42,8 +42,8 @@
     <link rel="stylesheet" href="{% static 'css/components.css' %}?v=20260709-asa2">
     <link rel="stylesheet" href="{% static 'css/toast.css' %}?v=20260709-asa2">
     {% block extra_css %}{% endblock %}
-    <link rel="stylesheet" href="{% static 'css/platform.css' %}?v=20260716-system1">
-    <link rel="stylesheet" href="{% static 'css/app-shell.css' %}?v=20260917-ws2">
+    <link rel="stylesheet" href="{% static 'css/platform.css' %}?v=20261002-report1">
+    <link rel="stylesheet" href="{% static 'css/app-shell.css' %}?v=20261002-llm1">
     <link rel="stylesheet" href="{% static 'css/page-system.css' %}?v=20260716-system1">
     <link rel="stylesheet" href="{% static 'css/workflow-pages.css' %}?v=20260715-chatfix2">
     <link rel="stylesheet" href="{% static 'css/production-system.css' %}?v=20260717-3">
@@ -125,8 +125,9 @@
                         <span class="app-nav-label">Khách hàng &amp; Sales</span>
                     </a>
                     <div class="app-subnav">
-                        <a href="{% url 'customer_list' %}" class="{% if '/customer' in request.path %}active{% endif %}">Khách hàng</a>
-                        <a href="{% url 'sales_dashboard' %}" class="{% if '/sales/' in request.path %}active{% endif %}">Bảng Sales</a>
+                        <a href="{% url 'sales_report' %}" class="{% if '/sales/report/' in request.path %}active{% endif %}">Báo cáo khách hàng</a>
+                        <a href="{% url 'customer_list' %}" class="{% if request.path|slice:':9' == '/customer' %}active{% endif %}">Khách hàng</a>
+                        <a href="{% url 'sales_dashboard' %}" class="{% if '/sales/' in request.path and '/sales/report/' not in request.path %}active{% endif %}">Bảng Sales</a>
                     </div>
                 </div>
 
@@ -222,6 +223,20 @@
             </header>
 
             <main id="main-content" class="app-content">
+                {% if llm_health.degraded %}
+                {% comment %} Sự cố 30/09–02/10/2026 kéo dài hai ngày rưỡi vì lỗi chỉ nằm
+                   trong log. Dải này hiện trên mọi trang cho tới khi AI gọi được lại. {% endcomment %}
+                <div class="llm-alert is-error" role="alert">
+                    <strong>AI đọc hội thoại đang lỗi{% if llm_health.since %} từ {{ llm_health.since|date:"H:i d/m" }}{% endif %}:</strong>
+                    {{ llm_health.reason }}. Hồ sơ khách mới chỉ bắt được SĐT và tên; nhu cầu và chủ đề sẽ thiếu cho tới khi khắc phục.
+                    {% if user.is_superuser %}<span class="llm-alert-hint">Kiểm tra số dư tài khoản OpenRouter (trang Credits, không phải hạn mức của khoá).</span>{% else %}<span class="llm-alert-hint">Hãy báo quản trị viên.</span>{% endif %}
+                </div>
+                {% elif llm_health.recovered_outage %}
+                <div class="llm-alert is-warning" role="status">
+                    <strong>AI đã hoạt động lại.</strong> Các hội thoại từ {{ llm_health.recovered_outage.start|date:"H:i d/m" }} đến {{ llm_health.recovered_outage.end|date:"H:i d/m" }} mới chỉ được đọc bằng từ khoá ({{ llm_health.recovered_outage.reason }}).
+                    <span class="llm-alert-hint">Đọc lại: <code>manage.py backfill_customer_profiles --since-outage --refresh</code></span>
+                </div>
+                {% endif %}
                 {% block content %}{% endblock %}
             </main>
         </div>

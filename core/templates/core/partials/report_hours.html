@@ -1,0 +1,21 @@
+<h2>Khách nhắn vào giờ nào</h2>
+<p class="rp-sub">{{ hours.total }} tin khách gửi trong kỳ, theo giờ trong ngày. Phần nhạt là ngoài giờ {{ business_hours.0 }}h–{{ business_hours.1 }}h — <b>{{ hours.off_hours_pct|floatformat:0 }}%</b> tổng số tin{% if hours.busiest %}; đông nhất lúc {{ hours.busiest.hour }}h{% endif %}.</p>
+{% if hours.total %}
+<div class="rp-legend" aria-hidden="true">
+    <span><i style="background: var(--rp-main)"></i>Trong giờ làm</span>
+    <span><i style="background: var(--rp-tint)"></i>Ngoài giờ</span>
+</div>
+<div class="rp-columns" role="img" aria-label="Biểu đồ số tin khách gửi theo giờ; {{ hours.off_hours_pct|floatformat:0 }}% ngoài giờ làm việc">
+    {% for h in hours.hours %}
+    <div class="rp-col{% if not h.business %} off{% endif %}" tabindex="0">
+        <div class="rp-col-tip">{{ h.hour }}h–{{ h.hour|add:1 }}h · {{ h.count }} tin</div>
+        <div class="rp-col-stack">{% if h.count %}<span class="a" style="height: {{ h.pct|stringformat:'s' }}%"></span>{% endif %}</div>
+    </div>
+    {% endfor %}
+</div>
+<div class="rp-axis" aria-hidden="true">
+    {% for h in hours.hours %}<span{% if h.hour|divisibleby:3 %}{% else %} class="skip"{% endif %}>{{ h.hour }}h</span>{% endfor %}
+</div>
+{% else %}
+<div class="rp-empty">Chưa có tin nhắn nào trong kỳ.</div>
+{% endif %}

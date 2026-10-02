@@ -585,3 +585,17 @@
         margin-left: 0;
     }
 }
+
+/* Cảnh báo AI lỗi (core/llm_health.py) — hiện trên mọi trang khi cần. */
+.llm-alert {
+    margin: 0 0 1rem;
+    padding: .7rem 1rem;
+    border-radius: 10px;
+    font-size: .86rem;
+    line-height: 1.5;
+    color: #152337;
+}
+.llm-alert.is-error { background: #fdecea; border: 1px solid #f1b8b3; }
+.llm-alert.is-warning { background: #fff7e8; border: 1px solid #e9c27a; }
+.llm-alert-hint { display: block; margin-top: .2rem; color: #627187; }
+.llm-alert code { font-size: .8rem; background: rgba(255,255,255,.7); padding: .05rem .3rem; border-radius: 4px; }

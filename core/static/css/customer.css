@@ -86,9 +86,36 @@
 
     .customer-list-page .hero-subtitle {
         color: var(--muted);
-        max-width: 520px;
+        max-width: 640px;
         font-size: 0.95rem;
+        line-height: 1.55;
     }
+
+    .customer-list-page .hero-subtitle a { color: var(--accent); font-weight: 600; }
+
+    .customer-list-page .hero-coverage {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin-top: 0.8rem;
+    }
+
+    .customer-list-page .coverage-item {
+        display: inline-flex;
+        align-items: baseline;
+        gap: 0.3rem;
+        padding: 0.35rem 0.7rem;
+        border-radius: 999px;
+        border: 1px solid var(--border, #dce4eb);
+        background: #fff;
+        font-size: 0.82rem;
+        color: var(--text, #152337);
+        text-decoration: none;
+    }
+
+    .customer-list-page a.coverage-item:hover { border-color: var(--accent); }
+    .customer-list-page .coverage-item.active { border-color: var(--accent); background: rgba(22, 98, 93, 0.08); }
+    .customer-list-page .coverage-item span { color: var(--muted); }
 
     .customer-list-page .hero-stat {
         min-width: 220px;

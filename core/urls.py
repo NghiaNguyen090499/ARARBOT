@@ -169,6 +169,7 @@ urlpatterns = [
     path('api_dashboard/product-names/', views.api_product_names, name='api_product_names'),
     # Sales Dashboard
     path('sales/', sales_views.sales_dashboard, name='sales_dashboard'),
+    path('sales/report/', sales_views.sales_report, name='sales_report'),
     path('sales/customer/<uuid:customer_id>/', sales_views.sales_customer_detail, name='sales_customer_detail'),
     path('sales/lead/<uuid:lead_id>/', sales_views.sales_lead_detail, name='sales_lead_detail'),
     path('sales/export-csv/', sales_views.sales_export_csv, name='sales_export_csv'),

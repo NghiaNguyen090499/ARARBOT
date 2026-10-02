@@ -219,6 +219,35 @@ class Customer(models.Model):
     address_collected_at = models.DateTimeField(null=True, blank=True)
     full_db_at = models.DateTimeField(null=True, blank=True)
     sales_qualified_at = models.DateTimeField(null=True, blank=True)
+
+    # Chủ đề của needs_latest, do LLM xếp vào bộ chủ đề của công ty
+    # (core/need_topics.py). Lưu lại thay vì phân loại mỗi lần mở trang: trang
+    # Khách hàng đếm và lọc theo chủ đề bằng SQL, và số liệu không tự đổi giữa
+    # hai lần mở báo cáo.
+    need_topic = models.CharField(max_length=50, blank=True, db_index=True)
+    body_region = models.CharField(max_length=50, blank=True)
+    need_topic_source = models.CharField(
+        max_length=10, blank=True,
+        help_text="'llm' hoặc 'rules' (dự phòng khi gọi mô hình lỗi — sẽ được phân loại lại)",
+    )
+    need_topic_hash = models.CharField(
+        max_length=16, blank=True,
+        help_text='Băm của needs_latest + bộ chủ đề lúc phân loại; lệch nghĩa là phải phân loại lại',
+    )
+    need_topic_at = models.DateTimeField(null=True, blank=True)
+
+    # Tóm tắt lịch sử khách (core/customer_summary.py): bản hiện hành, viết
+    # cuốn chiếu — mỗi lượt mô hình nhận bản cũ + tin nhắn mới kể từ
+    # history_summary_until, nên hội thoại dài vài tháng không mất phần đầu.
+    # Các bản cũ nằm ở CustomerSummarySnapshot.
+    history_summary = models.JSONField(default=dict, blank=True)
+    history_summary_at = models.DateTimeField(null=True, blank=True)
+    history_summary_until = models.DateTimeField(
+        null=True, blank=True,
+        help_text='Mốc tin nhắn cuối cùng đã được đưa vào bản tóm tắt',
+    )
+    history_summary_messages = models.PositiveIntegerField(default=0)
+
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     
@@ -238,6 +267,7 @@ class Customer(models.Model):
         verbose_name_plural = 'Khách hàng'
         indexes = [
             models.Index(fields=['company', '-updated_at']),
+            models.Index(fields=['company', 'need_topic'], name='core_cust_company_topic_idx'),
         ]
 
     def save(self, *args, **kwargs):
@@ -331,6 +361,31 @@ class Customer(models.Model):
         """
         from .product_sync_service import sync_customer_products
         return sync_customer_products(self, force_update=force_update)
+
+
+
+class CustomerSummarySnapshot(models.Model):
+    """
+    Một phiên bản tóm tắt lịch sử khách, để truy được bản nào dựa trên đoạn
+    chat nào. Bản hiện hành nằm ngay trên Customer cho trang đọc nhanh.
+    """
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    customer = models.ForeignKey(
+        Customer, on_delete=models.CASCADE, related_name='summary_snapshots',
+    )
+    data = models.JSONField(default=dict)
+    until = models.DateTimeField(null=True, blank=True,
+                                 help_text='Tin nhắn cuối cùng có trong bản này')
+    messages_added = models.PositiveIntegerField(default=0)
+    model = models.CharField(max_length=120, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        indexes = [models.Index(fields=['customer', '-created_at'], name='core_custsum_cust_created_idx')]
+
+    def __str__(self):
+        return f'Tóm tắt {self.customer_id} @ {self.created_at:%Y-%m-%d %H:%M}'
 
 
 class ApiToken(models.Model):

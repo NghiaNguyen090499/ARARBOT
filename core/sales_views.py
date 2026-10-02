@@ -10,12 +10,12 @@ from django.shortcuts import render, get_object_or_404
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_http_methods
 from django.core.paginator import Paginator
-from django.db.models import Q, Count, F, Sum
+from django.db.models import Q, Count, F, OuterRef, Subquery, Sum
 from django.utils import timezone
 from datetime import timedelta
 
 from .company_scope import company_required, request_scope, scope_queryset
-from .permissions import require_sales_write
+from .permissions import can_write_sales, require_sales_write
 from .sales_models import SalesCustomer, SalesLead, SalesActivity, PriceQuote, SalesProductInterest
 from .utils import format_local_datetime
 
@@ -97,6 +97,154 @@ def _customer_activity_range_filter(start=None, end=None):
     if end:
         filters &= Q(last_contact_at__lte=end) | Q(last_contact_at__isnull=True, created_at__lte=end)
     return filters
+
+
+# Hàng "Cần gọi lại" trên đầu Bảng Sales: đủ để biết việc tiếp theo mà không
+# biến thành một bảng thứ ba.
+CALL_QUEUE_LIMIT = 12
+
+
+def _profile_needs(request, conversation_ids=(), phones=()):
+    """
+    Nhu cầu khách đọc được từ hội thoại (Customer.needs_latest) kèm chủ đề LLM
+    đã phân loại sẵn, tra theo hội thoại rồi theo SĐT.
+
+    Lead/khách Sales tự sinh từ chat gần như luôn để trống
+    ``product_interest_text``/``customer_need_detail`` — nhu cầu thật nằm ở hồ
+    sơ khách của hội thoại. Không tra sang đó thì mọi thẻ đều ghi "Chưa rõ nhu
+    cầu" (IRC: 614/614 lead).
+    """
+    from .models import Customer
+
+    conversation_ids = [c for c in conversation_ids if c]
+    phones = [p for p in phones if p]
+    if not conversation_ids and not phones:
+        return {}, {}
+    rows = (
+        scope_queryset(Customer.objects.all(), request)
+        .filter(Q(conversation_id__in=conversation_ids) | Q(phone__in=phones))
+        .order_by('updated_at')
+        .values_list('conversation_id', 'phone', 'needs_latest', 'need_topic', 'history_summary')
+    )
+    by_conversation, by_phone = {}, {}
+    for conversation_id, phone, needs, topic, summary in rows:
+        # Hồ sơ có tóm tắt mà chưa có câu nhu cầu vẫn đáng hiện.
+        if not needs and not summary:
+            continue
+        # order_by tăng dần: hồ sơ cập nhật sau cùng thắng.
+        entry = (needs, topic, summary or {})
+        by_conversation[conversation_id] = entry
+        if phone:
+            by_phone[phone] = entry
+    return by_conversation, by_phone
+
+
+def _queue_summary(summary):
+    """Tổng quan + mức sẵn sàng cho một dòng trong hàng gọi lại."""
+    from .customer_summary import READINESS
+
+    if not summary or not summary.get('overview'):
+        return None
+    label, css = READINESS.get(summary.get('readiness'), READINESS['chua_ro'])
+    return {
+        'overview': summary['overview'],
+        'next_step': summary.get('next_step', ''),
+        'readiness': summary.get('readiness'),
+        'readiness_label': label,
+        'readiness_class': css,
+    }
+
+
+def _topic(code, taxonomy):
+    return {'code': code, 'label': taxonomy.label(code)} if code else None
+
+
+def _attach_lead_needs(request, leads, taxonomy):
+    leads = list(leads)
+    by_conversation, by_phone = _profile_needs(
+        request,
+        [l.conversation_id for l in leads],
+        [l.customer.phone for l in leads],
+    )
+    for l in leads:
+        profile_need, topic, summary = (
+            by_conversation.get(l.conversation_id) or by_phone.get(l.customer.phone) or ('', '', {})
+        )
+        l.summary = _queue_summary(summary)
+        l.need_text = l.product_interest_text or l.customer_need_detail or profile_need
+        # Chủ đề chỉ đúng cho câu đã được phân loại; câu sales tự gõ vào lead thì
+        # không gắn nhãn của một câu khác.
+        l.need_topic = _topic(topic, taxonomy) if l.need_text == profile_need else None
+    return leads
+
+
+def _attach_customer_needs(request, customers, taxonomy):
+    customers = list(customers)
+    _, by_phone = _profile_needs(request, phones=[c.phone for c in customers])
+    for c in customers:
+        profile_need, topic, _summary = by_phone.get(c.phone) or ('', '', {})
+        c.need_text = c.intent_detail_latest or c.product_interest_latest or profile_need
+        c.need_topic = _topic(topic, taxonomy) if c.need_text == profile_need else None
+    return customers
+
+
+def _conversation_profile(request, conversation_ids=(), phones=()):
+    """
+    Hồ sơ hội thoại (Customer) của một khách Sales — nơi có tóm tắt lịch sử.
+    Ưu tiên hồ sơ đã có tóm tắt mới nhất; tra theo hội thoại rồi theo SĐT.
+    """
+    from .models import Customer
+
+    conversation_ids = [c for c in conversation_ids if c]
+    phones = [p for p in phones if p]
+    if not conversation_ids and not phones:
+        return None
+    return (
+        scope_queryset(Customer.objects.select_related('conversation', 'company'), request)
+        .filter(Q(conversation_id__in=conversation_ids) | Q(phone__in=phones))
+        .order_by(F('history_summary_at').desc(nulls_last=True), '-updated_at')
+        .first()
+    )
+
+
+def _summary_context(profile, industry):
+    from .customer_summary import display
+
+    return {
+        'summary_customer': profile,
+        'summary': display(profile.history_summary, industry) if profile else None,
+    }
+
+
+def _call_queue(active_leads, now, today_end):
+    """
+    Một danh sách gọi duy nhất, theo thứ tự cần xử lý: quá hẹn → hẹn hôm nay →
+    chưa gọi lần nào (mới nhất trước, vì người vừa nhắn là người dễ nghe máy
+    nhất). Thay cho bốn lane cũ — với IRC ba lane luôn trống và lane còn lại
+    lặp đúng nội dung của bảng Cơ hội.
+    """
+    overdue = list(active_leads.filter(next_follow_up__lt=now).order_by('next_follow_up')[:CALL_QUEUE_LIMIT])
+    for l in overdue:
+        l.queue_reason = 'overdue'
+    queue = overdue
+    if len(queue) < CALL_QUEUE_LIMIT:
+        today = list(
+            active_leads.filter(next_follow_up__gte=now, next_follow_up__lt=today_end)
+            .order_by('next_follow_up')[:CALL_QUEUE_LIMIT - len(queue)]
+        )
+        for l in today:
+            l.queue_reason = 'today'
+        queue += today
+    if len(queue) < CALL_QUEUE_LIMIT:
+        fresh = list(
+            active_leads.filter(status='new')
+            .filter(Q(next_follow_up__isnull=True) | Q(next_follow_up__gte=today_end))
+            .order_by('-created_at')[:CALL_QUEUE_LIMIT - len(queue)]
+        )
+        for l in fresh:
+            l.queue_reason = 'new'
+        queue += fresh
+    return queue
 
 
 @login_required
@@ -198,7 +346,9 @@ def sales_dashboard(request):
     new_customers_7d = customers_all.filter(created_at__gte=week_ago).count()
 
     # === CUSTOMERS LIST ===
+    latest_lead = SalesLead.objects.filter(customer=OuterRef('pk')).order_by('-updated_at')
     customers_qs = customers_base.annotate(
+        latest_lead_status=Subquery(latest_lead.values('status')[:1]),
         leads_count=Count('leads'),
         open_leads_total=Count('leads', filter=Q(
             leads__status__in=('new', 'contacted', 'qualified', 'proposal', 'negotiation', 'deposit')
@@ -240,6 +390,9 @@ def sales_dashboard(request):
     paginator = Paginator(customers_qs, 20)
     page_number = request.GET.get('page', 1)
     page_obj = paginator.get_page(page_number)
+    from .need_topics import taxonomy_for
+    taxonomy = taxonomy_for(request.company)
+    page_obj.object_list = _attach_customer_needs(request, page_obj.object_list, taxonomy)
 
     # === LEADS LIST (filtered) ===
     leads_qs = leads_base.select_related('customer', 'product').order_by('-updated_at')
@@ -259,6 +412,7 @@ def sales_dashboard(request):
 
     leads_paginator = Paginator(leads_qs, 20)
     leads_page = leads_paginator.get_page(request.GET.get('leads_page', 1))
+    leads_page.object_list = _attach_lead_needs(request, leads_page.object_list, taxonomy)
 
     # === WORKSPACE TASKS ===
     now = timezone.now()
@@ -321,6 +475,8 @@ def sales_dashboard(request):
         'no_followup': task_counts['no_followup'] or 0,
     }
 
+    call_queue = _attach_lead_needs(request, _call_queue(active_leads, now, today_end), taxonomy)
+
     # Khách chưa có số là khách sales không gọi được. Đây là con số quyết định
     # chất lượng cả bảng, nhưng trang cũ không hiện ở đâu cả.
     customers_without_phone = customers_base.filter(phone='').count()
@@ -339,6 +495,12 @@ def sales_dashboard(request):
     total_leads_month = month_stats['total_month'] or 0
     conversion_rate = round((won_this_month / total_leads_month * 100), 1) if total_leads_month > 0 else 0
     revenue_month = month_stats['revenue_month'] or 0
+
+    # Chưa lead nào rời trạng thái "Mới" nghĩa là nhân viên chưa dùng pipeline
+    # trên hệ thống (IRC: 614/614 lead "Mới"). Khi đó "Tỷ lệ chốt 0%" và
+    # "Doanh thu 0đ" không đo gì cả nhưng đọc như kết quả kinh doanh tệ — ẩn
+    # đi và nói rõ lý do thay vì in số 0.
+    pipeline_started = leads_all.exclude(status='new').exists()
 
     # Từ vựng theo ngành: tiêu đề cột "SP quan tâm" vô nghĩa với một phòng khám.
     from .profile_extraction import resolve_backend
@@ -364,6 +526,7 @@ def sales_dashboard(request):
         'hot_leads_list': hot_leads_list,
         'workspace_counts': workspace_counts,
         # KPI
+        'pipeline_started': pipeline_started,
         'conversion_rate': conversion_rate,
         'revenue_month': revenue_month,
         'won_this_month': won_this_month,
@@ -376,7 +539,9 @@ def sales_dashboard(request):
         # Nhãn tiếng Việt cho dải "Đang lọc". Hiện thẳng mã ('negotiation',
         # 'buy_new') là đúng cái lỗi vừa sửa ở cột Ý định, chỉ đổi chỗ.
         'status_filter_label': dict(SalesLead.STATUS_CHOICES).get(status_filter, status_filter),
-        'need_filter_label': dict(SalesLead.NEED_TYPE_CHOICES).get(need_filter, need_filter),
+        'need_filter_label': dict(
+            vocabulary_for(request.company).get('lead_need_types') or SalesLead.NEED_TYPE_CHOICES
+        ).get(need_filter, dict(SalesLead.NEED_TYPE_CHOICES).get(need_filter, need_filter)),
         'source_filter_label': dict(SalesCustomer.SOURCE_CHOICES).get(source_filter, source_filter),
         'has_active_filters': bool(
             search_query or status_filter or need_filter or source_filter
@@ -389,7 +554,10 @@ def sales_dashboard(request):
         'date_from': date_from,
         'date_to': date_to,
         'status_choices': SalesLead.STATUS_CHOICES,
-        'need_choices': SalesLead.NEED_TYPE_CHOICES,
+        'need_choices': vocabulary_for(request.company).get('lead_need_types') or SalesLead.NEED_TYPE_CHOICES,
+        'status_labels': dict(SalesLead.STATUS_CHOICES),
+        'call_queue': call_queue,
+        'can_write': can_write_sales(request.user, request_scope(request)[0]),
         'source_choices': SalesCustomer.SOURCE_CHOICES,
         # Không có URL mặc định cứng ở đây. Trước đây chỗ này rơi về một
         # spreadsheet cụ thể của bản triển khai gốc, nên trên tenant khác nút
@@ -574,7 +742,14 @@ def sales_customer_detail(request, customer_id):
     fields = profile_fields(customer, vocab)
     empty_count = sum(1 for field in fields if field['empty'])
 
+    profile = _conversation_profile(
+        request,
+        list(customer.leads.exclude(conversation__isnull=True).values_list('conversation_id', flat=True)),
+        [customer.phone],
+    )
+
     context = {
+        **_summary_context(profile, vocab.get('industry', '')),
         'customer': customer,
         'vocab': vocab,
         'profile_fields': fields,
@@ -626,7 +801,11 @@ def sales_lead_detail(request, lead_id):
         lead=lead
     ).select_related('product', 'product_config').order_by('-created_at')
 
+    from .sales_profile_fields import vocabulary_for
+    profile = _conversation_profile(request, [lead.conversation_id], [lead.customer.phone])
+
     context = {
+        **_summary_context(profile, vocabulary_for(request.company).get('industry', '')),
         'lead': lead,
         'customer': lead.customer,
         'activities': activities,
@@ -1084,3 +1263,84 @@ def _get_ref_price_text(customer):
 
     items = [f"{p.rom}: {p.get_price_display()}" for p in prices[:5]]
     return '\n'.join(items)
+
+
+@login_required
+@company_required
+@require_http_methods(["GET"])
+def sales_report(request):
+    """
+    Báo cáo khách hàng theo kỳ, viết để đưa cho chủ doanh nghiệp đọc.
+    URL: /sales/report/  (?format=csv tải danh sách khách để lại SĐT trong kỳ)
+    """
+    from .customer_report import PERIOD_CHOICES, build_report, resolve_period
+    from .sales_profile_fields import vocabulary_for
+
+    period = resolve_period(request.GET)
+
+    if request.GET.get('format') == 'csv':
+        return _sales_report_csv(request, period)
+
+    context = build_report(request, period, request.company)
+    context.update({
+        'vocab': vocabulary_for(request.company),
+        'period_choices': PERIOD_CHOICES,
+        'generated_at': timezone.localtime(),
+    })
+    return render(request, 'core/sales_report.html', context)
+
+
+def _sales_report_csv(request, period):
+    """Toàn bộ khách để lại SĐT trong kỳ — không cắt như bảng trên trang."""
+    import csv
+    from django.http import HttpResponse
+    from .models import Customer, Conversation
+
+    start, end = period.bounds()
+    conversations = scope_queryset(Conversation.objects.all(), request).filter(
+        created_at__gte=start, created_at__lt=end,
+    )
+    customers = (
+        scope_queryset(Customer.objects.all(), request)
+        .filter(conversation__in=conversations)
+        .exclude(phone='')
+        .select_related('conversation')
+        .order_by('-conversation__created_at')
+    )
+    status_labels = dict(SalesLead.STATUS_CHOICES)
+    status_by_phone = dict(
+        scope_queryset(SalesLead.objects.all(), request)
+        .filter(customer__phone__in=customers.values('phone'))
+        .order_by('updated_at')
+        .values_list('customer__phone', 'status')
+    )
+
+    response = HttpResponse(content_type='text/csv; charset=utf-8')
+    filename = f'khach-de-lai-sdt_{period.start:%Y%m%d}-{period.end:%Y%m%d}.csv'
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    # BOM để Excel trên Windows mở đúng tiếng Việt thay vì ra ký tự rác.
+    response.write('﻿')
+    writer = csv.writer(response)
+    writer.writerow(['Ngày nhắn đầu', 'Tên', 'SĐT', 'Nhu cầu', 'Địa chỉ', 'Trạng thái'])
+    for c in customers.iterator():
+        status = status_by_phone.get(c.phone)
+        writer.writerow([_csv_cell(v) for v in (
+            format_local_datetime(c.conversation.created_at, '%d/%m/%Y %H:%M'),
+            c.name,
+            c.phone,
+            c.needs_latest,
+            c.address,
+            status_labels.get(status, status) if status else 'Chưa có cơ hội',
+        )])
+    return response
+
+
+def _csv_cell(value):
+    """
+    Tên và nhu cầu là chữ khách tự gõ. Ô bắt đầu bằng = + - @ bị Excel chạy
+    như công thức, nên chèn dấu nháy để nó chỉ là chữ.
+    """
+    value = '' if value is None else str(value)
+    if value[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        return "'" + value
+    return value

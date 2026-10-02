@@ -584,8 +584,11 @@ def _post_with_retry(api_url, payload, headers, timeout, model):
     """POST kèm thử lại cho những lỗi tự hết theo thời gian. ``None`` nếu bỏ cuộc."""
     import time
 
+    from . import llm_health
+
     attempts = int(getattr(settings, 'PROFILE_EXTRACTION_RETRY_ATTEMPTS', 3))
     attempts = max(0, min(attempts, len(RETRY_BACKOFF_SECONDS)))
+    last_status, last_detail = None, ''
 
     for attempt in range(attempts + 1):
         try:
@@ -596,14 +599,17 @@ def _post_with_retry(api_url, payload, headers, timeout, model):
                 model, attempt + 1, exc_info=True,
             )
             response = None
+            last_status, last_detail = None, 'connection error'
         else:
             if response.status_code < 400:
                 return response
+            last_status, last_detail = response.status_code, response.text[:300]
             if response.status_code not in RETRYABLE_STATUS:
                 logger.warning(
                     'Endpoint trích xuất hồ sơ trả %s (model=%s): %s',
                     response.status_code, model, response.text[:300],
                 )
+                llm_health.record_failure(last_status, last_detail)
                 return None
 
         if attempt >= attempts:
@@ -616,14 +622,16 @@ def _post_with_retry(api_url, payload, headers, timeout, model):
         time.sleep(delay)
 
     logger.warning(
-        'Bỏ qua trích xuất sau %s lần thử (model=%s)', attempts + 1, model,
+        'Bỏ qua trích xuất sau %s lần thử (model=%s, lỗi cuối %s): %s',
+        attempts + 1, model, last_status, last_detail[:200],
     )
+    llm_health.record_failure(last_status, last_detail)
     return None
 
 
-def extract_with_openai(transcript):
+def call_openai_json(system_prompt, user_content, schema_name, schema, max_tokens=800):
     """
-    Đọc transcript qua một endpoint **OpenAI-compatible**.
+    Một lượt gọi endpoint **OpenAI-compatible** trả về JSON đúng ``schema``.
 
     Cố ý không buộc vào một nhà cung cấp nào: cùng một hình dạng request chạy
     được với OpenRouter (mặc định), OpenAI, Groq, DeepSeek, endpoint tương thích
@@ -635,14 +643,17 @@ def extract_with_openai(transcript):
     việc đọc ảnh (``core/image_extraction.py``), và một phụ thuộc mới cho một
     lượt POST là cái giá không đáng trả.
 
-    Trả ``None`` khi chưa cấu hình hoặc khi gọi lỗi - nơi gọi sẽ dùng kết quả
-    quy tắc, chứ không để cả tác vụ chết theo.
+    Dùng chung cho trích xuất hồ sơ và phân loại chủ đề nhu cầu
+    (``core/need_topics.py``), để cả hai cùng đi qua một hàng rào SSRF, một
+    chính sách thử lại và một cách gỡ nội dung trả về.
+
+    Trả ``None`` khi chưa cấu hình hoặc khi gọi lỗi.
     """
     api_key = openai_api_key()
     if not api_key:
         logger.warning(
-            'PROFILE_EXTRACTION_BACKEND=openai nhưng thiếu PROFILE_EXTRACTION_API_KEY '
-            '(và cả OPENROUTER_API_KEY)'
+            'Gọi LLM (%s) nhưng thiếu PROFILE_EXTRACTION_API_KEY (và cả OPENROUTER_API_KEY)',
+            schema_name,
         )
         return None
 
@@ -660,26 +671,22 @@ def extract_with_openai(transcript):
         allowed_hosts=allowed_hosts or None,
     )
     if not ok_url:
-        logger.warning('Chặn URL trích xuất hồ sơ: %s (%s)', api_url, reason)
+        logger.warning('Chặn URL gọi LLM: %s (%s)', api_url, reason)
         return None
 
     payload = {
         'model': model,
         'messages': [
-            {'role': 'system', 'content': EXTRACTION_SYSTEM_PROMPT},
-            {'role': 'user', 'content': transcript},
+            {'role': 'system', 'content': system_prompt},
+            {'role': 'user', 'content': user_content},
         ],
-        # Đây là việc đọc và chép lại, không phải viết. Nhiệt độ 0 để cùng một
-        # hội thoại chạy lại hai lần không ra hai hồ sơ khác nhau.
+        # Đây là việc đọc và xếp loại, không phải viết. Nhiệt độ 0 để cùng một
+        # đầu vào chạy lại hai lần không ra hai kết quả khác nhau.
         'temperature': 0,
-        'max_tokens': 800,
+        'max_tokens': max_tokens,
         'response_format': {
             'type': 'json_schema',
-            'json_schema': {
-                'name': 'customer_profile',
-                'strict': True,
-                'schema': PROFILE_JSON_SCHEMA,
-            },
+            'json_schema': {'name': schema_name, 'strict': True, 'schema': schema},
         },
     }
     headers = {
@@ -704,15 +711,35 @@ def extract_with_openai(transcript):
         data = parse_json_object(str(content or ''))
     except (ValueError, KeyError, IndexError, TypeError):
         logger.warning(
-            'Endpoint trích xuất hồ sơ trả nội dung không đọc được (model=%s)',
-            model, exc_info=True,
+            'LLM trả nội dung không đọc được (%s, model=%s)', schema_name, model, exc_info=True,
         )
         return None
 
     if not isinstance(data, dict):
-        logger.warning('Hồ sơ trích xuất không phải JSON object (model=%s)', model)
+        logger.warning('LLM trả về không phải JSON object (%s, model=%s)', schema_name, model)
         return None
+    from . import llm_health
+    llm_health.record_success()
+    return data
 
+
+def current_model():
+    """Tên mô hình đang cấu hình — để ghi kèm kết quả cho truy vết."""
+    return str(getattr(settings, 'PROFILE_EXTRACTION_MODEL', '') or '').strip() or DEFAULT_OPENAI_MODEL
+
+
+def extract_with_openai(transcript):
+    """
+    Đọc transcript qua endpoint OpenAI-compatible (xem ``call_openai_json``).
+
+    Trả ``None`` khi chưa cấu hình hoặc khi gọi lỗi - nơi gọi sẽ dùng kết quả
+    quy tắc, chứ không để cả tác vụ chết theo.
+    """
+    data = call_openai_json(
+        EXTRACTION_SYSTEM_PROMPT, transcript, 'customer_profile', PROFILE_JSON_SCHEMA,
+    )
+    if data is None:
+        return None
     return _profile_from_payload(data, 'openai')
 
 

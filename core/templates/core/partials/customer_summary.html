@@ -1,0 +1,31 @@
+{% comment %} Khối tóm tắt lịch sử khách (core/customer_summary.py). Cần: summary (dict từ
+   customer_summary.display), summary_customer (Customer). {% endcomment %}
+<section class="cs-card" aria-labelledby="csTitle">
+    <div class="cs-head">
+        <h2 id="csTitle">Tóm tắt lịch sử khách</h2>
+        {% if summary %}<span class="cs-ready {{ summary.readiness_class }}" title="{{ summary.readiness_reason }}">{{ summary.readiness_label }}</span>{% endif %}
+    </div>
+    {% if summary %}
+    <p class="cs-overview">{{ summary.overview }}</p>
+    <dl class="cs-rows">
+        {% for row in summary.rows %}
+        <div class="cs-row">
+            <dt>{{ row.label }}</dt>
+            <dd>{% if row.entries %}<ul>{% for item in row.entries %}<li>{{ item }}</li>{% endfor %}</ul>{% else %}{{ row.text }}{% endif %}</dd>
+        </div>
+        {% endfor %}
+    </dl>
+    {% if summary.next_step %}<p class="cs-next"><b>Bước tiếp theo:</b> {{ summary.next_step }}</p>{% endif %}
+    <p class="cs-meta">
+        AI tóm tắt từ {{ summary_customer.history_summary_messages }} tin nhắn{% if summary_customer.history_summary_until %}, tới tin lúc {{ summary_customer.history_summary_until|date:"H:i d/m/Y" }}{% endif %}.
+        Chỉ ghi điều có trong chat — đối chiếu
+        {% if summary_customer.conversation.session_id %}<a href="{% url 'conversation_detail' summary_customer.conversation.session_id %}">hội thoại gốc</a>{% else %}hội thoại gốc{% endif %}
+        trước khi báo giá hay chốt lịch.
+    </p>
+    {% else %}
+    <p class="cs-empty">
+        {% if summary_customer %}Chưa có tóm tắt — hội thoại còn ngắn (dưới 3 tin) hoặc đang chờ hệ thống đọc. {% if summary_customer.needs_latest %}Nhu cầu gần nhất: “{{ summary_customer.needs_latest }}”.{% endif %}
+        {% else %}Chưa tìm thấy hội thoại của khách này trên hệ thống, nên chưa có gì để tóm tắt.{% endif %}
+    </p>
+    {% endif %}
+</section>

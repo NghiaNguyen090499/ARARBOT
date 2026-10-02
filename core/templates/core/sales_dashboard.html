@@ -1,10 +1,11 @@
 {% extends 'core/base.html' %}
 {% load static sales_extras %}
 
-{% block title %}Sales Dashboard{% endblock %}
+{% block title %}Bảng Sales{% endblock %}
 {% block topbar_title %}Bảng Sales{% endblock %}
 
 {% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/crm.css' %}?v=20261002-2">
 <style>
     .sales-container {
         max-width: 1440px;
@@ -62,6 +63,10 @@
         grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
         gap: 0.72rem;
     }
+    .stat-card--note { grid-column: span 2; border-style: dashed; }
+    .stat-card--note .stat-sub { font-size: 0.78rem; line-height: 1.5; margin-top: 0.3rem; }
+    @media (max-width: 640px) { .stat-card--note { grid-column: 1 / -1; } }
+    .export-btn.export-btn--report { background: #ffffff; color: #114473; border-color: #ffffff; }
     .stat-card {
         border-radius: 0.85rem;
         padding: 0.85rem 0.95rem;
@@ -492,8 +497,7 @@
         letter-spacing: -0.02em;
     }
     .sales-subtitle {
-        max-width: 64ch;
-        color: rgba(237, 244, 251, 0.86);
+        max-width: 78ch;
     }
     .sales-hero-actions {
         display: flex;
@@ -784,6 +788,8 @@
     }
     .workspace-meta-card.is-warning .workspace-meta-count { color: #a33430; }
 
+    .pipeline-item.is-zero { opacity: .55; }
+    .crm .tab-bar { margin: .2rem 0 .6rem; }
     .pipeline-item.is-active {
         background: #e7f3f1;
         border-radius: 999px;
@@ -860,382 +866,219 @@
 {% endblock %}
 
 {% block content %}
-<div class="sales-container">
-    <!-- Hero -->
-    <div class="sales-hero">
-        <div class="sales-hero-main">
-            <p class="sales-eyebrow">Sales Dashboard</p>
-            <h1 class="sales-title">Quản lý khách hàng & cơ hội bán hàng</h1>
-            <p class="sales-subtitle">Theo dõi pipeline, leads, khách hàng — tất cả trên một màn hình.</p>
-            <div class="sales-hero-actions">
-                {% if gsheet_master_url %}
-                <a href="{{ gsheet_master_url }}" target="_blank" rel="noopener"
-                   class="export-btn export-btn--customers">
-                    Google Sheet Master
-                </a>
-                {% endif %}
-                {% if gsheet_daily_url %}
-                <a href="{{ gsheet_daily_url }}" target="_blank" rel="noopener"
-                   class="export-btn export-btn--leads">
-                    Google Sheet Daily
-                </a>
-                {% endif %}
-                <a href="{% url 'sales_export_csv' %}" class="export-btn">Export DB (.xlsx)</a>
-                <label class="export-btn export-btn--interactive" for="importCsvInput">Import CSV</label>
-                <input class="sr-only" type="file" id="importCsvInput" accept=".csv" onchange="importCsvFile(this)">
-                {% if gsheet_sync_enabled %}
-                <button type="button" class="export-btn export-btn--sync" data-action="sync-gsheet">Đồng bộ dữ liệu</button>
-                {% endif %}
-                <span id="importStatus" class="import-status" role="status" aria-live="polite"></span>
-            </div>
+<div class="sales-container crm">
+    <header class="crm-head">
+        <div class="crm-head-text">
+            <p class="crm-eyebrow">Bảng Sales · {{ workspace_label }}</p>
+            <h1 class="crm-title">Khách đã để lại số điện thoại</h1>
+            <p class="crm-sub">Người để lại SĐT trong chat tự vào đây, kèm một cơ hội ở trạng thái "Mới". Gọi xong bấm <b>Đã gọi</b> (hoặc mở hồ sơ để đổi trạng thái khác) — báo cáo nhờ vậy mới đo được kết quả.</p>
         </div>
-    </div>
+        <div class="crm-head-actions">
+            <a href="{% url 'sales_report' %}" class="crm-btn primary">Xem báo cáo</a>
+            <details class="crm-menu">
+                <summary class="crm-btn">Công cụ</summary>
+                <div class="crm-menu-panel" role="menu">
+                    <a href="{% url 'sales_export_csv' %}" role="menuitem">Tải toàn bộ (.xlsx)</a>
+                    {% if can_write %}<label for="importCsvInput" role="menuitem">Nhập từ CSV…</label>{% endif %}
+                    {% if gsheet_master_url %}<a href="{{ gsheet_master_url }}" target="_blank" rel="noopener" role="menuitem">Google Sheet Master</a>{% endif %}
+                    {% if gsheet_daily_url %}<a href="{{ gsheet_daily_url }}" target="_blank" rel="noopener" role="menuitem">Google Sheet Daily</a>{% endif %}
+                    {% if gsheet_sync_enabled and can_write %}<button type="button" data-action="sync-gsheet" role="menuitem">Đồng bộ Google Sheet</button>{% endif %}
+                </div>
+            </details>
+            <input class="sr-only" type="file" id="importCsvInput" accept=".csv" data-action-change="import-csv">
+        </div>
+        <span id="importStatus" class="import-status" role="status" aria-live="polite"></span>
+    </header>
 
-    <div class="workspace-shell">
-        <div class="workspace-header">
+    {% comment %} Bốn lane cũ (lịch hôm nay / quá hạn / mới / nóng) gộp thành một hàng
+       gọi theo thứ tự ưu tiên. Với IRC ba lane luôn trống, lane "nóng" không bao giờ
+       có ai vì điểm lead của mọi người đều 25 < ngưỡng 50. {% endcomment %}
+    <section class="crm-card" aria-labelledby="queueTitle">
+        <div class="crm-card-head">
             <div>
-                <p class="workspace-eyebrow">Sales Workspace</p>
-                <h2 class="workspace-title">Công việc cần xử lý trong ngày</h2>
-                <p class="workspace-subtitle">Tách riêng các lane theo hành động để sales không phải đọc toàn bộ dashboard trước khi biết việc cần làm.</p>
+                <h2 id="queueTitle">Cần gọi lại</h2>
+                <p class="crm-muted">Quá hẹn trước, rồi hẹn hôm nay, rồi khách chưa ai gọi — người vừa nhắn đứng đầu.</p>
+            </div>
+            <div class="crm-counts">
+                <a href="{% qs status='' tab='leads' page='' leads_page='' %}" class="crm-count{% if workspace_counts.overdue %} is-alert{% endif %}"><b>{{ workspace_counts.overdue }}</b> quá hẹn</a>
+                <span class="crm-count"><b>{{ workspace_counts.today_followups }}</b> hẹn hôm nay</span>
+                <a href="{% qs status='new' tab='leads' page='' leads_page='' %}" class="crm-count"><b>{{ workspace_counts.uncontacted }}</b> chưa gọi lần nào</a>
             </div>
         </div>
+        {% if call_queue %}
+        <ul class="crm-queue">
+            {% for l in call_queue %}
+            <li class="crm-queue-row" data-lead-row="{{ l.id }}">
+                <div class="crm-queue-when">
+                    {% if l.queue_reason == 'overdue' %}<span class="crm-pill is-alert">Quá hẹn {{ l.next_follow_up|since }}</span>
+                    {% elif l.queue_reason == 'today' %}<span class="crm-pill is-info">Hẹn {{ l.next_follow_up|date:"H:i" }}</span>
+                    {% else %}<span class="crm-pill">Chờ {{ l.created_at|since }}</span>{% endif %}
+                </div>
+                <div class="crm-queue-who">
+                    <a href="{% url 'sales_lead_detail' l.id %}" class="crm-name">{{ l.customer.name|default:"(chưa rõ tên)" }}</a>
+                    {% if l.customer.phone %}<a class="crm-phone" href="tel:{{ l.customer.phone }}">{{ l.customer.phone }}</a>{% endif %}
+                </div>
+                <div class="crm-queue-need">
+                    {% if l.summary %}<span class="crm-ready {{ l.summary.readiness_class }}">{{ l.summary.readiness_label }}</span>{% endif %}
+                    {% if l.need_topic %}<span class="crm-topic t-{{ l.need_topic.code }}">{{ l.need_topic.label }}</span>{% endif %}
+                    <span class="crm-need" title="{{ l.need_text }}">{{ l.need_text|truncatechars:110|default:"Chưa đọc được nhu cầu" }}</span>
+                    {% comment %} Tóm tắt lịch sử: đủ để biết nói gì khi khách nhấc máy. {% endcomment %}
+                    {% if l.summary %}<span class="crm-overview" title="{{ l.summary.overview }}{% if l.summary.next_step %} — Tiếp theo: {{ l.summary.next_step }}{% endif %}">{{ l.summary.overview }}</span>{% endif %}
+                </div>
+                <div class="crm-queue-act">
+                    {% if can_write and l.status == 'new' %}
+                    <button type="button" class="crm-btn small" data-action="mark-contacted" data-lead="{{ l.id }}">Đã gọi</button>
+                    {% endif %}
+                    <a href="{% url 'sales_lead_detail' l.id %}" class="crm-btn small ghost">Mở</a>
+                </div>
+            </li>
+            {% endfor %}
+        </ul>
+        {% if workspace_counts.uncontacted > call_queue|length %}
+        <a class="crm-more" href="{% qs status='new' tab='leads' page='' leads_page='' %}">Xem tất cả {{ workspace_counts.uncontacted }} khách chưa gọi →</a>
+        {% endif %}
+        {% else %}
+        <div class="crm-empty">Không còn ai cần gọi. Khách mới để lại số sẽ tự hiện ở đây.</div>
+        {% endif %}
+    </section>
 
-        <div class="workspace-meta-grid">
-            <div class="workspace-meta-card">
-                <div class="workspace-meta-label">Lịch hôm nay</div>
-                <div class="workspace-meta-count">{{ workspace_counts.today_followups }}</div>
-                <div class="workspace-meta-note">Lead đã có follow-up trong hôm nay</div>
+    <section class="crm-card" aria-labelledby="pipeTitle">
+        <div class="crm-card-head">
+            <div>
+                <h2 id="pipeTitle">Tình hình chăm sóc</h2>
+                <p class="crm-muted">{{ total_customers }} khách có SĐT{% if customers_without_phone %} ({{ customers_without_phone }} chưa có số){% endif %} · {{ open_leads }} cơ hội đang mở · +{{ new_leads_7d }} trong 7 ngày qua</p>
             </div>
-            <div class="workspace-meta-card">
-                <div class="workspace-meta-label">Đang quá hạn</div>
-                <div class="workspace-meta-count">{{ workspace_counts.overdue }}</div>
-                <div class="workspace-meta-note">Cần xử lý trước để tránh rơi lead</div>
-            </div>
-            <div class="workspace-meta-card">
-                <div class="workspace-meta-label">Mới chưa liên hệ</div>
-                <div class="workspace-meta-count">{{ workspace_counts.uncontacted }}</div>
-                <div class="workspace-meta-note">Lead mới vừa vào hệ thống</div>
-            </div>
-            <div class="workspace-meta-card">
-                <div class="workspace-meta-label">Lead nóng</div>
-                <div class="workspace-meta-count">{{ workspace_counts.hot }}</div>
-                <div class="workspace-meta-note">Điểm ưu tiên cao, cần chốt nhanh{% if workspace_counts.hot_truncated %} — đếm trong {{ hot_lead_scan_limit }} lead mở gần nhất{% endif %}</div>
-            </div>
-            <div class="workspace-meta-card{% if workspace_counts.no_followup %} is-warning{% endif %}">
-                <div class="workspace-meta-label">Chưa hẹn gọi lại</div>
-                <div class="workspace-meta-count">{{ workspace_counts.no_followup }}</div>
-                <div class="workspace-meta-note">Lead mở không có lịch follow-up nên không nằm trong lane nào</div>
-            </div>
-        </div>
-
-        <div class="workspace-grid">
-            <section class="worklane today">
-                <div class="worklane-head">
-                    <div class="worklane-kicker">Lane 1</div>
-                    <div class="worklane-title">Theo lịch hôm nay</div>
-                    <div class="worklane-subtitle">Những lead đã có follow-up trong ngày.</div>
-                </div>
-                <div class="worklane-body">
-                    {% for l in today_followups %}
-                    <a href="{% url 'sales_lead_detail' l.id %}" class="worklane-card">
-                        <div class="worklane-card-top">
-                            <div class="worklane-card-name">{{ l.customer.name|default:l.customer.phone }}</div>
-                            <span class="worklane-status">{{ l.get_status_display }}</span>
-                        </div>
-                        {% firstof l.product_interest_text l.customer_need_detail "Chưa rõ nhu cầu" as lane_need %}<div class="worklane-product">{{ lane_need|truncatechars:48 }}</div>
-                        <div class="worklane-meta">
-                            <span class="worklane-chip">{{ l.next_follow_up|date:"H:i" }}</span>
-                            <span class="worklane-chip">{% if l.assigned_to %}{{ l.assigned_to }}{% else %}Chưa giao{% endif %}</span>
-                        </div>
-                    </a>
-                    {% empty %}
-                    <div class="worklane-empty">Không có follow-up nào còn lại trong hôm nay.</div>
-                    {% endfor %}
-                </div>
-            </section>
-
-            <section class="worklane overdue">
-                <div class="worklane-head">
-                    <div class="worklane-kicker">Lane 2</div>
-                    <div class="worklane-title">Quá hạn follow-up</div>
-                    <div class="worklane-subtitle">Ưu tiên xử lý trước để tránh mất nhịp chăm sóc.</div>
-                </div>
-                <div class="worklane-body">
-                    {% for l in overdue_leads %}
-                    <a href="{% url 'sales_lead_detail' l.id %}" class="worklane-card">
-                        <div class="worklane-card-top">
-                            <div class="worklane-card-name">{{ l.customer.name|default:l.customer.phone }}</div>
-                            <span class="worklane-status">{{ l.get_status_display }}</span>
-                        </div>
-                        {% firstof l.product_interest_text l.customer_need_detail "Chưa rõ nhu cầu" as lane_need %}<div class="worklane-product">{{ lane_need|truncatechars:48 }}</div>
-                        <div class="worklane-meta">
-                            <span class="worklane-chip">{{ l.next_follow_up|date:"d/m H:i" }}</span>
-                            <span class="worklane-chip">{% if l.assigned_to %}{{ l.assigned_to }}{% else %}Chưa giao{% endif %}</span>
-                        </div>
-                    </a>
-                    {% empty %}
-                    <div class="worklane-empty">Không có lead nào đang quá hạn.</div>
-                    {% endfor %}
-                </div>
-            </section>
-
-            <section class="worklane uncontacted">
-                <div class="worklane-head">
-                    <div class="worklane-kicker">Lane 3</div>
-                    <div class="worklane-title">Lead mới chưa liên hệ</div>
-                    <div class="worklane-subtitle">Lead vào mới cần chạm sớm để giữ tốc độ phản hồi.</div>
-                </div>
-                <div class="worklane-body">
-                    {% for l in uncontacted_leads %}
-                    <a href="{% url 'sales_lead_detail' l.id %}" class="worklane-card">
-                        <div class="worklane-card-top">
-                            <div class="worklane-card-name">{{ l.customer.name|default:l.customer.phone }}</div>
-                            <span class="worklane-status">{{ l.get_need_type_display }}</span>
-                        </div>
-                        {% firstof l.product_interest_text l.customer_need_detail "Chưa rõ nhu cầu" as lane_need %}<div class="worklane-product">{{ lane_need|truncatechars:48 }}</div>
-                        <div class="worklane-meta">
-                            <span class="worklane-chip">{{ l.created_at|date:"d/m H:i" }}</span>
-                            <span class="worklane-chip">{% if l.assigned_to %}{{ l.assigned_to }}{% else %}Chưa giao{% endif %}</span>
-                        </div>
-                    </a>
-                    {% empty %}
-                    <div class="worklane-empty">Không còn lead mới nào chưa liên hệ.</div>
-                    {% endfor %}
-                </div>
-            </section>
-
-            <section class="worklane hot">
-                <div class="worklane-head">
-                    <div class="worklane-kicker">Lane 4</div>
-                    <div class="worklane-title">Lead nóng cần chốt</div>
-                    <div class="worklane-subtitle">Nhóm có điểm cao để sales tập trung chốt giá và phương án.</div>
-                </div>
-                <div class="worklane-body">
-                    {% for l in hot_leads_list %}
-                    <a href="{% url 'sales_lead_detail' l.id %}" class="worklane-card">
-                        <div class="worklane-card-top">
-                            <div class="worklane-card-name">{{ l.customer.name|default:l.customer.phone }}</div>
-                            <span class="worklane-status">{{ l.lead_score }} điểm</span>
-                        </div>
-                        {% firstof l.product_interest_text l.customer_need_detail "Chưa rõ nhu cầu" as lane_need %}<div class="worklane-product">{{ lane_need|truncatechars:48 }}</div>
-                        <div class="worklane-meta">
-                            <span class="worklane-chip">{{ l.get_status_display }}</span>
-                            <span class="worklane-chip">{% if l.assigned_to %}{{ l.assigned_to }}{% else %}Chưa giao{% endif %}</span>
-                        </div>
-                    </a>
-                    {% empty %}
-                    <div class="worklane-empty">Chưa có lead nào đạt ngưỡng ưu tiên cao.</div>
-                    {% endfor %}
-                </div>
-            </section>
-        </div>
-    </div>
-
-    <!-- Stats -->
-    <div class="stat-grid">
-        <div class="stat-card">
-            <div class="stat-label">Tổng khách hàng</div>
-            <div class="stat-value blue">{{ total_customers }}</div>
-            <div class="stat-sub">+{{ new_customers_7d }} tuần này{% if customers_without_phone %} · <strong>{{ customers_without_phone }}</strong> chưa có SĐT{% endif %}</div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-label">Leads đang mở</div>
-            <div class="stat-value orange">{{ open_leads }}</div>
-            <div class="stat-sub">/ {{ total_leads }} tổng</div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-label">Chốt thành công</div>
-            <div class="stat-value green">{{ won_leads }}</div>
-            <div class="stat-sub">+{{ new_leads_7d }} leads mới 7 ngày</div>
-        </div>
-        <div class="stat-card">
-            <div class="stat-label">Doanh thu chốt</div>
-            <div class="stat-value purple" title="{{ total_revenue|vnd_full }}">{{ total_revenue|vnd }}</div>
-            <div class="stat-sub">Tổng giá trị các lead đã chốt</div>
-        </div>
-    </div>
-
-    <!-- KPI tháng -->
-    <div class="kpi-grid">
-        <div class="kpi-card">
-            <div class="kpi-label">Tỷ lệ chốt tháng</div>
-            <div class="kpi-val green">{{ conversion_rate }}%</div>
-        </div>
-        <div class="kpi-card">
-            <div class="kpi-label">Doanh thu tháng</div>
-            <div class="kpi-val purple" title="{{ revenue_month|vnd_full }}">{{ revenue_month|vnd }}</div>
-        </div>
-        <div class="kpi-card">
-            <div class="kpi-label">Won / Total tháng</div>
-            <div class="kpi-val blue">{{ won_this_month }} / {{ total_leads_month }}</div>
-        </div>
-        <div class="kpi-card">
-            <div class="kpi-label">Leads mới 7 ngày</div>
-            <div class="kpi-val orange">{{ new_leads_7d }}</div>
-        </div>
-    </div>
-
-    <!-- Pipeline -->
-    <div class="pipeline-section">
-        <div class="pipeline-header">
-            <span>Tổng quan</span> Pipeline lead
-        </div>
-        {% if total_leads > 0 %}
-        <div class="pipeline-bar">
-            {% for p in pipeline %}
-            {% if p.count > 0 %}
-            <div class="pipeline-segment pipe-{{ p.code }}"
-                 style="flex-grow: {{ p.count }};"
-                 title="{{ p.label }}: {{ p.count }}">
-                {% if p.count > 1 %}{{ p.count }}{% endif %}
+            {% comment %} Chỉ hiện khi đã có ca chốt: "0đ doanh thu · 0%" ngay sau cuộc gọi
+               đầu tiên đọc như kết quả kinh doanh, trong khi chỉ là chưa tới bước đó. {% endcomment %}
+            {% if won_leads %}
+            <div class="crm-counts">
+                <span class="crm-count"><b>{{ won_leads }}</b> chốt thành công</span>
+                <span class="crm-count" title="{{ total_revenue|vnd_full }}"><b>{{ total_revenue|vnd }}</b> doanh thu chốt</span>
+                <span class="crm-count"><b>{{ conversion_rate }}%</b> tỷ lệ chốt tháng này</span>
             </div>
             {% endif %}
-            {% endfor %}
+        </div>
+        {% if total_leads > 0 %}
+        <div class="pipeline-bar" role="img" aria-label="Phân bố cơ hội theo trạng thái">
+            {% for p in pipeline %}{% if p.count > 0 %}
+            <div class="pipeline-segment pipe-{{ p.code }}" style="flex-grow: {{ p.count }};" title="{{ p.label }}: {{ p.count }}">{% if p.count > 1 %}{{ p.count }}{% endif %}</div>
+            {% endif %}{% endfor %}
         </div>
         {% endif %}
         <div class="pipeline-legend">
             {% for p in pipeline %}
-            <a href="{% qs status=p.code page='' leads_page='' tab='leads' %}" class="pipeline-item{% if status_filter == p.code %} is-active{% endif %}">
-                <span class="pipeline-dot pipe-{{ p.code }}"></span>
-                {{ p.label }}
-                <span class="pipeline-count">{{ p.count }}</span>
+            <a href="{% qs status=p.code page='' leads_page='' tab='leads' %}" class="pipeline-item{% if status_filter == p.code %} is-active{% endif %}{% if not p.count %} is-zero{% endif %}">
+                <span class="pipeline-dot pipe-{{ p.code }}"></span>{{ p.label }}<span class="pipeline-count">{{ p.count }}</span>
             </a>
             {% endfor %}
         </div>
-    </div>
-
-    <!-- Filters -->
-    <form method="get" class="filter-bar">
-        {% comment %} Tab đi theo form, nếu không thì mỗi lần bấm "Lọc" người dùng bị
-           ném về tab Khách hàng dù đang soi danh sách cơ hội. {% endcomment %}
-        <input type="hidden" name="tab" value="{{ active_tab }}">
-        <input type="text" name="q" value="{{ search_query }}" placeholder="Tên, SĐT, nhu cầu, sản phẩm..." aria-label="Tìm kiếm">
-        <input type="date" name="date_from" value="{{ date_from }}" title="Từ ngày">
-        <input type="date" name="date_to" value="{{ date_to }}" title="Đến ngày">
-        <select name="status">
-            <option value="">-- Trạng thái --</option>
-            {% for code, label in status_choices %}
-            <option value="{{ code }}" {% if status_filter == code %}selected{% endif %}>{{ label }}</option>
-            {% endfor %}
-        </select>
-        <select name="need">
-            <option value="">-- Nhu cầu --</option>
-            {% for code, label in need_choices %}
-            <option value="{{ code }}" {% if need_filter == code %}selected{% endif %}>{{ label }}</option>
-            {% endfor %}
-        </select>
-        <select name="source">
-            <option value="">-- Nguồn --</option>
-            {% for code, label in source_choices %}
-            <option value="{{ code }}" {% if source_filter == code %}selected{% endif %}>{{ label }}</option>
-            {% endfor %}
-        </select>
-        <button type="submit">Lọc</button>
-        <button type="button" class="filter-secondary" data-action="filter-today">Hôm nay</button>
-        {% if has_active_filters %}
-        <a class="filter-clear" href="{% url 'sales_dashboard' %}">Xoá bộ lọc</a>
+        {% if not pipeline_started and total_leads %}
+        <div class="crm-callout" role="note">
+            <strong>Chưa đo được tỷ lệ chốt.</strong> Cả {{ total_leads }} cơ hội vẫn ở "Mới" — chưa ai ghi nhận đã gọi. Bấm <b>Đã gọi</b> ở danh sách trên sau mỗi cuộc gọi; khi khách đặt lịch, mở hồ sơ và chọn "Đã đặt cọc" hoặc "Chốt đơn thành công". Doanh thu và tỷ lệ chốt sẽ tự hiện ở đây.
+        </div>
         {% endif %}
-    </form>
-    {% if has_active_filters %}
-    {% comment %} Nói rõ bộ lọc đang bật là gì. Trước đây các ô select tự nhớ giá trị
-       nhưng khi cuộn xuống bảng thì không còn thấy, và người dùng đọc một bảng đã
-       lọc như thể đó là toàn bộ dữ liệu. {% endcomment %}
-    <div class="active-filters" role="status">
-        <span class="active-filters-label">Đang lọc:</span>
-        {% if search_query %}<span class="filter-chip">“{{ search_query }}”</span>{% endif %}
-        {% if status_filter %}<span class="filter-chip">Trạng thái: {{ status_filter_label }}</span>{% endif %}
-        {% if need_filter %}<span class="filter-chip">Nhu cầu: {{ need_filter_label }}</span>{% endif %}
-        {% if source_filter %}<span class="filter-chip">Nguồn: {{ source_filter_label }}</span>{% endif %}
-        {% if date_from or date_to %}<span class="filter-chip">{{ date_from|default:"…" }} → {{ date_to|default:"…" }}</span>{% endif %}
-        <span class="active-filters-note">Số liệu ở bảng bên dưới đã theo bộ lọc này; các lane công việc phía trên luôn hiển thị toàn bộ lead đang mở.</span>
-    </div>
-    {% endif %}
+    </section>
 
-    <!-- Tabs: Customers / Leads -->
-    <div class="data-section">
-        <div style="padding: 0 0.9rem;">
-            <div class="tab-bar" role="tablist" aria-label="Bảng dữ liệu Sales">
-                <button type="button" class="tab-btn{% if active_tab == 'customers' %} active{% endif %}" role="tab"
-                        id="tab-customers-btn" data-tab="customers"
-                        aria-controls="tab-customers" aria-selected="{% if active_tab == 'customers' %}true{% else %}false{% endif %}">Khách hàng ({{ page_obj.paginator.count }})</button>
-                <button type="button" class="tab-btn{% if active_tab == 'leads' %} active{% endif %}" role="tab"
-                        id="tab-leads-btn" data-tab="leads"
-                        aria-controls="tab-leads" aria-selected="{% if active_tab == 'leads' %}true{% else %}false{% endif %}">Cơ hội ({{ leads_page.paginator.count }})</button>
+    <section class="crm-card crm-data">
+        <form method="get" class="crm-filters">
+            <input type="hidden" name="tab" value="{{ active_tab }}">
+            <label class="crm-field grow">Tìm
+                <input type="search" name="q" value="{{ search_query }}" placeholder="Tên, SĐT, nhu cầu…">
+            </label>
+            <label class="crm-field">Trạng thái
+                <select name="status">
+                    <option value="">Tất cả</option>
+                    {% for code, label in status_choices %}<option value="{{ code }}" {% if status_filter == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select>
+            </label>
+            <label class="crm-field">Nhu cầu
+                <select name="need">
+                    <option value="">Tất cả</option>
+                    {% for code, label in need_choices %}<option value="{{ code }}" {% if need_filter == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select>
+            </label>
+            <label class="crm-field">Nguồn
+                <select name="source">
+                    <option value="">Tất cả</option>
+                    {% for code, label in source_choices %}<option value="{{ code }}" {% if source_filter == code %}selected{% endif %}>{{ label }}</option>{% endfor %}
+                </select>
+            </label>
+            <label class="crm-field">Từ ngày<input type="date" name="date_from" value="{{ date_from }}"></label>
+            <label class="crm-field">Đến ngày<input type="date" name="date_to" value="{{ date_to }}"></label>
+            <div class="crm-filter-actions">
+                <button type="submit" class="crm-btn primary">Lọc</button>
+                <button type="button" class="crm-btn ghost" data-action="filter-today">Hôm nay</button>
+                {% if has_active_filters %}<a class="crm-btn ghost" href="{% url 'sales_dashboard' %}">Xoá lọc</a>{% endif %}
             </div>
+        </form>
+        {% if has_active_filters %}
+        <div class="active-filters" role="status">
+            <span class="active-filters-label">Đang lọc:</span>
+            {% if search_query %}<span class="filter-chip">“{{ search_query }}”</span>{% endif %}
+            {% if status_filter %}<span class="filter-chip">Trạng thái: {{ status_filter_label }}</span>{% endif %}
+            {% if need_filter %}<span class="filter-chip">Nhu cầu: {{ need_filter_label }}</span>{% endif %}
+            {% if source_filter %}<span class="filter-chip">Nguồn: {{ source_filter_label }}</span>{% endif %}
+            {% if date_from or date_to %}<span class="filter-chip">{{ date_from|default:"…" }} → {{ date_to|default:"…" }}</span>{% endif %}
+            <span class="active-filters-note">Chỉ áp dụng cho bảng bên dưới; danh sách "Cần gọi lại" luôn tính toàn bộ.</span>
+        </div>
+        {% endif %}
+
+        <div class="tab-bar" role="tablist" aria-label="Bảng dữ liệu Sales">
+            <button type="button" class="tab-btn{% if active_tab == 'customers' %} active{% endif %}" role="tab"
+                    id="tab-customers-btn" data-tab="customers"
+                    aria-controls="tab-customers" aria-selected="{% if active_tab == 'customers' %}true{% else %}false{% endif %}">Theo khách ({{ page_obj.paginator.count }})</button>
+            <button type="button" class="tab-btn{% if active_tab == 'leads' %} active{% endif %}" role="tab"
+                    id="tab-leads-btn" data-tab="leads"
+                    aria-controls="tab-leads" aria-selected="{% if active_tab == 'leads' %}true{% else %}false{% endif %}">Theo cơ hội ({{ leads_page.paginator.count }})</button>
         </div>
 
-        <!-- Customers Tab -->
         <div class="tab-content{% if active_tab == 'customers' %} active{% endif %}" id="tab-customers" role="tabpanel" aria-labelledby="tab-customers-btn" tabindex="0">
             {% if page_obj.object_list %}
             <div class="table-scroll">
-                <table class="data-table">
+                <table class="data-table crm-table">
                     <caption class="sr-only">Danh sách khách hàng Sales, {{ page_obj.paginator.count }} bản ghi</caption>
                     <thead>
                         <tr>
-                            <th scope="col">#</th>
-                            <th scope="col">Khách hàng</th>
+                            <th scope="col">Khách</th>
                             <th scope="col">SĐT</th>
-                            <th scope="col">Nguồn</th>
-                            <th scope="col">{{ vocab.interest_label }}</th>
                             <th scope="col">Nhu cầu</th>
-                            <th scope="col">Cơ hội</th>
+                            <th scope="col">Trạng thái</th>
                             <th scope="col">Liên hệ gần nhất</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for c in page_obj %}
                         <tr>
-                            <td class="cell-index">{{ forloop.counter0|add:page_obj.start_index }}</td>
                             <td class="cell-identity">
-                                <a href="{% url 'sales_customer_detail' c.id %}">{{ c.name|default:"(chưa rõ)" }}</a>
-                                {% if c.customer_tier == 'vip' %}<span class="s-badge tier-vip">VIP</span>
-                                {% elif c.customer_tier == 'gold' %}<span class="s-badge tier-gold">Gold</span>
-                                {% endif %}
+                                <a href="{% url 'sales_customer_detail' c.id %}" class="crm-name">{{ c.name|default:"(chưa rõ tên)" }}</a>
+                                {% if c.customer_tier == 'vip' %}<span class="s-badge tier-vip">VIP</span>{% elif c.customer_tier == 'gold' %}<span class="s-badge tier-gold">Gold</span>{% endif %}
+                                <div class="cell-note">{{ c.get_source_display }}</div>
                             </td>
                             <td data-label="SĐT">
-                                {% if c.phone %}<span class="phone-val">{{ c.phone }}</span>
+                                {% if c.phone %}<a class="crm-phone" href="tel:{{ c.phone }}">{{ c.phone }}</a>
                                 {% else %}<span class="s-badge dormant" title="Sales không gọi được khách này">Chưa có SĐT</span>{% endif %}
                             </td>
-                            <td data-label="Nguồn"><span class="s-badge source-{{ c.source }}">{{ c.get_source_display }}</span></td>
-                            <td data-label="{{ vocab.interest_label }}">{{ c.product_interest_latest|truncatechars:35|blank_dash }}</td>
-                            {% comment %} Cột này từng in thẳng SalesCustomer.intent_latest - một mã
-                               thô kiểu "DICH_VU" mà chỉ webhook Flowise mới ghi. Hồ sơ do tác vụ
-                               trích xuất mở (đường nạp mặc định) không có trường đó, nên cột luôn
-                               trống. need_type_latest mới là trường có choices, có nhãn tiếng Việt,
-                               và là trường bộ lọc "Nhu cầu" phía trên đang lọc theo. {% endcomment %}
-                            <td data-label="Nhu cầu">
-                                {% if c.need_type_latest %}
-                                <span class="s-badge need-{{ c.need_type_latest }}">{{ c.get_need_type_latest_display }}</span>
-                                {% elif c.intent_latest %}
-                                <span class="s-badge dormant">{{ c.intent_latest }}</span>
-                                {% else %}—{% endif %}
-                                {% if c.intent_detail_latest %}
-                                <div class="cell-note">{{ c.intent_detail_latest|truncatechars:60 }}</div>
-                                {% endif %}
+                            <td data-label="Nhu cầu" class="crm-need-cell">
+                                {% if c.need_topic %}<span class="crm-topic t-{{ c.need_topic.code }}">{{ c.need_topic.label }}</span>{% endif %}
+                                {% if c.need_type_latest and not c.need_topic %}<span class="s-badge need-{{ c.need_type_latest }}">{{ c.get_need_type_latest_display }}</span>{% endif %}
+                                {% if c.need_text %}<div class="crm-need" title="{{ c.need_text }}">{{ c.need_text|truncatechars:110 }}</div>
+                                {% elif not c.need_type_latest %}<span class="crm-muted">Chưa đọc được</span>{% endif %}
                             </td>
-                            {% comment %} open_leads_total là annotate() có sẵn trong queryset.
-                               c.open_leads_count là property chạy thêm một COUNT cho mỗi dòng -
-                               20 truy vấn thừa mỗi lần mở trang. {% endcomment %}
-                            <td data-label="Cơ hội">
-                                {% if c.open_leads_total %}
-                                <span class="s-badge proposal">{{ c.open_leads_total }} mở</span>
-                                {% endif %}
-                                <span class="cell-note">{{ c.leads_count }} tổng</span>
+                            <td data-label="Trạng thái">
+                                {% if c.latest_lead_status %}<span class="s-badge {{ c.latest_lead_status }}">{{ status_labels|get_item:c.latest_lead_status }}</span>
+                                {% else %}<span class="crm-muted">Chưa có cơ hội</span>{% endif %}
+                                {% if c.open_leads_total > 1 %}<div class="cell-note">{{ c.open_leads_total }} cơ hội mở</div>{% endif %}
                             </td>
                             <td data-label="Liên hệ gần nhất" class="cell-meta">
-                                {% if c.last_contact_at %}{{ c.last_contact_at|date:"d/m H:i" }}
-                                <div class="cell-note">{{ c.last_contact_at|timesince }} trước</div>
-                                {% else %}{{ c.updated_at|date:"d/m H:i" }}
-                                <div class="cell-note">chưa ghi nhận liên hệ</div>{% endif %}
+                                {% if c.last_contact_at %}{{ c.last_contact_at|ago }}
+                                <div class="cell-note">{{ c.last_contact_at|date:"d/m/Y H:i" }}</div>
+                                {% else %}<span class="crm-muted">Chưa ghi nhận</span>{% endif %}
                             </td>
                         </tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
-
-            {% comment %} Link phân trang dựng từ chính querystring hiện tại: ghép tay
-               như trước là mất status/need/tab khi sang trang 2. {% endcomment %}
             {% if page_obj.has_other_pages %}
             <nav class="pagination" aria-label="Phân trang khách hàng">
                 {% if page_obj.has_previous %}
@@ -1249,85 +1092,66 @@
                 {% endif %}
             </nav>
             {% endif %}
-
             {% else %}
             <div class="empty-state">
+                {% if has_active_filters %}
+                <h3>Không có khách nào khớp bộ lọc</h3>
+                <p><a href="{% url 'sales_dashboard' %}">Xoá bộ lọc</a> để xem toàn bộ.</p>
+                {% else %}
                 <h3>Chưa có khách hàng trong {{ workspace_label }}</h3>
-                <p>Hồ sơ khách được tạo tự động khi hệ thống đọc được thông tin từ hội thoại.{% if workspace_switchable %}
-                   Đang tìm dữ liệu của đơn vị khác? Đổi workspace ở thanh bên.{% endif %}</p>
-                {% if extraction_backend == 'rules' %}
-                {% comment %} Trang trống mà không nói vì sao là trang không sửa được. {% endcomment %}
-                <p class="empty-hint">Hệ thống đang đọc hội thoại bằng bảng từ khoá
-                   (<code>PROFILE_EXTRACTION_BACKEND=rules</code>). Ở chế độ này nó chỉ bắt được
-                   số điện thoại và tên khách tự khai — không đọc ra được nhu cầu hay sản phẩm.
-                   Cắm <code>OPENROUTER_API_KEY</code> (hoặc <code>PROFILE_EXTRACTION_API_KEY</code>)
-                   để chuyển sang đọc bằng mô hình.</p>
+                <p>Khách vào bảng này khi để lại số điện thoại trong hội thoại.</p>
                 {% endif %}
             </div>
             {% endif %}
         </div>
 
-        <!-- Leads Tab -->
         <div class="tab-content{% if active_tab == 'leads' %} active{% endif %}" id="tab-leads" role="tabpanel" aria-labelledby="tab-leads-btn" tabindex="0">
             {% if leads_page.object_list %}
             <div class="table-scroll">
-                <table class="data-table">
-                    <caption class="sr-only">Danh sách cơ hội bán hàng, {{ leads_page.paginator.count }} bản ghi</caption>
+                <table class="data-table crm-table">
+                    <caption class="sr-only">Danh sách cơ hội, {{ leads_page.paginator.count }} bản ghi</caption>
                     <thead>
                         <tr>
-                            <th scope="col">#</th>
-                            <th scope="col">Khách hàng</th>
+                            <th scope="col">Khách</th>
                             <th scope="col">Nhu cầu</th>
-                            <th scope="col">Sản phẩm</th>
                             <th scope="col">Trạng thái</th>
-                            <th scope="col">Ưu tiên</th>
+                            <th scope="col">Hẹn gọi lại</th>
                             <th scope="col">Phụ trách</th>
-                            <th scope="col">Follow-up</th>
-                            <th scope="col">Ngân sách</th>
-                            <th scope="col">Tuổi</th>
-                            <th scope="col">Cập nhật</th>
+                            {% if vocab.show_device_specs %}<th scope="col">Ngân sách</th>{% endif %}
+                            <th scope="col">Đã chờ</th>
+                            <th scope="col"><span class="sr-only">Thao tác</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for l in leads_page %}
-                        <tr>
-                            <td class="cell-index">{{ forloop.counter0|add:leads_page.start_index }}</td>
+                        <tr data-lead-row="{{ l.id }}">
                             <td class="cell-identity">
-                                <a href="{% url 'sales_lead_detail' l.id %}">{{ l.customer.name|default:l.customer.phone }}</a>
+                                <a href="{% url 'sales_lead_detail' l.id %}" class="crm-name">{{ l.customer.name|default:l.customer.phone }}</a>
+                                {% if l.priority == 'urgent' %}<span class="s-badge lost">Gấp</span>{% elif l.priority == 'high' %}<span class="s-badge proposal">Ưu tiên</span>{% endif %}
+                                {% if l.customer.phone %}<div><a class="crm-phone small" href="tel:{{ l.customer.phone }}">{{ l.customer.phone }}</a></div>{% endif %}
                             </td>
-                            <td data-label="Nhu cầu"><span class="s-badge need-{{ l.need_type }}">{{ l.get_need_type_display }}</span></td>
-                            <td data-label="{{ vocab.interest_label }}">
-                                {% firstof l.product_interest_text l.customer_need_detail as lead_need %}
-                                {{ lead_need|truncatechars:40|blank_dash }}
+                            <td data-label="Nhu cầu" class="crm-need-cell">
+                                {% if l.need_topic %}<span class="crm-topic t-{{ l.need_topic.code }}">{{ l.need_topic.label }}</span>{% else %}<span class="s-badge need-{{ l.need_type }}">{{ l.get_need_type_display }}</span>{% endif %}
+                                {% if l.need_text %}<div class="crm-need" title="{{ l.need_text }}">{{ l.need_text|truncatechars:90 }}</div>{% endif %}
                             </td>
-                            <td data-label="Trạng thái"><span class="s-badge {{ l.status }}">{{ l.get_status_display }}</span></td>
-                            <td data-label="Ưu tiên">
-                                {% if l.priority == 'urgent' %}<span class="s-badge lost">Gấp</span>
-                                {% elif l.priority == 'high' %}<span class="s-badge proposal">Cao</span>
-                                {% else %}{{ l.get_priority_display }}{% endif %}
-                            </td>
-                            <td data-label="Phụ trách" class="cell-meta">
-                                {% if l.assigned_to %}{{ l.assigned_to }}{% else %}<span class="s-badge dormant">Chưa giao</span>{% endif %}
-                            </td>
-                            <td data-label="Follow-up" class="cell-meta">
+                            <td data-label="Trạng thái"><span class="s-badge {{ l.status }}" data-status-badge>{{ l.get_status_display }}</span></td>
+                            <td data-label="Hẹn gọi lại" class="cell-meta">
                                 {% if l.next_follow_up %}{{ l.next_follow_up|date:"d/m H:i" }}
-                                {% else %}<span class="s-badge lost" title="Lead mở nhưng không ai hẹn ngày gọi lại">Chưa hẹn</span>{% endif %}
+                                {% else %}<span class="crm-muted">Chưa hẹn</span>{% endif %}
                             </td>
-                            <td data-label="Ngân sách">
-                                {% if l.budget_max %}
-                                <span class="price-val" title="{{ l.budget_max|vnd_full }}">{{ l.budget_max|vnd }}</span>
-                                {% else %}—{% endif %}
+                            <td data-label="Phụ trách" class="cell-meta">{% if l.assigned_to %}{{ l.assigned_to }}{% else %}<span class="crm-muted">Chưa giao</span>{% endif %}</td>
+                            {% if vocab.show_device_specs %}
+                            <td data-label="Ngân sách">{% if l.budget_max %}<span class="price-val" title="{{ l.budget_max|vnd_full }}">{{ l.budget_max|vnd }}</span>{% else %}—{% endif %}</td>
+                            {% endif %}
+                            <td data-label="Đã chờ" class="cell-meta">{{ l.days_open }} ngày</td>
+                            <td class="crm-row-act">
+                                {% if can_write and l.status == 'new' %}<button type="button" class="crm-btn small" data-action="mark-contacted" data-lead="{{ l.id }}">Đã gọi</button>{% endif %}
                             </td>
-                            {% comment %} Tuổi lead là thứ nói lên pipeline có đang chảy hay không:
-                               một cơ hội "đang thương lượng" 40 ngày không phải đang thương lượng. {% endcomment %}
-                            <td data-label="Tuổi" class="cell-meta">{{ l.days_open }} ngày</td>
-                            <td data-label="Cập nhật" class="cell-meta">{{ l.updated_at|date:"d/m H:i" }}</td>
                         </tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
-
             {% if leads_page.has_other_pages %}
             <nav class="pagination" aria-label="Phân trang cơ hội">
                 {% if leads_page.has_previous %}
@@ -1341,20 +1165,22 @@
                 {% endif %}
             </nav>
             {% endif %}
-
             {% else %}
             <div class="empty-state">
-                <h3>Chưa có lead trong {{ workspace_label }}</h3>
-                <p>Lead được tạo tự động khi hệ thống phát hiện nhu cầu của khách trong hội thoại.</p>
+                {% if has_active_filters %}
+                <h3>Không có cơ hội nào khớp bộ lọc</h3>
+                <p><a href="{% url 'sales_dashboard' %}?tab=leads">Xoá bộ lọc</a> để xem toàn bộ.</p>
+                {% else %}
+                <h3>Chưa có cơ hội trong {{ workspace_label }}</h3>
+                <p>Cơ hội được tạo tự động khi khách để lại số điện thoại trong hội thoại.</p>
                 {% if extraction_backend == 'rules' %}
-                <p class="empty-hint">Đang phát hiện nhu cầu bằng bảng từ khoá, nên chỉ những câu
-                   chứa đúng từ ("giá", "đặt lịch", "bảo hành"…) mới mở được lead.
-                   Cắm <code>OPENROUTER_API_KEY</code> để đọc bằng mô hình.</p>
+                <p class="empty-hint">Đang đọc hội thoại bằng bảng từ khoá, nên chỉ những câu chứa đúng từ ("giá", "đặt lịch"…) mới mở được cơ hội. Cắm <code>OPENROUTER_API_KEY</code> để đọc bằng mô hình.</p>
+                {% endif %}
                 {% endif %}
             </div>
             {% endif %}
         </div>
-    </div>
+    </section>
 </div>
 
 <script>
@@ -1410,7 +1236,42 @@
         if (!actionEl) return;
         if (actionEl.dataset.action === 'filter-today') filterToday();
         if (actionEl.dataset.action === 'sync-gsheet') syncGSheet();
+        if (actionEl.dataset.action === 'mark-contacted') markContacted(actionEl);
+        const menu = actionEl.closest('details.crm-menu');
+        if (menu) menu.open = false;
     });
+
+    document.addEventListener('change', (ev) => {
+        if (ev.target.matches('[data-action-change="import-csv"]')) importCsvFile(ev.target);
+    });
+
+    // Một cú bấm thay cho: mở hồ sơ → chọn trạng thái → lưu. Đây là bước làm cho
+    // phễu trong báo cáo đo được "đã liên hệ" — trước đó không ai làm vì quá dài.
+    async function markContacted(btn) {
+        const leadId = btn.dataset.lead;
+        btn.disabled = true;
+        btn.textContent = 'Đang lưu…';
+        try {
+            const res = await fetch(`/api_dashboard/sales/lead/${leadId}/status/`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
+                body: JSON.stringify({ status: 'contacted' }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || data.ok === false) throw new Error(data.error || `HTTP ${res.status}`);
+            document.querySelectorAll(`[data-lead-row="${leadId}"]`).forEach((row) => {
+                row.classList.add('is-done');
+                row.querySelectorAll('[data-action="mark-contacted"]').forEach((b) => b.remove());
+                const badge = row.querySelector('[data-status-badge]');
+                if (badge) { badge.className = 's-badge contacted'; badge.textContent = 'Đã liên hệ'; }
+            });
+            if (window.Toast) Toast.success('Đã ghi nhận cuộc gọi. Mở hồ sơ để hẹn ngày gọi lại nếu cần.');
+        } catch (err) {
+            btn.disabled = false;
+            btn.textContent = 'Đã gọi';
+            if (window.Toast) Toast.error(`Chưa lưu được: ${err.message}`);
+        }
+    }
 
     // Arrow-key navigation between tabs, as role="tablist" implies.
     document.querySelectorAll('.tab-bar[role="tablist"]').forEach((bar) => {
@@ -1446,17 +1307,17 @@
         .then(data => {
             if (data.ok) {
                 status.textContent = data.message;
-                status.style.color = '#86efac';
+                status.style.color = '#147a5b';
                 // Reload after 2s to see new data
                 setTimeout(() => location.reload(), 2000);
             } else {
                 status.textContent = data.error || 'Lỗi import';
-                status.style.color = '#fca5a5';
+                status.style.color = '#c2413b';
             }
         })
         .catch(err => {
             status.textContent = `Lỗi: ${err.message}`;
-            status.style.color = '#fca5a5';
+            status.style.color = '#c2413b';
         });
 
         // Reset input so same file can be re-selected
@@ -1519,7 +1380,7 @@
 
             if (state === 'queued' || state === 'running') {
                 status.textContent = `⏳ ${syncStatus.message || 'Google Sheet đang chạy nền...'}`;
-                status.style.color = '#fde68a';
+                status.style.color = '#a86212';
                 continue;
             }
 
@@ -1541,7 +1402,7 @@
     async function syncGSheet() {
         const status = document.getElementById('importStatus');
         status.textContent = 'Đang đưa tác vụ Google Sheet vào worker riêng...';
-        status.style.color = 'rgba(245,243,255,0.85)';
+        status.style.color = '#627187';
 
         try {
             const syncStart = await postSyncStep('{% url "sales_sync_gsheet" %}', 'Google Sheet');
@@ -1552,7 +1413,7 @@
             let syncResult = syncStart;
             if (syncStart.started || syncStart.running) {
                 status.textContent = syncStart.message || 'Google Sheet đang chạy nền...';
-                status.style.color = '#fde68a';
+                status.style.color = '#a86212';
                 syncResult = await pollGSheetSyncStatus(status);
             }
 
@@ -1581,10 +1442,10 @@
             }
 
             status.textContent = messages.join(' | ');
-            status.style.color = dailyResult.skipped ? '#fde68a' : '#86efac';
+            status.style.color = dailyResult.skipped ? '#a86212' : '#147a5b';
         } catch (err) {
             status.textContent = `Lỗi: ${err.message}`;
-            status.style.color = '#fca5a5';
+            status.style.color = '#c2413b';
         }
     }
 </script>

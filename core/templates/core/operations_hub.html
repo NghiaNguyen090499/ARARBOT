@@ -35,7 +35,7 @@
                 {% for item in recent_conversations %}
                 <a class="ops-row" href="{% url 'conversation_detail' item.session_id %}">
                     <span class="ops-channel ops-channel--{{ item.channel }}">{{ item.channel|slice:':1'|upper }}</span>
-                    <span class="ops-row-main"><strong>{% if item.customer_profile.name %}{{ item.customer_profile.name }}{% else %}{{ item.user_id|truncatechars:22 }}{% endif %}</strong><small>{{ item.get_channel_display }} · {{ item.last_message_at|timesince }} trước</small></span>
+                    <span class="ops-row-main"><strong>{% if item.customer_profile.name %}{{ item.customer_profile.name }}{% else %}{{ item.user_id|truncatechars:22 }}{% endif %}</strong><small>{{ item.get_channel_display }} · {{ item.last_message_at|ago }}</small></span>
                     <span class="ops-status {% if item.mode == 'human' %}ops-status--warn{% endif %}">{{ item.get_mode_display }}</span>
                 </a>
                 {% empty %}<div class="ops-empty">Chưa có hội thoại để hiển thị.</div>{% endfor %}
@@ -65,7 +65,7 @@
     <section class="ops-panel">
         <div class="ops-panel-head"><div><p>Danh sách ưu tiên</p><h2>Hội thoại cần xử lý</h2></div><span class="ops-hint">Sắp xếp theo hoạt động mới nhất</span></div>
         <div class="ops-table-wrap"><table class="ops-table"><thead><tr><th>Khách hàng</th><th>Kênh</th><th>Lý do chuyển</th><th>Phụ trách</th><th>Cập nhật</th><th></th></tr></thead><tbody>
-        {% for item in queue_items %}<tr><td><strong>{% if item.customer_profile.name %}{{ item.customer_profile.name }}{% else %}{{ item.user_id|truncatechars:24 }}{% endif %}</strong><small>{{ item.session_id|truncatechars:30 }}</small></td><td><span class="ops-status">{{ item.get_channel_display }}</span></td><td>{{ item.escalation_reason|default:'Yêu cầu hỗ trợ'|truncatechars:40 }}</td><td>{% if item.assignee %}{{ item.assignee }}{% else %}<span class="ops-danger">Chưa phân công</span>{% endif %}</td><td>{{ item.last_message_at|timesince }} trước</td><td><a class="ops-icon-link" href="{% url 'conversation_detail' item.session_id %}" aria-label="Mở hội thoại">→</a></td></tr>
+        {% for item in queue_items %}<tr><td><strong>{% if item.customer_profile.name %}{{ item.customer_profile.name }}{% else %}{{ item.user_id|truncatechars:24 }}{% endif %}</strong><small>{{ item.session_id|truncatechars:30 }}</small></td><td><span class="ops-status">{{ item.get_channel_display }}</span></td><td>{{ item.escalation_reason|default:'Yêu cầu hỗ trợ'|truncatechars:40 }}</td><td>{% if item.assignee %}{{ item.assignee }}{% else %}<span class="ops-danger">Chưa phân công</span>{% endif %}</td><td>{{ item.last_message_at|ago }}</td><td><a class="ops-icon-link" href="{% url 'conversation_detail' item.session_id %}" aria-label="Mở hội thoại">→</a></td></tr>
         {% empty %}<tr><td colspan="6"><div class="ops-empty">Tuyệt vời — hàng đợi đang trống.</div></td></tr>{% endfor %}
         </tbody></table></div>
     </section>

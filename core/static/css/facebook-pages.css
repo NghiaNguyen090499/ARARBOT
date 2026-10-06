@@ -680,3 +680,47 @@
                 justify-content: center;
             }
         }
+
+        /* Khung giờ phát sinh (bot_schedule.extra) */
+        .facebook-pages-page .schedule-extra {
+            margin-top: 14px;
+            padding-top: 14px;
+            border-top: 1px solid #e5e7eb;
+        }
+        .facebook-pages-page .schedule-extra__title { font-weight: 700; font-size: 14px; color: #111827; }
+        .facebook-pages-page .schedule-extra__hint { margin: 4px 0 10px; font-size: 12.5px; color: #627187; line-height: 1.5; }
+        .facebook-pages-page .schedule-extra-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 0;
+        }
+        .facebook-pages-page .schedule-extra-row input[type="date"],
+        .facebook-pages-page .schedule-extra-row input[type="time"],
+        .facebook-pages-page .schedule-extra-row input[type="text"] {
+            padding: 6px 8px;
+            border: 1px solid #7d8b99;
+            border-radius: 6px;
+            font: inherit;
+            font-size: 13px;
+        }
+        .facebook-pages-page .schedule-extra-row input[type="text"] { flex: 1 1 160px; min-width: 120px; }
+        .facebook-pages-page .schedule-extra-state {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 999px;
+        }
+        .facebook-pages-page .schedule-extra-state.active { background: #dcf3e9; color: #0e5a43; }
+        .facebook-pages-page .schedule-extra-state.done { background: #eef3f7; color: #627187; }
+        .facebook-pages-page .schedule-extra-badge {
+            display: inline-block;
+            margin-left: 6px;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background: #e2ecf7;
+            color: #114473;
+            font-size: 11px;
+            font-weight: 700;
+        }

@@ -5,7 +5,7 @@
 {% block topbar_title %}Kênh Facebook{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/facebook-pages.css' %}?v=20260919-schedule1">
+<link rel="stylesheet" href="{% static 'css/facebook-pages.css' %}?v=20261006-extra1">
 {% endblock %}
 
 {% block content %}
@@ -59,12 +59,13 @@
                     {% else %}
                     <span class="schedule-pill closed">Ngoài giờ</span>
                     {% endif %}
+                    {% if workspace_schedule.extra_upcoming %}<span class="schedule-extra-badge">+{{ workspace_schedule.extra_upcoming }} khung phát sinh</span>{% endif %}
                     {{ workspace_schedule.label }}
                 </div>
             </div>
             <button type="button" class="btn btn-secondary" onclick="openWorkspaceSchedule()">Đặt giờ mặc định</button>
         </section>
-        {{ workspace_schedule.windows|json_script:"schedule-workspace" }}
+        {{ workspace_schedule|json_script:"schedule-workspace" }}
         {% endif %}
 
         {% if pages %}
@@ -150,6 +151,7 @@
                                 {% else %}
                                 <span class="schedule-pill closed">Ngoài giờ</span>
                                 {% endif %}
+                                {% if page.ui_schedule.extra_upcoming %}<span class="schedule-extra-badge">+{{ page.ui_schedule.extra_upcoming }} phát sinh</span>{% endif %}
                             </div>
                         </div>
                         <div class="info-item">
@@ -214,7 +216,7 @@
                     </div>
                 </div>
                 {% with schedule_dom_id="schedule-page-"|add:page.page_id %}
-                {{ page.ui_schedule.windows|json_script:schedule_dom_id }}
+                {{ page.ui_schedule|json_script:schedule_dom_id }}
                 {% endwith %}
             </div>
             {% endfor %}
@@ -247,6 +249,17 @@
                 Chép giờ Thứ Hai cho cả tuần
             </button>
             <div id="scheduleDays"></div>
+            {% comment %} Khung phát sinh: bật bot cho một ngày cụ thể mà không sửa lịch tuần.
+               Trước đây làm việc này bằng cách thêm khung vào "Thứ Hai" rồi phải nhớ xoá
+               trước thứ Hai tuần sau. {% endcomment %}
+            <section class="schedule-extra" aria-labelledby="scheduleExtraTitle">
+                <div class="schedule-extra__head">
+                    <div class="schedule-extra__title" id="scheduleExtraTitle">Khung giờ phát sinh</div>
+                    <p class="schedule-extra__hint">Bật bot <b>thêm</b> vào một ngày cụ thể, ngoài lịch hằng tuần ở trên — vd hôm nay người trực bận. Qua ngày đó là tự hết, không lặp lại tuần sau.</p>
+                </div>
+                <div id="scheduleExtra"></div>
+                <button type="button" class="schedule-linkbtn" id="scheduleExtraAdd">+ Thêm khung phát sinh</button>
+            </section>
             <div class="schedule-modal__actions">
                 <button type="button" class="btn btn-secondary" data-schedule-close>Huỷ</button>
                 <button type="button" class="btn btn-secondary" id="scheduleClearBtn">Bỏ giới hạn giờ</button>
@@ -475,11 +488,91 @@
             });
         }
 
-        function openScheduleModal(target, title, windows) {
+        function openScheduleModal(target, title, data) {
             scheduleTarget = target;
+            data = data || {};
+            // json_script giờ chứa cả trạng thái lịch; bản cũ chỉ có windows.
+            const windows = data.windows || (data.extra === undefined ? data : {});
             document.getElementById('scheduleModalTitle').textContent = title;
             renderScheduleDays(windows || {});
+            renderExtra(data.extra || []);
             document.getElementById('scheduleModal').hidden = false;
+        }
+
+        function pad2(n) { return String(n).padStart(2, '0'); }
+
+        function localToday() {
+            const d = new Date();
+            return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+        }
+
+        function nextHalfHour() {
+            const d = new Date();
+            d.setMinutes(d.getMinutes() < 30 ? 30 : 60, 0, 0);
+            return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+        }
+
+        const EXTRA_STATE_LABELS = {active: 'Đang chạy', done: 'Đã xong', upcoming: ''};
+
+        function renderExtraRow(entry) {
+            const row = document.createElement('div');
+            row.className = 'schedule-extra-row';
+            const state = EXTRA_STATE_LABELS[entry.state] || '';
+            row.innerHTML = `
+                <input type="date" aria-label="Ngày">
+                <input type="time" aria-label="Giờ bắt đầu">
+                <span>đến</span>
+                <input type="time" aria-label="Giờ kết thúc">
+                <input type="text" maxlength="80" placeholder="Lý do (tuỳ chọn)" aria-label="Lý do">
+                ${state ? `<span class="schedule-extra-state ${entry.state}">${state}</span>` : ''}
+                <button type="button" class="schedule-linkbtn danger">Xoá</button>
+            `;
+            const [dateInput, startInput, endInput, noteInput] = row.querySelectorAll('input');
+            dateInput.value = entry.date || '';
+            startInput.value = entry.start || '';
+            endInput.value = entry.end || '';
+            noteInput.value = entry.note || '';
+            row.querySelector('button').addEventListener('click', () => {
+                row.remove();
+                refreshExtraEmpty();
+            });
+            return row;
+        }
+
+        function refreshExtraEmpty() {
+            const host = document.getElementById('scheduleExtra');
+            let empty = host.querySelector('.schedule-empty');
+            if (!host.querySelector('.schedule-extra-row')) {
+                if (!empty) {
+                    empty = document.createElement('div');
+                    empty.className = 'schedule-empty';
+                    empty.textContent = 'Chưa có — bot chạy đúng theo lịch hằng tuần.';
+                    host.appendChild(empty);
+                }
+            } else if (empty) {
+                empty.remove();
+            }
+        }
+
+        function renderExtra(entries) {
+            const host = document.getElementById('scheduleExtra');
+            host.innerHTML = '';
+            (entries || []).forEach((entry) => host.appendChild(renderExtraRow(entry)));
+            refreshExtraEmpty();
+        }
+
+        function extraState() {
+            const out = [];
+            let incomplete = 0;
+            document.querySelectorAll('#scheduleExtra .schedule-extra-row').forEach((row) => {
+                const [dateInput, startInput, endInput, noteInput] = row.querySelectorAll('input');
+                if (dateInput.value && startInput.value && endInput.value) {
+                    out.push({date: dateInput.value, start: startInput.value, end: endInput.value, note: noteInput.value.trim()});
+                } else if (dateInput.value || startInput.value || endInput.value) {
+                    incomplete += 1;
+                }
+            });
+            return {entries: out, incomplete};
         }
 
         function closeScheduleModal() {
@@ -534,11 +627,16 @@
 
         function saveSchedule() {
             const windows = scheduleState();
-            if (!SCHEDULE_DAYS.some(([key]) => windows[key].length > 0)) {
+            const extra = extraState();
+            if (extra.incomplete) {
+                showToast('Có khung giờ phát sinh chưa đủ ngày và giờ — điền nốt hoặc bấm Xoá.', 'error');
+                return;
+            }
+            if (!SCHEDULE_DAYS.some(([key]) => windows[key].length > 0) && !extra.entries.length) {
                 showToast('Chưa có khung giờ nào. Thêm ít nhất một khung, hoặc bấm "Bỏ giới hạn giờ".', 'error');
                 return;
             }
-            return postSchedule({enabled: true, windows}, document.getElementById('scheduleSaveBtn'));
+            return postSchedule({enabled: true, windows, extra: extra.entries}, document.getElementById('scheduleSaveBtn'));
         }
 
         function clearSchedule() {
@@ -552,6 +650,11 @@
         document.addEventListener('DOMContentLoaded', () => {
             renderPresets();
             document.getElementById('scheduleSaveBtn').addEventListener('click', saveSchedule);
+            document.getElementById('scheduleExtraAdd').addEventListener('click', () => {
+                const host = document.getElementById('scheduleExtra');
+                host.appendChild(renderExtraRow({date: localToday(), start: nextHalfHour(), end: '22:00'}));
+                refreshExtraEmpty();
+            });
             document.getElementById('scheduleClearBtn').addEventListener('click', clearSchedule);
             document.getElementById('scheduleCopyBtn').addEventListener('click', () => {
                 const current = scheduleState();

@@ -343,3 +343,51 @@ class SwitchResyncsConversationsTests(TestCase):
 
         running.refresh_from_db()
         self.assertEqual(running.mode, 'human')
+
+
+class ExtraWindowEndpointTests(TestCase):
+    """Lưu khung giờ phát sinh qua đúng endpoint của hộp thoại Đặt giờ bot."""
+
+    setUp = ScheduleEndpointTests.setUp
+    post_schedule = ScheduleEndpointTests.post_schedule
+
+    def _day(self):
+        from datetime import timedelta
+        from django.utils import timezone as dj_tz
+        return (dj_tz.localdate() + timedelta(days=3)).isoformat()
+
+    def test_saving_weekly_plus_extra(self):
+        response = self.post_schedule(f'/facebook/pages/{self.page.page_id}/schedule/', {
+            'enabled': True, 'windows': {'mon': [['22:00', '08:00']]},
+            'extra': [{'date': self._day(), 'start': '14:30', 'end': '22:00', 'note': 'Người trực bận'}],
+        })
+        self.assertEqual(response.status_code, 200)
+        self.page.refresh_from_db()
+        self.assertEqual(self.page.metadata['bot_schedule']['extra'][0]['note'], 'Người trực bận')
+        self.assertEqual(response.json()['schedule']['extra_upcoming'], 1)
+
+    def test_extra_only_schedule_is_accepted(self):
+        response = self.post_schedule(f'/facebook/pages/{self.page.page_id}/schedule/', {
+            'enabled': True, 'windows': {}, 'extra': [{'date': self._day(), 'start': '09:00', 'end': '11:00'}],
+        })
+        self.assertEqual(response.status_code, 200)
+
+    def test_incomplete_extra_is_reported_not_swallowed(self):
+        response = self.post_schedule(f'/facebook/pages/{self.page.page_id}/schedule/', {
+            'enabled': True, 'windows': {'mon': [['22:00', '08:00']]},
+            'extra': [{'date': self._day(), 'start': '14:30', 'end': ''}],
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('phát sinh', response.json()['error'])
+        self.page.refresh_from_db()
+        self.assertNotIn('bot_schedule', self.page.metadata)
+
+    def test_page_list_shows_the_extra_badge_and_ships_extras_to_the_modal(self):
+        self.post_schedule(f'/facebook/pages/{self.page.page_id}/schedule/', {
+            'enabled': True, 'windows': {'mon': [['22:00', '08:00']]},
+            'extra': [{'date': self._day(), 'start': '14:30', 'end': '22:00'}],
+        })
+        response = self.client.get('/facebook/pages/')
+        self.assertContains(response, '+1 phát sinh')
+        self.assertContains(response, 'Khung giờ phát sinh')
+        self.assertContains(response, '"extra"')

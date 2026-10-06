@@ -25,9 +25,19 @@ Hình dạng dữ liệu sau khi chuẩn hoá::
 
 Khung giờ có ``end`` nhỏ hơn ``start`` là khung qua đêm (22:00 → 02:00), còn
 ``end`` bằng ``start`` nghĩa là chạy trọn 24 giờ của ngày đó.
+
+**Khung giờ phát sinh** (``extra``) bật bot thêm vào một ngày cụ thể, ngoài lịch
+hằng tuần — vd chiều 05/10 người trực bận, cho bot tự trả lời 14:30–22:00::
+
+    "extra": [{"date": "2026-10-05", "start": "14:30", "end": "22:00", "note": "..."}]
+
+Chỉ cộng thêm giờ bot chạy, không bớt. Cùng quy ước qua đêm/trọn ngày như khung
+hằng tuần. Khung đã kết thúc quá một ngày tự bị bỏ khi chuẩn hoá, nên danh sách
+không phình ra và không ai phải nhớ đi xoá — thứ Hai tuần sau không bị lặp lại
+như khi sửa thẳng vào lịch tuần.
 """
 import logging
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 
 try:
     from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -60,6 +70,11 @@ DAY_LABELS = {
 MAX_WINDOWS_PER_DAY = 8
 
 MINUTES_PER_DAY = 24 * 60
+
+MAX_EXTRA_WINDOWS = 30
+EXTRA_NOTE_MAX = 80
+# Giữ khung phát sinh đã qua thêm chừng này để người đặt còn thấy nó vừa chạy.
+EXTRA_KEEP_AFTER_END = timedelta(days=1)
 
 
 def _tzinfo(name):
@@ -138,6 +153,70 @@ def _normalize_windows(raw_windows):
     return windows
 
 
+def _parse_date(value):
+    if isinstance(value, date) and not isinstance(value, datetime):
+        return value
+    try:
+        return datetime.strptime(str(value or '').strip(), '%Y-%m-%d').date()
+    except ValueError:
+        return None
+
+
+def _extra_bounds(entry, tzinfo):
+    """(bắt đầu, kết thúc) của một khung phát sinh, theo múi giờ của lịch."""
+    day = _parse_date(entry['date'])
+    start = datetime.combine(day, time(0, 0), tzinfo=tzinfo) + timedelta(minutes=_to_minutes(entry['start']))
+    end = datetime.combine(day, time(0, 0), tzinfo=tzinfo) + timedelta(minutes=_to_minutes(entry['end']))
+    if end <= start:
+        # Qua đêm (22:00 → 02:00), hoặc trọn 24 giờ khi bằng nhau.
+        end += timedelta(days=1)
+    return start, end
+
+
+def invalid_extra_count(raw_extra):
+    """Số khung phát sinh nhập thiếu/sai ngày hoặc giờ (để báo lỗi, không nuốt)."""
+    if not isinstance(raw_extra, (list, tuple)):
+        return 0
+    return sum(
+        1 for entry in raw_extra
+        if not isinstance(entry, dict)
+        or _parse_date(entry.get('date')) is None
+        or parse_clock(entry.get('start')) is None
+        or parse_clock(entry.get('end')) is None
+    )
+
+
+def _normalize_extra(raw_extra, timezone_name, now=None):
+    if not isinstance(raw_extra, (list, tuple)):
+        return []
+    tzinfo = _tzinfo(timezone_name)
+    cutoff = (now or timezone.now()) - EXTRA_KEEP_AFTER_END
+    out = []
+    for entry in raw_extra:
+        if not isinstance(entry, dict):
+            continue
+        day = _parse_date(entry.get('date'))
+        start, end = parse_clock(entry.get('start')), parse_clock(entry.get('end'))
+        if day is None or start is None or end is None:
+            continue
+        item = {
+            'date': day.isoformat(),
+            'start': start,
+            'end': end,
+            'note': ' '.join(str(entry.get('note') or '').split())[:EXTRA_NOTE_MAX],
+        }
+        if _extra_bounds(item, tzinfo)[1] < cutoff:
+            continue  # đã xong từ hơn một ngày trước
+        out.append(item)
+    out.sort(key=lambda item: (item['date'], item['start']))
+    # Trùng hệt nhau thì giữ một.
+    unique = []
+    for item in out:
+        if not unique or (item['date'], item['start'], item['end']) != (unique[-1]['date'], unique[-1]['start'], unique[-1]['end']):
+            unique.append(item)
+    return unique[:MAX_EXTRA_WINDOWS]
+
+
 def normalize_schedule(raw):
     """
     Chuẩn hoá lịch thô (từ metadata hoặc từ form) về đúng hình dạng đã mô tả.
@@ -149,7 +228,9 @@ def normalize_schedule(raw):
         return None
 
     windows = _normalize_windows(raw.get('windows'))
-    has_window = any(windows[key] for key in DAY_KEYS)
+    timezone_name = str(raw.get('timezone') or settings.TIME_ZONE)
+    extra = _normalize_extra(raw.get('extra'), timezone_name)
+    has_window = any(windows[key] for key in DAY_KEYS) or bool(extra)
 
     enabled = raw.get('enabled')
     if enabled is None:
@@ -162,9 +243,11 @@ def normalize_schedule(raw):
 
     schedule = {
         'enabled': enabled,
-        'timezone': str(raw.get('timezone') or settings.TIME_ZONE),
+        'timezone': timezone_name,
         'windows': windows,
     }
+    if extra:
+        schedule['extra'] = extra
     for passthrough in ('updated_at', 'updated_by'):
         if raw.get(passthrough) is not None:
             schedule[passthrough] = raw[passthrough]
@@ -239,7 +322,28 @@ def is_within_schedule(schedule, now=None):
         if end < start and minutes < end:
             return True
 
-    return False
+    return active_extra(schedule, local) is not None
+
+
+def _extra_intervals(schedule):
+    tzinfo = _tzinfo(schedule.get('timezone'))
+    for entry in schedule.get('extra') or []:
+        try:
+            start, end = _extra_bounds(entry, tzinfo)
+        except (KeyError, TypeError, ValueError):
+            continue
+        yield entry, start, end
+
+
+def active_extra(schedule, now=None):
+    """Khung phát sinh đang chạy lúc ``now`` (dict), hoặc ``None``."""
+    if not schedule or not schedule.get('enabled'):
+        return None
+    local = _local_now(schedule, now)
+    for entry, start, end in _extra_intervals(schedule):
+        if start <= local < end:
+            return entry
+    return None
 
 
 def _boundary_datetimes(schedule, local_now, days_ahead=8):
@@ -254,6 +358,12 @@ def _boundary_datetimes(schedule, local_now, days_ahead=8):
         for start, end in _minute_windows(schedule, day.weekday()):
             boundaries.add(base + timedelta(minutes=start))
             boundaries.add(base + timedelta(minutes=end))
+
+    horizon = local_now + timedelta(days=days_ahead)
+    for _entry, start, end in _extra_intervals(schedule):
+        for moment in (start, end):
+            if moment <= horizon:
+                boundaries.add(moment.astimezone(tzinfo))
 
     return sorted(boundary for boundary in boundaries if boundary > local_now)
 
@@ -289,6 +399,8 @@ def schedule_status(page=None, conversation=None, company=None, now=None, schedu
             'within': True,
             'timezone': settings.TIME_ZONE,
             'windows': {key: [] for key in DAY_KEYS},
+            'extra': [],
+            'extra_upcoming': 0,
             'next_change_at': None,
             'label': 'Chưa đặt lịch — bot chạy theo công tắc, không giới hạn giờ.',
         }
@@ -296,11 +408,22 @@ def schedule_status(page=None, conversation=None, company=None, now=None, schedu
     enabled = bool(schedule.get('enabled'))
     within = is_within_schedule(schedule, now)
     upcoming = next_transition(schedule, now)
+    current_extra = active_extra(schedule, now) if within else None
+    local_now = _local_now(schedule, now)
+    extra_view = []
+    for entry, start, end in _extra_intervals(schedule):
+        extra_view.append({
+            **entry,
+            'state': 'done' if end <= local_now else ('active' if start <= local_now else 'upcoming'),
+        })
 
     if not enabled:
         label = 'Lịch đang tắt — bot chạy theo công tắc, không giới hạn giờ.'
     elif within:
         label = 'Trong giờ — bot tự trả lời khách.'
+        if current_extra:
+            note = f': {current_extra["note"]}' if current_extra.get('note') else ''
+            label = f'Trong giờ (khung phát sinh{note}) — bot tự trả lời khách.'
         if upcoming:
             label += f' Dừng tự trả lời lúc {_format_moment(upcoming[0], now, schedule)}.'
     else:
@@ -314,6 +437,8 @@ def schedule_status(page=None, conversation=None, company=None, now=None, schedu
         'within': within,
         'timezone': schedule.get('timezone'),
         'windows': schedule.get('windows'),
+        'extra': extra_view,
+        'extra_upcoming': sum(1 for e in extra_view if e['state'] != 'done'),
         'next_change_at': upcoming[0].isoformat() if upcoming else None,
         'label': label,
     }

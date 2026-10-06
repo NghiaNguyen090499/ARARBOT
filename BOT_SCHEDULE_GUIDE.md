@@ -51,6 +51,25 @@ Vài kiểu nhập hay dùng:
   qua nửa đêm.
 - **Trực 24h ngày đó**: `00:00–00:00`.
 
+## Khung giờ phát sinh
+
+Dùng khi cần bot chạy **thêm** vào một ngày cụ thể mà không đụng lịch hằng tuần —
+vd chiều nay người trực bận, cho bot tự trả lời 14:30–22:00.
+
+1. Mở **Đặt giờ bot**, kéo xuống phần **Khung giờ phát sinh**.
+2. Bấm **+ Thêm khung phát sinh** (mặc định: hôm nay, từ nửa giờ tới đến 22:00),
+   sửa ngày/giờ nếu cần, ghi lý do (tuỳ chọn).
+3. Bấm **Lưu khung giờ**.
+
+- Chỉ **cộng thêm** giờ bot chạy, không bớt.
+- Qua ngày là hết hiệu lực, không lặp lại tuần sau; khung đã xong quá một ngày tự
+  biến khỏi danh sách.
+- Cùng quy ước với lịch tuần: giờ kết thúc nhỏ hơn giờ bắt đầu là qua đêm.
+- Thẻ Page hiện nhãn **+N phát sinh** khi có khung sắp hoặc đang chạy; trong lúc
+  khung chạy, dòng trạng thái ghi "Trong giờ (khung phát sinh: lý do)".
+- Lịch chỉ có khung phát sinh, không có khung tuần nào, cũng hợp lệ: bình thường
+  người trực, riêng những ngày đã đặt thì bot chạy.
+
 ## Cách lịch làm việc với các công tắc sẵn có
 
 Ba thứ chồng lên nhau, xét theo thứ tự này:
@@ -86,7 +105,10 @@ Lịch nằm trong `metadata['bot_schedule']` của `FacebookPage` hoặc `Compa
     "mon": [["08:00", "12:00"], ["13:30", "17:30"]],
     "sat": [["08:00", "12:00"]],
     "sun": []
-  }
+  },
+  "extra": [
+    {"date": "2026-10-05", "start": "14:30", "end": "22:00", "note": "Người trực bận"}
+  ]
 }
 ```
 

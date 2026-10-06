@@ -242,3 +242,77 @@ class ReviewModeFollowsScheduleTests(SimpleTestCase):
     def test_explicit_review_flag_still_wins_in_hours(self):
         self.page.metadata['facebook_review_mode'] = True
         self.assertTrue(review_mode_enabled(page=self.page, now=at(2026, 9, 21, 9)))
+
+
+class ExtraWindowTests(SimpleTestCase):
+    """
+    Khung giờ phát sinh: bật bot thêm cho một ngày cụ thể, ngoài lịch tuần.
+
+    Ngày 05/10/2026 IRC cần bot chạy 14:30–22:00 chỉ riêng hôm đó; cách duy nhất
+    lúc ấy là thêm vào "Thứ Hai" rồi hẹn cron gỡ ra, nếu không thì mọi thứ Hai
+    sau đều lặp lại.
+    """
+
+    def _night_shift(self, extra):
+        from datetime import date as _date, timedelta as _td  # noqa: F401
+        return normalize_schedule({
+            'enabled': True, 'timezone': 'Asia/Ho_Chi_Minh',
+            'windows': {key: [['22:00', '08:00']] for key in ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')},
+            'extra': extra,
+        })
+
+    def _future_day(self, days=30):
+        from datetime import timedelta
+        from django.utils import timezone as dj_tz
+        return (dj_tz.localdate() + timedelta(days=days))
+
+    def test_extra_window_opens_the_bot_only_on_that_date(self):
+        day = self._future_day()
+        schedule = self._night_shift([{'date': day.isoformat(), 'start': '14:30', 'end': '22:00', 'note': 'Người trực bận'}])
+        self.assertTrue(is_within_schedule(schedule, at(day.year, day.month, day.day, 15)))
+        self.assertFalse(is_within_schedule(schedule, at(day.year, day.month, day.day, 14, 29)))
+        week_later = self._future_day(37)
+        self.assertFalse(is_within_schedule(schedule, at(week_later.year, week_later.month, week_later.day, 15)))
+
+    def test_overnight_extra_runs_into_the_next_morning(self):
+        day = self._future_day()
+        schedule = normalize_schedule({'enabled': True, 'windows': {}, 'extra': [{'date': day.isoformat(), 'start': '20:00', 'end': '02:00'}]})
+        nxt = self._future_day(31)
+        self.assertTrue(is_within_schedule(schedule, at(nxt.year, nxt.month, nxt.day, 1, 30)))
+        self.assertFalse(is_within_schedule(schedule, at(nxt.year, nxt.month, nxt.day, 2, 30)))
+
+    def test_status_names_the_extra_and_the_transitions(self):
+        day = self._future_day()
+        schedule = self._night_shift([{'date': day.isoformat(), 'start': '14:30', 'end': '22:00', 'note': 'Người trực bận'}])
+        before = schedule_status(schedule=schedule, now=at(day.year, day.month, day.day, 13))
+        self.assertFalse(before['within'])
+        self.assertTrue(before['next_change_at'].startswith(f'{day.isoformat()}T14:30'))
+        self.assertEqual(before['extra'][0]['state'], 'upcoming')
+        self.assertEqual(before['extra_upcoming'], 1)
+        during = schedule_status(schedule=schedule, now=at(day.year, day.month, day.day, 15))
+        self.assertIn('khung phát sinh: Người trực bận', during['label'])
+        # 22:00 khung phát sinh hết nhưng ca đêm bắt đầu: không có khoảng trống.
+        self.assertIn('08:00', during['label'])
+
+    def test_old_extras_are_pruned_and_invalid_ones_dropped(self):
+        from datetime import timedelta
+        from django.utils import timezone as dj_tz
+        today = dj_tz.localdate()
+        schedule = normalize_schedule({'enabled': True, 'windows': {'mon': [['08:00', '17:00']]}, 'extra': [
+            {'date': (today - timedelta(days=10)).isoformat(), 'start': '08:00', 'end': '10:00'},
+            {'date': today.isoformat(), 'start': '08:00', 'end': '10:00'},
+            {'date': 'không phải ngày', 'start': '08:00', 'end': '10:00'},
+            {'date': today.isoformat(), 'start': '25:00', 'end': '10:00'},
+        ]})
+        self.assertEqual([e['date'] for e in schedule['extra']], [today.isoformat()])
+
+    def test_extra_alone_is_a_valid_schedule(self):
+        day = self._future_day()
+        schedule = normalize_schedule({'windows': {}, 'extra': [{'date': day.isoformat(), 'start': '09:00', 'end': '11:00'}]})
+        self.assertTrue(schedule['enabled'])
+        self.assertFalse(is_within_schedule(schedule, at(day.year, day.month, day.day, 12)))
+
+    def test_invalid_extra_count(self):
+        from core.bot_schedule import invalid_extra_count
+        self.assertEqual(invalid_extra_count([{'date': '2026-10-05', 'start': '14:30', 'end': '22:00'}, {'date': '', 'start': '1', 'end': ''}, 'x']), 2)
+        self.assertEqual(invalid_extra_count(None), 0)

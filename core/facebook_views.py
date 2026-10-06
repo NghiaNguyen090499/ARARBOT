@@ -1516,12 +1516,21 @@ def _parse_schedule_payload(request):
         'enabled': True,
         'timezone': raw.get('timezone') or settings.TIME_ZONE,
         'windows': raw.get('windows'),
+        'extra': raw.get('extra'),
     })
     # Lịch bật mà không còn khung giờ nào gần như luôn là gõ nhầm, không phải ý
     # định "đóng cửa cả tuần" — bắt sửa còn hơn để cả tuần chạy chế độ duyệt mà
-    # người đặt không hay.
-    if schedule is None or not any(schedule['windows'][day] for day in SCHEDULE_DAY_KEYS):
+    # người đặt không hay. Chỉ có khung phát sinh thì hợp lệ: "bình thường người
+    # trực, riêng hôm nay cho bot chạy".
+    if schedule is None or not (
+        any(schedule['windows'][day] for day in SCHEDULE_DAY_KEYS) or schedule.get('extra')
+    ):
         return None, 'Lịch phải có ít nhất một khung giờ hợp lệ'
+    # Bỏ lặng lẽ một khung phát sinh nhập sai là đúng cái lỗi khiến người đặt
+    # tưởng bot sẽ chạy mà nó không chạy — nên báo lại thay vì nuốt.
+    from core.bot_schedule import invalid_extra_count
+    if invalid_extra_count(raw.get('extra')):
+        return None, 'Có khung giờ phát sinh thiếu ngày hoặc giờ — kiểm tra lại'
     return schedule, ''
 
 

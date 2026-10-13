@@ -37,8 +37,9 @@ class Command(BaseCommand):
             '--since-outage',
             action='store_true',
             help=(
-                'Chỉ lấy hội thoại từ lúc sự cố AI gần nhất bắt đầu (core/llm_health.py) — '
-                'đúng những hội thoại đã bị đọc bằng từ khoá. Dùng kèm --refresh.'
+                'Chỉ lấy hội thoại có tin nhắn trong khung sự cố AI gần nhất '
+                '(core/llm_health.py) — đúng những hội thoại đã bị đọc bằng từ khoá. '
+                'Dùng kèm --refresh.'
             ),
         )
         parser.add_argument(
@@ -118,12 +119,31 @@ class Command(BaseCommand):
 
         since = None
         if options['since_outage']:
-            from core.llm_health import last_outage_start
-            since = last_outage_start()
-            if since is None:
+            from django.db.models import Exists, OuterRef
+
+            from core.llm_health import last_outage_window
+            from core.models import Message
+            from core.tasks import profile_extraction_debounce_seconds
+
+            window = last_outage_window()
+            if window is None:
                 raise CommandError(
                     'Không có sự cố AI nào được ghi nhận. Dùng --since YYYY-MM-DD để chọn mốc tay.'
                 )
+            # Lượt đọc chạy sau tin nhắn cuối một khoảng gộp lượt, nên hội thoại
+            # bị đọc trong sự cố có thể có tin cuối từ trước lúc sự cố bắt đầu.
+            # Không lấy cả mọi hội thoại *từ* lúc đó tới giờ: sự cố 2 giây ngày
+            # 12/10/2026 từng kéo theo cả một ngày hội thoại.
+            start, end = window
+            start -= timedelta(seconds=profile_extraction_debounce_seconds() + 60)
+            in_window = Message.objects.filter(session_id=OuterRef('session_id'), ts__gte=start)
+            if end is not None:
+                in_window = in_window.filter(ts__lte=end)
+            conversations = conversations.filter(Exists(in_window))
+            self.stdout.write(
+                f'Khung sự cố: {timezone.localtime(start):%H:%M:%S %d/%m/%Y} → '
+                + (f'{timezone.localtime(end):%H:%M:%S %d/%m/%Y}' if end else 'nay')
+            )
         elif options['since']:
             from django.utils.dateparse import parse_date, parse_datetime
             raw = options['since']

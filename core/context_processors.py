@@ -125,6 +125,8 @@ def llm_health(request):
     from . import llm_health as health
 
     state = health.status()
-    if not state['degraded'] and not (state['recovered_outage'] and user.is_superuser):
+    # Sự cố đã qua thì tác vụ nền tự đọc lại (llm_health._schedule_backfill),
+    # không còn gì để người dùng làm.
+    if not state['alert']:
         return {}
     return {'llm_health': state}

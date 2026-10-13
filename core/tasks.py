@@ -502,6 +502,32 @@ def schedule_profile_extraction(session_id: str) -> bool:
     return True
 
 
+@shared_task
+def backfill_outage_task() -> dict:
+    """
+    Đọc lại bằng mô hình những hội thoại đã rơi về bảng từ khoá trong sự cố AI
+    vừa qua. ``llm_health.record_success`` xếp tác vụ này ngay khi đóng sự cố,
+    thay cho dải nhắc chạy lệnh tay trước đây.
+    """
+    from io import StringIO
+
+    from django.core.management import call_command
+
+    close_old_connections()
+    out = StringIO()
+    try:
+        call_command('backfill_customer_profiles', '--since-outage', '--refresh', stdout=out, stderr=out)
+    except Exception:
+        logger.error(
+            'Tự đọc lại sau sự cố AI thất bại. Chạy tay: '
+            'manage.py backfill_customer_profiles --since-outage --refresh\n%s',
+            out.getvalue()[-2000:], exc_info=True,
+        )
+        return {'status': 'failed'}
+    logger.info('Đọc lại sau sự cố AI xong:\n%s', out.getvalue())
+    return {'status': 'ok'}
+
+
 @shared_task(bind=True, max_retries=2)
 def extract_customer_profile_task(self, session_id: str) -> dict:
     """

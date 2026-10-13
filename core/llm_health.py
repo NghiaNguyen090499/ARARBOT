@@ -10,10 +10,13 @@ và worker Celery):
 
 * gọi lỗi lần đầu → ghi thời điểm bắt đầu sự cố + log ERROR một lần;
 * gọi thành công sau sự cố → đóng sự cố, giữ lại khung thời gian
-  (``last_outage``) để ``backfill_customer_profiles --since-outage`` biết phải
-  đọc lại những hội thoại nào.
+  (``last_outage``) và xếp một tác vụ nền tự đọc lại đúng những hội thoại rơi
+  vào khung đó (``backfill_customer_profiles --since-outage --refresh``).
 
-``context_processors`` đọc trạng thái này để hiện dải cảnh báo trên mọi trang.
+``context_processors`` đọc trạng thái này để hiện dải cảnh báo trên mọi trang,
+nhưng chỉ khi lỗi lặp lại ``ALERT_MIN_FAILURES`` lần: ngày 12/10/2026 một lượt
+400 lẻ (OpenRouter chuyển nhầm sang Google AI Studio, bị chặn theo vùng) đã
+dựng cả dải cảnh báo cho một sự cố kéo dài hai giây.
 """
 import logging
 
@@ -26,6 +29,10 @@ logger = logging.getLogger(__name__)
 CACHE_KEY = 'llm_health:v1'
 # Đủ lâu để một sự cố cuối tuần vẫn còn khi có người vào xem thứ Hai.
 CACHE_TIMEOUT = 30 * 24 * 3600
+
+# Số lượt lỗi liên tiếp trước khi giao diện báo. Lỗi lẻ vẫn được ghi khung
+# thời gian và tự đọc lại, chỉ là không đáng làm phiền người trực.
+ALERT_MIN_FAILURES = 3
 
 REASONS = {
     402: 'tài khoản nhà cung cấp AI (OpenRouter) hết tiền hoặc chạm hạn mức',
@@ -94,25 +101,40 @@ def record_success():
             'failures': state.get('failures', 0),
         }
         logger.warning(
-            'LLM hoạt động lại sau sự cố từ %s (%s lượt lỗi). Chạy '
-            '"manage.py backfill_customer_profiles --since-outage --refresh" để đọc lại các hội thoại bị lỡ.',
+            'LLM hoạt động lại sau sự cố từ %s (%s lượt lỗi). Tự đọc lại các hội thoại bị lỡ.',
             state['since'], state.get('failures', 0),
         )
     elif state.get('last_outage'):
         new_state['last_outage'] = state['last_outage']
     _write(new_state)
+    if state.get('since'):
+        _schedule_backfill()
+
+
+def _schedule_backfill():
+    try:
+        from .tasks import backfill_outage_task
+        backfill_outage_task.delay()
+    except Exception:
+        logger.error(
+            'Không xếp được tác vụ đọc lại sau sự cố AI. Chạy tay: '
+            'manage.py backfill_customer_profiles --since-outage --refresh',
+            exc_info=True,
+        )
 
 
 def status():
     """
     Trạng thái cho giao diện. ``degraded`` = lượt gọi gần nhất bị lỗi.
-    ``recovered_outage`` = sự cố đã qua nhưng chưa ai đọc lại hội thoại bị lỡ.
+    ``alert`` = lỗi đã lặp đủ ``ALERT_MIN_FAILURES`` lần, đáng hiện dải cảnh báo.
+    ``recovered_outage`` = sự cố đã qua nhưng chưa đọc lại xong hội thoại bị lỡ.
     """
     state = _read()
     since = parse_datetime(state['since']) if state.get('since') else None
     outage = state.get('last_outage') or {}
     return {
         'degraded': state.get('ok') is False,
+        'alert': state.get('ok') is False and int(state.get('failures', 0)) >= ALERT_MIN_FAILURES,
         'since': since,
         'status': state.get('status'),
         'reason': reason_for(state.get('status')) if state.get('ok') is False else '',
@@ -128,11 +150,26 @@ def status():
     }
 
 
+def last_outage_window():
+    """
+    ``(start, end)`` của sự cố gần nhất, hoặc ``None``. Sự cố còn đang diễn ra
+    thì ``end`` là ``None``.
+    """
+    state = _read()
+    if state.get('ok') is False:
+        start, end = state.get('since'), None
+    else:
+        outage = state.get('last_outage') or {}
+        start, end = outage.get('start'), outage.get('end')
+    if not start:
+        return None
+    return parse_datetime(start), parse_datetime(end) if end else None
+
+
 def last_outage_start():
     """Đầu khung sự cố gần nhất (đang diễn ra hoặc vừa qua), hoặc None."""
-    state = _read()
-    raw = state.get('since') if state.get('ok') is False else (state.get('last_outage') or {}).get('start')
-    return parse_datetime(raw) if raw else None
+    window = last_outage_window()
+    return window[0] if window else None
 
 
 def mark_outage_backfilled():

@@ -575,6 +575,18 @@ def _profile_from_payload(data, backend):
 # toàn dùng được; đo thực tế cho thấy chỉ cần chờ là chạy tiếp bình thường.
 RETRYABLE_STATUS = (402, 408, 409, 429, 500, 502, 503, 504)
 
+# 400 nhưng không phải lỗi của request: Google AI Studio (nhà cung cấp duy nhất
+# OpenRouter có cho gemini-3.1-flash-lite-preview) thỉnh thoảng từ chối theo
+# vùng, rồi lượt sau hai giây lại chạy. Sự cố 12/10/2026. Khớp hẹp theo nội
+# dung để 400 thật (sai schema, sai model) vẫn dừng ngay.
+TRANSIENT_400_MARKERS = ('User location is not supported',)
+
+
+def _is_retryable(response):
+    if response.status_code in RETRYABLE_STATUS:
+        return True
+    return response.status_code == 400 and any(m in response.text for m in TRANSIENT_400_MARKERS)
+
 # Chờ tăng dần giữa các lần thử. Tổng tối đa ~46 giây, đủ để ngân sách in-flight
 # settle mà không giữ một worker Celery quá lâu.
 RETRY_BACKOFF_SECONDS = (4, 12, 30)
@@ -604,7 +616,7 @@ def _post_with_retry(api_url, payload, headers, timeout, model):
             if response.status_code < 400:
                 return response
             last_status, last_detail = response.status_code, response.text[:300]
-            if response.status_code not in RETRYABLE_STATUS:
+            if not _is_retryable(response):
                 logger.warning(
                     'Endpoint trích xuất hồ sơ trả %s (model=%s): %s',
                     response.status_code, model, response.text[:300],

@@ -223,18 +223,13 @@
             </header>
 
             <main id="main-content" class="app-content">
-                {% if llm_health.degraded %}
+                {% if llm_health.alert %}
                 {% comment %} Sự cố 30/09–02/10/2026 kéo dài hai ngày rưỡi vì lỗi chỉ nằm
                    trong log. Dải này hiện trên mọi trang cho tới khi AI gọi được lại. {% endcomment %}
                 <div class="llm-alert is-error" role="alert">
                     <strong>AI đọc hội thoại đang lỗi{% if llm_health.since %} từ {{ llm_health.since|date:"H:i d/m" }}{% endif %}:</strong>
                     {{ llm_health.reason }}. Hồ sơ khách mới chỉ bắt được SĐT và tên; nhu cầu và chủ đề sẽ thiếu cho tới khi khắc phục.
                     {% if user.is_superuser %}<span class="llm-alert-hint">Kiểm tra số dư tài khoản OpenRouter (trang Credits, không phải hạn mức của khoá).</span>{% else %}<span class="llm-alert-hint">Hãy báo quản trị viên.</span>{% endif %}
-                </div>
-                {% elif llm_health.recovered_outage %}
-                <div class="llm-alert is-warning" role="status">
-                    <strong>AI đã hoạt động lại.</strong> Các hội thoại từ {{ llm_health.recovered_outage.start|date:"H:i d/m" }} đến {{ llm_health.recovered_outage.end|date:"H:i d/m" }} mới chỉ được đọc bằng từ khoá ({{ llm_health.recovered_outage.reason }}).
-                    <span class="llm-alert-hint">Đọc lại: <code>manage.py backfill_customer_profiles --since-outage --refresh</code></span>
                 </div>
                 {% endif %}
                 {% block content %}{% endblock %}

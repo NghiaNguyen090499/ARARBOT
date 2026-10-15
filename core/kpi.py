@@ -72,7 +72,7 @@ INDUSTRY_ASK_PHRASES = {
             'chấn thương của mình', 'chấn thương cụ thể',
             'tình trạng gì', 'tình trạng như thế nào', 'tình trạng ra sao',
             'tình trạng hiện tại', 'tình trạng của mình', 'tình trạng cụ thể',
-            'tình trạng hoặc chấn thương',
+            'tình trạng hoặc chấn thương', 'tình trạng chấn thương',
             'bị gì', 'gặp vấn đề gì', 'vấn đề gì',
             'đau ở đâu', 'đau chỗ nào', 'đau vùng nào', 'vị trí nào', 'vị trí đau',
             'triệu chứng',
@@ -93,6 +93,7 @@ INDUSTRY_ASK_PHRASES = {
 }
 
 _BOUNDED_PATTERNS = {}
+_VN_PHONE_RE = re.compile(r'(?:\+?84|0)[35789]\d{8}')
 
 
 def _bounded_pattern(phrases):
@@ -113,7 +114,24 @@ def need_ask_not_due(*, industry, response_text, phone_known):
     config = INDUSTRY_ASK_PHRASES.get((industry or '').strip(), {})
     if not config.get('need_before_phone'):
         return False
-    return bool(phone_known) or bot_reply_asks_for_phone(response_text, industry)
+    return (
+        bool(phone_known)
+        or bot_reply_asks_for_phone(response_text, industry)
+        or _reply_confirms_customer_phone(response_text)
+    )
+
+
+def _reply_confirms_customer_phone(response_text):
+    """Câu bot xác nhận đã nhận số của khách ("Em đã ghi nhận thông tin của anh/chị - 09…").
+
+    Dữ liệu cũ chưa có sự kiện phone_collected nên phải đọc từ chính câu bot. Đòi có "ghi nhận"
+    và bỏ link Zalo: câu bot đưa Zalo/hotline của TRUNG TÂM cũng chứa một số điện thoại.
+    """
+    normalized = _normalize_text_for_match(response_text)
+    if 'ghi nhan' not in normalized:
+        return False
+    without_links = re.sub(r'zalo\.me/\S+', '', normalized)
+    return bool(_VN_PHONE_RE.search(re.sub(r'[\s.\-]', '', without_links)))
 
 
 def conversation_phone_known(conversation):

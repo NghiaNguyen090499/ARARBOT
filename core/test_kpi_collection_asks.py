@@ -112,6 +112,22 @@ class NeedBeforePhoneTests(TestCase):
         self.assertNotIn('need_ask_missed', types)
         self.assertIn('phone_asked', types)
 
+    def test_healthcare_luot_xac_nhan_vua_nhan_so_khong_tinh_bo_sot(self):
+        conversation = self._conversation('healthcare', 'nbp-confirm')
+
+        analyze_bot_collection_asks(
+            session_id=conversation.session_id,
+            response_text='Dạ em cảm ơn ạ. Em đã ghi nhận thông tin của anh/chị - 0912 345 678 rồi ạ.',
+        )
+
+        self.assertNotIn('need_ask_missed', self._types(conversation))
+
+    def test_bot_dua_zalo_trung_tam_khong_phai_khach_da_co_so(self):
+        from core.kpi import need_ask_not_due
+
+        reply = 'Anh/chị có thể liên hệ Zalo https://zalo.me/0961239797 ạ. Em ghi nhận câu hỏi của mình.'
+        self.assertFalse(need_ask_not_due(industry='healthcare', response_text=reply, phone_known=False))
+
     def test_nganh_khac_giu_nguyen_luat_cu(self):
         conversation = self._conversation('', 'nbp-default')
 

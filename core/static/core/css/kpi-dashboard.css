@@ -1013,3 +1013,9 @@ a.kpi-evidence-row:hover {
     .kpi-card { min-height: 0; }
     .kpi-table { min-width: 720px; }
 }
+
+/* Ai xin được SĐT — mỗi nhóm một màu cố định để so giữa các kỳ. */
+.kpi-phone-row--staff .kpi-event-track span { background: #d97706; }
+.kpi-phone-row--bot .kpi-event-track span { background: #2563eb; }
+.kpi-phone-row--self .kpi-event-track span { background: #059669; }
+.kpi-phone-row--unknown .kpi-event-track span { background: #94a3b8; }

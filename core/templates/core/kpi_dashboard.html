@@ -5,7 +5,7 @@
 {% block topbar_title %}KPI hội thoại{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'core/css/kpi-dashboard.css' %}?v=20260717-1">
+<link rel="stylesheet" href="{% static 'core/css/kpi-dashboard.css' %}?v=20261015-1">
 {% endblock %}
 
 {% block content %}
@@ -236,6 +236,30 @@
                 </div>
             </section>
         </div>
+
+        <section class="kpi-panel" aria-labelledby="phoneAttributionTitle">
+            <div class="kpi-panel-header">
+                <div>
+                    <p>{{ phone_attribution_total }} khách để lại SĐT trong kỳ</p>
+                    <h2 id="phoneAttributionTitle">Ai xin được SĐT</h2>
+                </div>
+            </div>
+            <div class="kpi-event-mix">
+                {% for row in phone_attribution %}
+                <div class="kpi-event-row kpi-phone-row kpi-phone-row--{{ row.key }}">
+                    <div class="kpi-event-label">
+                        <span>{{ row.label }}</span>
+                        <code>{{ row.pct }}</code>
+                    </div>
+                    <div class="kpi-event-track">
+                        <span style="width: {{ row.width }}%;"></span>
+                    </div>
+                    <strong>{{ row.count }}</strong>
+                </div>
+                {% endfor %}
+                <p class="kpi-empty">Tính theo câu xin SĐT gần nhất mà trang đã thực sự gửi tới khách (trong 7 ngày) trước tin khách đưa số. Câu bot chỉ sinh ra mà không gửi thì không tính.</p>
+            </div>
+        </section>
 
         <section class="kpi-panel" aria-labelledby="recentEventsTitle">
             <div class="kpi-panel-header">

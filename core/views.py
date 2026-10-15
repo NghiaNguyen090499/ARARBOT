@@ -2431,6 +2431,32 @@ def kpi_dashboard(request):
         for row in event_rows
     ]
 
+    # Ai xin được SĐT — xem core/phone_attribution.py. Phạm vi theo công ty nhưng KHÔNG lọc
+    # theo ngày tạo hội thoại: một PSID giữ cùng hội thoại nhiều tháng, nên lọc theo ngày tạo
+    # sẽ bỏ sót đúng những khách quay lại để lại số.
+    from core.phone_attribution import (
+        ATTRIBUTION_LABELS,
+        ATTRIBUTION_ORDER,
+        attribute_phone_captures,
+    )
+
+    phone_attribution_counts = attribute_phone_captures(
+        scope_queryset(Conversation.objects.all(), request).values('session_id'),
+        window_start=window_start,
+    )
+    phone_attribution_total = sum(phone_attribution_counts.values())
+    phone_attribution = [
+        {
+            'key': key,
+            'label': ATTRIBUTION_LABELS[key],
+            'count': fmt_int(phone_attribution_counts[key]),
+            'pct': fmt_pct(pct(phone_attribution_counts[key], phone_attribution_total)),
+            'width': max(2, int(pct(phone_attribution_counts[key], phone_attribution_total))),
+        }
+        for key in ATTRIBUTION_ORDER
+        if key != 'unknown' or phone_attribution_counts[key]
+    ]
+
     def summarize_metadata(metadata):
         if not metadata:
             return ''
@@ -2800,6 +2826,8 @@ def kpi_dashboard(request):
         'status_summary': status_summary,
         'daily_points': daily_points,
         'event_mix': event_mix,
+        'phone_attribution': phone_attribution,
+        'phone_attribution_total': fmt_int(phone_attribution_total),
         'recent_events': recent_events,
         'totals': {
             'conversations': fmt_int(total_conversations),

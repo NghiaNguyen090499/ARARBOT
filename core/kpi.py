@@ -5,6 +5,7 @@ This module centralizes analytics side effects so feature views can record KPI
 state without knowing the event table details.
 """
 import os
+import re
 import unicodedata
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
@@ -49,6 +50,71 @@ NEED_ASK_PHRASES = [
     'máy nào',
 ]
 
+
+# Bộ từ theo ngành. Hai danh sách trên viết cho shop điện thoại ("máy nào", "mua hay sửa").
+# Đo 15/10 trên IRC (ngành healthcare): 90/134 lần "bot bỏ sót xin nhu cầu" thật ra là bot
+# CÓ hỏi ("mình đang gặp chấn thương gì"), còn 205/260 lần "đã hỏi nhu cầu" chỉ vì câu bot
+# có "anh/chị cần" (kiểu "anh/chị cần khám lượng giá"). Ngành nào chưa có bộ riêng thì
+# dùng bộ cũ, giữ nguyên hành vi.
+#
+# Bộ theo ngành khớp theo RANH GIỚI TỪ trên chữ đã bỏ dấu: không có ranh giới thì "bị gì"
+# ăn vào "bị giãn", "sdt" ăn vào chữ dài hơn.
+INDUSTRY_ASK_PHRASES = {
+    'healthcare': {
+        'need': [
+            'nhu cầu',
+            'chấn thương gì', 'chấn thương nào', 'chấn thương như thế nào',
+            'chấn thương của mình', 'chấn thương cụ thể',
+            'tình trạng gì', 'tình trạng như thế nào', 'tình trạng ra sao',
+            'tình trạng hiện tại', 'tình trạng của mình', 'tình trạng cụ thể',
+            'tình trạng hoặc chấn thương',
+            'bị gì', 'gặp vấn đề gì', 'vấn đề gì',
+            'đau ở đâu', 'đau chỗ nào', 'đau vùng nào', 'vị trí nào', 'vị trí đau',
+            'triệu chứng',
+            'bao lâu rồi', 'được bao lâu', 'mổ bao lâu', 'phẫu thuật bao lâu',
+            'mổ chưa', 'phẫu thuật chưa', 'điều trị bảo tồn',
+            'mục tiêu',
+            # Tiền sử điều trị cũng là câu khai thác nhu cầu.
+            'điều trị bài bản', 'đã được điều trị', 'tự tập ở nhà',
+            # Bot IRC trả lời tiếng Anh khi khách nhắn tiếng Anh.
+            'what condition', 'injury', 'where does it hurt', 'how long ago',
+        ],
+        # Bỏ "phone" (khớp cả "iphone") và "liên hệ lại" (câu hứa gọi lại sau khi ĐÃ có số).
+        'phone': [
+            'số điện thoại', 'sđt', 'sdt', 'số đt', 'số dt', 'số liên hệ',
+            'để lại số', 'xin số', 'số zalo',
+        ],
+    },
+}
+
+_BOUNDED_PATTERNS = {}
+
+
+def _bounded_pattern(phrases):
+    key = tuple(phrases)
+    pattern = _BOUNDED_PATTERNS.get(key)
+    if pattern is None:
+        alternatives = '|'.join(
+            r'\s+'.join(re.escape(word) for word in _normalize_text_for_match(phrase).split())
+            for phrase in phrases
+        )
+        pattern = re.compile(rf'(?<!\w)(?:{alternatives})(?!\w)')
+        _BOUNDED_PATTERNS[key] = pattern
+    return pattern
+
+
+def industry_for_conversation(conversation):
+    company = getattr(conversation, 'company', None) if conversation else None
+    return (getattr(company, 'industry', '') or '').strip()
+
+
+def _reply_asks(response_text, field, default_phrases, industry):
+    industry_phrases = INDUSTRY_ASK_PHRASES.get((industry or '').strip(), {}).get(field)
+    if industry_phrases:
+        return bool(_bounded_pattern(industry_phrases).search(
+            _normalize_text_for_match(response_text)
+        ))
+    return _contains_any(response_text, default_phrases)
 
 def _now(value=None):
     return value or timezone.now()
@@ -407,12 +473,12 @@ def _contains_any(text, needles):
     return any(_normalize_text_for_match(needle) in lowered for needle in needles)
 
 
-def bot_reply_asks_for_phone(response_text):
-    return _contains_any(response_text, PHONE_ASK_PHRASES)
+def bot_reply_asks_for_phone(response_text, industry=''):
+    return _reply_asks(response_text, 'phone', PHONE_ASK_PHRASES, industry)
 
 
-def bot_reply_asks_for_need(response_text):
-    return _contains_any(response_text, NEED_ASK_PHRASES)
+def bot_reply_asks_for_need(response_text, industry=''):
+    return _reply_asks(response_text, 'need', NEED_ASK_PHRASES, industry)
 
 
 def _metadata_has_need(metadata):
@@ -503,8 +569,9 @@ def analyze_bot_collection_asks(*, session_id, response_text, source='flowise_lo
         if not conversation:
             return
 
+        industry = industry_for_conversation(conversation)
         phone_should = should_ask_for_phone(conversation)
-        phone_asked = bot_reply_asks_for_phone(response_text)
+        phone_asked = bot_reply_asks_for_phone(response_text, industry)
         record_bot_ask_decision(
             conversation,
             field='phone',
@@ -516,7 +583,7 @@ def analyze_bot_collection_asks(*, session_id, response_text, source='flowise_lo
             mark_phone_asked(conversation)
 
         need_should = should_ask_for_need(conversation)
-        need_asked = bot_reply_asks_for_need(response_text)
+        need_asked = bot_reply_asks_for_need(response_text, industry)
         record_bot_ask_decision(
             conversation,
             field='need',

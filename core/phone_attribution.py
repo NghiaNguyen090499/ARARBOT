@@ -14,14 +14,14 @@ Cách tính, với mỗi phiên có tin khách chứa SĐT (lấy tin ĐẦU TI�
    - Không rõ: ``facebook-graph`` (tin đồng bộ về, không rõ ai gửi).
 3. Không có câu xin nào thì tính là khách tự đưa.
 
-Nhận diện "câu xin SĐT" dùng chung ``bot_reply_asks_for_phone`` với các thẻ KPI khác.
+Nhận diện "câu xin SĐT" dùng chung ``bot_reply_asks_for_phone`` (theo ngành) với KPI 11.
 """
 
 import re
 from datetime import timedelta
 
 from core.kpi import bot_reply_asks_for_phone
-from core.models import Message
+from core.models import Conversation, Message
 
 LOOKBACK = timedelta(days=7)
 _PHONE_RE = re.compile(r'(?:\+?84|0)[35789]\d{8}')
@@ -73,6 +73,11 @@ def attribute_phone_captures(session_ids, *, window_start=None):
         return counts
 
     earliest = min(first_phone_at.values()) - LOOKBACK
+    # Bộ từ "câu xin SĐT" theo ngành của từng phiên (superuser xem lẫn nhiều công ty).
+    industry_by_session = dict(
+        Conversation.objects.filter(session_id__in=list(first_phone_at))
+        .values_list('session_id', 'company__industry')
+    )
     last_ask = {}
     outbound = (
         Message.objects.filter(
@@ -87,7 +92,7 @@ def attribute_phone_captures(session_ids, *, window_start=None):
         phone_at = first_phone_at[session_id]
         if ts >= phone_at or ts < phone_at - LOOKBACK:
             continue
-        if bot_reply_asks_for_phone(text or ''):
+        if bot_reply_asks_for_phone(text or '', industry_by_session.get(session_id) or ''):
             last_ask[session_id] = classify_asker(raw)
 
     for session_id in first_phone_at:

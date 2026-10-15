@@ -2111,10 +2111,14 @@ def kpi_dashboard(request):
         conversations.exclude(first_escalated_to_human_at__isnull=True).count(),
         distinct_event_targets('conversation_escalated'),
     )
-    phone_should_ask = events.filter(event_type__in=['phone_should_ask', 'phone_ask_missed']).count()
+    # Mỗi lần bỏ sót, record_bot_ask_decision ghi CẢ `*_should_ask` lẫn `*_ask_missed`, nên
+    # số cơ hội chính là số `*_should_ask`. Cộng thêm `*_ask_missed` như bản cũ là đếm trùng
+    # mẫu số và làm tỷ lệ bỏ sót thấp đi gần một nửa. max() giữ an toàn cho dữ liệu backfill
+    # cũ có thể chỉ có `*_ask_missed`.
     phone_ask_missed = events.filter(event_type='phone_ask_missed').count()
-    need_should_ask = events.filter(event_type__in=['need_should_ask', 'need_ask_missed']).count()
+    phone_should_ask = max(events.filter(event_type='phone_should_ask').count(), phone_ask_missed)
     need_ask_missed = events.filter(event_type='need_ask_missed').count()
+    need_should_ask = max(events.filter(event_type='need_should_ask').count(), need_ask_missed)
 
     total_cost_vnd = costs.aggregate(total=Sum('total_cost_vnd'))['total'] or 0
     total_events = events.count()
@@ -2729,7 +2733,7 @@ def kpi_dashboard(request):
         11: {
             'key': 'phone-ask-missed',
             'definition': 'Tỷ lệ cơ hội nên hỏi SĐT nhưng không có phone_asked theo sau.',
-            'formula': 'phone_ask_missed / (phone_should_ask + phone_ask_missed).',
+            'formula': 'phone_ask_missed / phone_should_ask (mỗi lần bỏ sót đã có sẵn một phone_should_ask).',
             'metrics': [
                 metric_item('Bỏ sót', fmt_int(phone_ask_missed)),
                 metric_item('Cơ hội cần hỏi', fmt_int(phone_should_ask)),
@@ -2742,7 +2746,7 @@ def kpi_dashboard(request):
         12: {
             'key': 'need-ask-missed',
             'definition': 'Tỷ lệ cơ hội nên hỏi nhu cầu nhưng không có need_asked theo sau.',
-            'formula': 'need_ask_missed / (need_should_ask + need_ask_missed).',
+            'formula': 'need_ask_missed / need_should_ask (mỗi lần bỏ sót đã có sẵn một need_should_ask).',
             'metrics': [
                 metric_item('Bỏ sót', fmt_int(need_ask_missed)),
                 metric_item('Cơ hội cần hỏi', fmt_int(need_should_ask)),

@@ -82,3 +82,99 @@ class KpiMissRateFormulaTests(TestCase):
         kpi12 = next(item for item in response.context['kpis'] if item['number'] == 12)
         self.assertEqual(kpi12['value'], '50,0%')
         self.assertEqual(kpi12['meta'], '1/2 cơ hội cần hỏi')
+
+
+class NeedBeforePhoneTests(TestCase):
+    """Bot IRC chỉ xin SĐT sau khi khai thác xong: lượt xin số không còn là cơ hội hỏi nhu cầu."""
+
+    def _conversation(self, industry, code):
+        company = Company.objects.create(name=f'Co {code}', code=code, industry=industry)
+        conversation = Conversation.objects.create(
+            session_id=f'facebook:{code}', channel='facebook', user_id='u', mode='bot', company=company,
+        )
+        for text in ('Chào em', 'Em đau gối'):
+            Message.objects.create(session_id=conversation.session_id, direction='in', type='text', text=text, raw={})
+        return conversation
+
+    def _types(self, conversation):
+        return sorted(ConversationKPIEvent.objects.filter(session_id=conversation.session_id).values_list('event_type', flat=True))
+
+    def test_healthcare_luot_xin_sdt_khong_tinh_bo_sot_nhu_cau(self):
+        conversation = self._conversation('healthcare', 'nbp-hc')
+
+        analyze_bot_collection_asks(
+            session_id=conversation.session_id,
+            response_text='Anh/chị để lại SĐT để bên em hỗ trợ nhanh hơn được không ạ?',
+        )
+
+        types = self._types(conversation)
+        self.assertNotIn('need_should_ask', types)
+        self.assertNotIn('need_ask_missed', types)
+        self.assertIn('phone_asked', types)
+
+    def test_nganh_khac_giu_nguyen_luat_cu(self):
+        conversation = self._conversation('', 'nbp-default')
+
+        analyze_bot_collection_asks(
+            session_id=conversation.session_id,
+            response_text='Anh để lại SĐT giúp em nhé',
+        )
+
+        self.assertIn('need_ask_missed', self._types(conversation))
+
+
+class RecomputeCollectionAskEventsTests(TestCase):
+    def test_cham_lai_theo_luat_moi_va_chay_thu_khong_ghi(self):
+        from datetime import timedelta
+        from io import StringIO
+
+        from django.core.management import call_command
+        from django.utils import timezone
+
+        from core.models import FlowiseLog
+
+        company = Company.objects.create(name='IRC test', code='irc-recompute', industry='healthcare')
+        conversation = Conversation.objects.create(
+            session_id='facebook:recompute', channel='facebook', user_id='u', company=company,
+        )
+        t0 = timezone.now() - timedelta(hours=2)
+
+        def turn(minutes, reply, types):
+            at = t0 + timedelta(minutes=minutes)
+            log = FlowiseLog.objects.create(session_id=conversation.session_id, question='q', response_text=reply)
+            FlowiseLog.objects.filter(id=log.id).update(created_at=at - timedelta(seconds=1))
+            for event_type in types:
+                ConversationKPIEvent.objects.create(
+                    conversation=conversation, session_id=conversation.session_id,
+                    event_type=event_type, source='flowise_log', created_at=at,
+                )
+
+        # 1) Bộ từ cũ không nhận "chấn thương gì" -> bị ghi bỏ sót; luật mới: đã hỏi.
+        turn(0, 'Mình đang gặp chấn thương gì ạ?', ['need_should_ask', 'need_ask_missed'])
+        # 2) Lượt xin SĐT -> không còn là cơ hội hỏi nhu cầu.
+        turn(10, 'Anh/chị để lại SĐT giúp em nhé?', ['need_should_ask', 'need_ask_missed', 'phone_asked'])
+        # 3) "anh/chị cần khám" từng bị tính là đã hỏi -> xoá.
+        turn(20, 'Dạ anh/chị cần khám lượng giá trực tiếp ạ.', ['need_asked'])
+        # 4) Bỏ sót thật vẫn là bỏ sót.
+        turn(30, 'Dạ IRC ở Cầu Giấy ạ.', ['need_should_ask', 'need_ask_missed'])
+
+        def counts():
+            return sorted(
+                ConversationKPIEvent.objects.filter(session_id=conversation.session_id, event_type__startswith='need')
+                .values_list('event_type', flat=True)
+            )
+
+        original = counts()
+        call_command('recompute_collection_ask_events', company='irc-recompute', days=1, stdout=StringIO())
+        self.assertEqual(counts(), original)
+
+        out = StringIO()
+        call_command('recompute_collection_ask_events', company='irc-recompute', days=1, apply=True, stdout=out)
+
+        self.assertEqual(counts(), sorted([
+            'need_should_ask', 'need_asked',          # lượt 1
+            'need_should_ask', 'need_ask_missed',     # lượt 4
+        ]))
+        self.assertIn('[need] sau: should_ask=2 asked=1 missed=1 → bỏ sót 50.0%', out.getvalue())
+        # Sự kiện SĐT của lượt 2 vẫn còn.
+        self.assertTrue(ConversationKPIEvent.objects.filter(session_id=conversation.session_id, event_type='phone_asked').exists())

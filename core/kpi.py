@@ -61,6 +61,11 @@ NEED_ASK_PHRASES = [
 # ăn vào "bị giãn", "sdt" ăn vào chữ dài hơn.
 INDUSTRY_ASK_PHRASES = {
     'healthcare': {
+        # Bot ngành này chỉ xin SĐT SAU khi đã khai thác xong tình trạng (IRC: cổng đủ câu hỏi
+        # tiếp nhận rồi mới xin số). Vì thế lượt bot đang xin SĐT, hoặc hội thoại đã có SĐT,
+        # không còn là cơ hội "nên hỏi nhu cầu". Đo 15/10: phần lớn 59 lần "bỏ sót" còn lại
+        # sau khi sửa bộ từ rơi đúng vào các lượt này.
+        'need_before_phone': True,
         'need': [
             'nhu cầu',
             'chấn thương gì', 'chấn thương nào', 'chấn thương như thế nào',
@@ -101,6 +106,24 @@ def _bounded_pattern(phrases):
         pattern = re.compile(rf'(?<!\w)(?:{alternatives})(?!\w)')
         _BOUNDED_PATTERNS[key] = pattern
     return pattern
+
+
+def need_ask_not_due(*, industry, response_text, phone_known):
+    """Ngành "khai thác trước, xin số sau": lượt xin SĐT/đã có SĐT thì thôi tính nên hỏi nhu cầu."""
+    config = INDUSTRY_ASK_PHRASES.get((industry or '').strip(), {})
+    if not config.get('need_before_phone'):
+        return False
+    return bool(phone_known) or bot_reply_asks_for_phone(response_text, industry)
+
+
+def conversation_phone_known(conversation):
+    metadata = conversation.metadata if isinstance(getattr(conversation, 'metadata', None), dict) else {}
+    if metadata.get('phone') or metadata.get('customer_phone'):
+        return True
+    try:
+        return bool(getattr(conversation.customer_profile, 'phone', ''))
+    except Exception:
+        return False
 
 
 def industry_for_conversation(conversation):
@@ -582,7 +605,11 @@ def analyze_bot_collection_asks(*, session_id, response_text, source='flowise_lo
         if phone_asked:
             mark_phone_asked(conversation)
 
-        need_should = should_ask_for_need(conversation)
+        need_should = should_ask_for_need(conversation) and not need_ask_not_due(
+            industry=industry,
+            response_text=response_text,
+            phone_known=conversation_phone_known(conversation),
+        )
         need_asked = bot_reply_asks_for_need(response_text, industry)
         record_bot_ask_decision(
             conversation,

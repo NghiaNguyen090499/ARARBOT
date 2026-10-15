@@ -596,3 +596,21 @@ def extract_customer_profile_task(self, session_id: str) -> dict:
         'sales_customer_id': str(sales_customer.pk) if sales_customer else None,
         'lead_id': str(lead.pk) if lead else None,
     }
+
+
+@shared_task(
+    bind=True,
+    autoretry_for=(requests.RequestException,),
+    retry_backoff=True,
+    retry_backoff_max=300,
+    max_retries=6,
+)
+def sync_outbound_message_to_irc_task(self, message_id: str) -> str:
+    """Báo một tin trang đã gửi khách sang IRC agent. Xem core/irc_outbound_sync.py."""
+    from .irc_outbound_sync import IrcOutboundRetryable, sync_outbound_message
+
+    close_old_connections()
+    try:
+        return sync_outbound_message(message_id)
+    except IrcOutboundRetryable as exc:
+        raise self.retry(exc=exc)

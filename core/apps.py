@@ -93,6 +93,42 @@ class CoreConfig(AppConfig):
 
             transaction.on_commit(_enqueue)
 
+        def outbound_message_signal(sender, instance, created, **kwargs):
+            """
+            Tin trang gửi khách (nhân viên hoặc bot) → báo IRC agent để bot thấy
+            nửa cuộc hội thoại mà trước đây nó mù. Treo ở Message vì tin nhân
+            viên đi vào bằng nhiều đường (echo Facebook, gửi từ ChatDash, duyệt
+            nháp); xem core/irc_outbound_sync.py.
+            """
+            if not created or instance.direction not in ('out', 'agent'):
+                return
+            if not str(instance.session_id or '').startswith('facebook:'):
+                return
+            message_id = str(instance.pk)
+
+            def _enqueue():
+                try:
+                    from .tasks import sync_outbound_message_to_irc_task
+
+                    sync_outbound_message_to_irc_task.delay(message_id)
+                except Exception:
+                    import logging
+
+                    logging.getLogger(__name__).warning(
+                        'Không hẹn được lượt báo tin gửi đi sang IRC: message_id=%s',
+                        message_id,
+                        exc_info=True,
+                    )
+
+            transaction.on_commit(_enqueue)
+
+        post_save.connect(
+            outbound_message_signal,
+            sender=Message,
+            weak=False,
+            dispatch_uid='core.message.irc_outbound_sync',
+        )
+
         post_save.connect(
             inbound_message_signal,
             sender=Message,

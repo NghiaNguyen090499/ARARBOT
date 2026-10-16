@@ -193,11 +193,23 @@
             understand which pages lead to enquiries. Plausible does not use cookies and does not collect or store
             personal data or cross-site identifiers. No analytics code runs inside the operator console.
         </p>
-        {% else %}
+        {% elif not meta_pixel_id %}
         <p>
             <strong>Analytics.</strong> We currently run no third-party analytics or advertising scripts on our
             public pages, and set no analytics cookies. If that changes, this section will be updated before the
             change goes live.
+        </p>
+        {% endif %}
+        {% if meta_pixel_id %}
+        <p>
+            <strong>Advertising measurement (Meta Pixel).</strong> Our public marketing pages use the Meta Pixel to
+            measure which Facebook and Instagram ads lead to visits and enquiries. It sets cookies in your browser
+            and sends page-view data to Meta Platforms. When you submit an enquiry form, we also send Meta a
+            conversion event through the Meta Conversions API containing your phone number and email in hashed
+            (SHA-256) form, together with your IP address and browser user agent, so Meta can match the enquiry to
+            an ad. We do not send your name, business details or message. You can limit this by blocking
+            third-party cookies or through your Facebook ad preferences. No advertising code runs inside the
+            operator console.
         </p>
         {% endif %}
 

@@ -6,7 +6,7 @@
  *     tiên trong sessionStorage, vì người ta thường đọc vài trang rồi mới điền,
  *     lúc đó URL đã không còn tham số UTM nữa.
  *  2. Gửi bằng fetch để không rời trang, và báo lỗi ngay tại chỗ.
- *  3. Bắn đúng một event chuyển đổi (lead_submit) cho GA4/Plausible.
+ *  3. Bắn đúng một event chuyển đổi: lead_submit cho GA4/Plausible, Lead cho Meta Pixel.
  */
 (function () {
     'use strict';
@@ -46,7 +46,7 @@
         return { referrer: document.referrer || '' };
     }
 
-    function trackConversion(form) {
+    function trackConversion(form, eventId) {
         var industry = (form.querySelector('[name="industry"]') || {}).value || '';
         if (typeof window.gtag === 'function') {
             window.gtag('event', 'lead_submit', {
@@ -56,6 +56,10 @@
         }
         if (window.plausible) {
             window.plausible('lead_submit', { props: { path: window.location.pathname, industry: industry } });
+        }
+        if (typeof window.fbq === 'function') {
+            // eventID trùng với sự kiện server gửi qua Conversions API -> Meta đếm một lần.
+            window.fbq('track', 'Lead', { content_category: industry }, eventId ? { eventID: eventId } : undefined);
         }
     }
 
@@ -146,7 +150,7 @@
             }).then(function (data) {
                 form.classList.add('lead-form--done');
                 setStatus('ok', data.message || 'Đã nhận yêu cầu. Bên em sẽ gọi lại trong giờ làm việc.');
-                trackConversion(form);
+                trackConversion(form, data.event_id);
             }).catch(function (error) {
                 setStatus('error', error.message || 'Gửi chưa được, bạn thử lại giúp em nhé.');
             }).then(function () {

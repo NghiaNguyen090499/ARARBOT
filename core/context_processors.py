@@ -73,6 +73,7 @@ def seo(request):
         "ga4_measurement_id": getattr(settings, "GA4_MEASUREMENT_ID", ""),
         "plausible_domain": getattr(settings, "PLAUSIBLE_DOMAIN", ""),
         "plausible_src": getattr(settings, "PLAUSIBLE_SRC", ""),
+        "meta_pixel_id": getattr(settings, "META_PIXEL_ID", ""),
     }
 
 

@@ -37,15 +37,24 @@ ANALYTICS_HOSTS = {
     },
 }
 
+# Meta Pixel: fbevents.js tải từ connect.facebook.net, hit gửi tới facebook.com/tr
+# (ảnh thì img-src https: đã cho, còn sendBeacon/fetch cần connect-src).
+META_PIXEL_HOSTS = {
+    'script': ('https://connect.facebook.net',),
+    'connect': ('https://www.facebook.com', 'https://connect.facebook.net'),
+}
+
 # Đăng nhập Google cần được phép ở form-action vì redirect nằm trong chuỗi submit.
 GOOGLE_AUTH_ORIGIN = 'https://accounts.google.com'
 
 
-def build_csp(analytics_provider=''):
+def build_csp(analytics_provider='', meta_pixel=False):
     """Trả về chuỗi CSP cho production.
 
     Args:
         analytics_provider: '' (tắt), 'ga4' hoặc 'plausible'.
+        meta_pixel: True khi đã cấu hình META_PIXEL_ID. Pixel chạy song song với
+            GA4/Plausible nên là cờ riêng, không phải một giá trị provider.
     """
     provider = str(analytics_provider or '').strip().lower()
     hosts = ANALYTICS_HOSTS.get(provider, {})
@@ -55,6 +64,10 @@ def build_csp(analytics_provider=''):
 
     connect_src = ["'self'"]
     connect_src.extend(hosts.get('connect', ()))
+
+    if meta_pixel:
+        script_src.extend(META_PIXEL_HOSTS['script'])
+        connect_src.extend(META_PIXEL_HOSTS['connect'])
 
     directives = [
         "default-src 'self'",

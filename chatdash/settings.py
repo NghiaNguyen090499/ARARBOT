@@ -187,7 +187,10 @@ CROSS_ORIGIN_RESOURCE_POLICY = os.getenv("CROSS_ORIGIN_RESOURCE_POLICY", "same-o
 # hai lần CSP chặn im lặng (đăng nhập Google và gtag.js).
 from core.csp import build_csp  # noqa: E402  (settings đang nạp, import muộn có chủ đích)
 
-CSP_BASELINE = build_csp(os.getenv("ANALYTICS_PROVIDER", ""))
+CSP_BASELINE = build_csp(
+    os.getenv("ANALYTICS_PROVIDER", ""),
+    meta_pixel=bool(os.getenv("META_PIXEL_ID", "").strip()),
+)
 
 CONTENT_SECURITY_POLICY = os.getenv(
     "CONTENT_SECURITY_POLICY",
@@ -393,6 +396,16 @@ PLAUSIBLE_DOMAIN = os.getenv("PLAUSIBLE_DOMAIN", "").strip()
 PLAUSIBLE_SRC = os.getenv(
     "PLAUSIBLE_SRC", "https://plausible.io/js/script.tagged-events.js"
 ).strip()
+
+# Meta (Facebook) Pixel + Conversions API cho quảng cáo Facebook. Để trống
+# META_PIXEL_ID là tắt hẳn: không script, không cookie, CSP không nới.
+# META_CAPI_ACCESS_TOKEN (System User token) bật gửi sự kiện Lead từ server, để
+# vẫn đếm được khi trình chặn quảng cáo chặn Pixel. META_CAPI_TEST_EVENT_CODE chỉ
+# dùng lúc kiểm tra trong Events Manager, xong thì xoá.
+META_PIXEL_ID = os.getenv("META_PIXEL_ID", "").strip()
+META_CAPI_ACCESS_TOKEN = os.getenv("META_CAPI_ACCESS_TOKEN", "").strip()
+META_CAPI_TEST_EVENT_CODE = os.getenv("META_CAPI_TEST_EVENT_CODE", "").strip()
+META_GRAPH_API_VERSION = os.getenv("META_GRAPH_API_VERSION", "v25.0").strip()
 
 # Nơi nhận thông báo có yêu cầu tư vấn mới từ website (cách nhau bằng dấu phẩy).
 LEAD_NOTIFY_EMAILS = env_list("LEAD_NOTIFY_EMAILS", default=[])

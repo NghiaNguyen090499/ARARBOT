@@ -22,6 +22,7 @@ from django.http import JsonResponse
 from django.shortcuts import redirect
 from django.views.decorators.http import require_POST
 
+from . import meta_capi
 from .models import MarketingLead
 
 logger = logging.getLogger(__name__)
@@ -101,9 +102,13 @@ def _known_industry_slugs():
     return {page['url_slug'] for page in landing_pages()}
 
 
-def _respond(wants_json, request, ok, message, status=200):
+def _respond(wants_json, request, ok, message, status=200, event_id=''):
     if wants_json:
-        return JsonResponse({'ok': ok, 'error': None if ok else message, 'message': message}, status=status)
+        body = {'ok': ok, 'error': None if ok else message, 'message': message}
+        if event_id:
+            # Trình duyệt dùng lại id này cho fbq('track', 'Lead') để Meta khử trùng với CAPI.
+            body['event_id'] = event_id
+        return JsonResponse(body, status=status)
     # Không có JS: quay lại đúng trang vừa gửi kèm cờ để template hiện thông báo.
     target = _clean_path(request.POST.get('landing_path')) or '/'
     return redirect(f"{target}?lead={'ok' if ok else 'error'}#contact")
@@ -186,10 +191,12 @@ def submit_lead(request):
         lead.id, lead.industry or '-', lead.utm_source or '-', lead.landing_path or '-',
     )
     _notify(lead)
+    meta_capi.send_lead_async(lead, request)
 
     return _respond(
         wants_json, request, True,
         'Đã nhận yêu cầu. Bên em sẽ gọi lại trong giờ làm việc.',
+        event_id=meta_capi.lead_event_id(lead),
     )
 
 

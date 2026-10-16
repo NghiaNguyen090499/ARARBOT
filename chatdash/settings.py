@@ -357,11 +357,11 @@ SEO_SITE_NAME = os.getenv("SEO_SITE_NAME", "ARARBOT")
 # cũng phải là tiếng Việt.
 SEO_DEFAULT_TITLE = os.getenv("SEO_DEFAULT_TITLE", "Quản lý hội thoại đa kênh")
 # Sản phẩm có 10 bộ mẫu ngành, nên mô tả không được tự bó vào riêng bán lẻ.
+# Giữ dưới ~160 ký tự để Google không cắt giữa câu.
 SEO_DEFAULT_DESCRIPTION = os.getenv(
     "SEO_DEFAULT_DESCRIPTION",
-    "Quản lý hội thoại Facebook, Zalo và website trên một màn hình. Chatbot AI "
-    "có bộ mẫu sẵn cho y tế, nhà hàng, spa, bất động sản và nhiều lĩnh vực "
-    "khác, kèm CRM theo dõi khách hàng.",
+    "Chatbot AI trả lời tin nhắn Facebook, Zalo, website 24/7 và CRM theo dõi "
+    "khách cho shop online, phòng khám, nhà bán sỉ. Có bộ mẫu sẵn cho từng ngành.",
 )
 # Ảnh xem trước khi dán link ra Facebook/Zalo. Nhận đường dẫn static tương đối
 # (được ghép thành URL tuyệt đối trong core.context_processors.seo) hoặc một URL

@@ -124,10 +124,10 @@ def _page(pack):
         'example_count': sum(item['example_count'] for item in intents),
         'title': _page_title(label),
         'description': (
-            f'Phần mềm quản lý tin nhắn và chatbot AI cho {label.lower()}: trả lời khách trên '
-            f'Facebook, Zalo và website. Có sẵn {len(intents)} tình huống và '
-            f'{sum(item["example_count"] for item in intents)} câu khách thường hỏi, '
-            f'dùng được ngay không cần huấn luyện.'
+            # Dưới ~160 ký tự để Google không cắt giữa câu trong kết quả tìm kiếm.
+            f'Chatbot AI và quản lý tin nhắn cho {label.lower()}: trả lời khách trên '
+            f'Facebook, Zalo, website. Có sẵn {len(intents)} tình huống, '
+            f'{sum(item["example_count"] for item in intents)} câu khách hay hỏi.'
         ),
     }
 

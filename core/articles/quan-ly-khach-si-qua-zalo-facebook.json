@@ -1,0 +1,186 @@
+{
+  "slug": "quan-ly-khach-si-qua-zalo-facebook",
+  "title": "Quản lý khách hàng qua Zalo và Facebook cho người bán sỉ",
+  "description": "Cách quản lý khách sỉ nhắn đơn qua Zalo và Facebook: gom tin nhắn một chỗ, chia khách cho nhân viên, báo giá theo số lượng, giữ lịch sử đơn lặp lại.",
+  "keyword": "quản lý khách hàng qua Zalo",
+  "published": "2026-10-16",
+  "updated": "2026-10-16",
+  "lead": "Bán sỉ qua tin nhắn khác bán lẻ ở một điểm: khách không đến một lần rồi đi. Cùng một chủ tiệm nhắn đơn mỗi tuần, hỏi giá theo thùng, hỏi còn hàng không, nhắc lại đơn cũ. Khi khách quen nằm rải rác trên Zalo cá nhân của ba nhân viên và một fanpage, thứ bị mất không phải một tin nhắn — mà là cả lịch sử mua hàng của một mối.",
+  "related_industries": [
+    "dien-thoai-dien-may",
+    "thoi-trang-my-pham",
+    "dich-vu-tong-quat",
+    "nha-hang-fb"
+  ],
+  "blocks": [
+    {
+      "type": "h2",
+      "text": "Vì sao khách sỉ khó quản lý hơn khách lẻ"
+    },
+    {
+      "type": "p",
+      "text": "Khách lẻ cần được trả lời nhanh. Khách sỉ cần được nhớ. Họ không muốn lần nào cũng phải nói lại mình là ai, lấy mặt hàng gì, giá lần trước bao nhiêu, giao về đâu. Mỗi lần phải nhắc lại là một lần họ cân nhắc chuyển sang nhà cung cấp khác chịu nhớ giùm họ."
+    },
+    {
+      "type": "p",
+      "text": "Vấn đề là thông tin về một mối hàng thường nằm ở ba chỗ khác nhau: tin nhắn Zalo trong điện thoại của nhân viên phụ trách, sổ ghi chép hoặc file Excel ở quầy, và trí nhớ của chủ cửa hàng. Khi nhân viên nghỉ việc hoặc đổi máy, phần nằm trong điện thoại đi theo họ. Quản lý khách hàng qua Zalo, nói cho đúng, là kéo phần đó ra khỏi điện thoại cá nhân và đặt nó vào chỗ cả đội cùng nhìn thấy."
+    },
+    {
+      "type": "h2",
+      "text": "Bước 1: Chuyển khách từ Zalo cá nhân sang kênh của cửa hàng"
+    },
+    {
+      "type": "p",
+      "text": "Zalo cá nhân tiện cho từng người nhưng là tài sản của từng người. Muốn quản lý được, khách phải nhắn vào một kênh thuộc về cửa hàng: Zalo OA, fanpage Facebook, hoặc khung chat trên website. Ba kênh này đều có thể gom về một hộp thư chung."
+    },
+    {
+      "type": "steps",
+      "items": [
+        "Tạo Zalo OA cho cửa hàng nếu chưa có, và in mã QR của OA lên hoá đơn, phiếu giao hàng, thùng hàng. Khách sỉ cầm hoá đơn trong tay nhiều hơn bạn nghĩ.",
+        "Với khách quen đang nhắn Zalo cá nhân, đừng cắt ngang. Lần giao đơn kế tiếp, nhắn một câu mời họ quan tâm OA để nhận bảng giá mới và báo hàng về.",
+        "Đặt quy định nội bộ: báo giá và xác nhận đơn chỉ gửi qua kênh của cửa hàng. Nhân viên vẫn được dùng Zalo cá nhân để gọi nhanh, nhưng chốt đơn phải để lại dấu vết ở kênh chung.",
+        "Sau vài tuần, xem lại xem còn mối nào chỉ liên lạc qua Zalo cá nhân và nhắc riêng từng người."
+      ]
+    },
+    {
+      "type": "template",
+      "shortcut": "moioa",
+      "title": "Mời khách quen chuyển sang Zalo OA",
+      "text": "Dạ anh/chị {ten_khach}, từ tuần này bên em gửi bảng giá sỉ và báo hàng về qua Zalo OA của cửa hàng, anh/chị bấm quan tâm giúp em để không lỡ đợt hàng mới nhé ạ.",
+      "note": "Đưa ra lợi ích cho khách — bảng giá, báo hàng về — chứ đừng nói \"bên em đổi quy trình\". Khách không quan tâm quy trình của bạn, họ quan tâm có bị lỡ hàng không."
+    },
+    {
+      "type": "callout",
+      "text": "Đừng ép chuyển ồ ạt trong một ngày. Khách sỉ quen làm việc với một người cụ thể; nếu họ cảm thấy bị đẩy sang một cái máy, họ sẽ gọi thẳng cho nhân viên cũ. Chuyển dần theo từng đơn là cách êm nhất."
+    },
+    {
+      "type": "h2",
+      "text": "Bước 2: Mỗi mối hàng có một người phụ trách rõ ràng"
+    },
+    {
+      "type": "p",
+      "text": "Khi nhiều nhân viên cùng trả lời một hộp thư, hai lỗi xuất hiện ngay: hai người cùng trả lời một khách với hai mức giá khác nhau, hoặc không ai trả lời vì ai cũng nghĩ người kia đã làm. Cả hai lỗi đều tệ với khách sỉ hơn khách lẻ, vì một mức giá đã nói ra là khách nhớ."
+    },
+    {
+      "type": "p",
+      "text": "Cách làm đơn giản nhất là chia khách theo người phụ trách. Khách mới vào thì người trực nhận, chốt được đơn đầu tiên thì mối đó gắn với người đó. Lần sau khách nhắn, hội thoại tự về đúng người. Người khác vẫn xem được lịch sử để trả lời thay khi người phụ trách nghỉ, nhưng không tự ý đổi giá."
+    },
+    {
+      "type": "p",
+      "text": "Trong ARARBOT, hội thoại từ Facebook Messenger, Zalo OA và website nằm chung một màn hình, mỗi hội thoại được gán cho một nhân viên, và phân quyền theo vai trò quyết định ai xem được gì. Chủ cửa hàng nhìn được toàn bộ; nhân viên thấy phần mình phụ trách."
+    },
+    {
+      "type": "h2",
+      "text": "Bước 3: Ghi lại những gì khách sỉ không muốn phải nói hai lần"
+    },
+    {
+      "type": "p",
+      "text": "Lịch sử chat là nguyên liệu, nhưng lục lại ba tháng tin nhắn để tìm giá lần trước thì không ai làm. Thứ cần là vài dòng tóm tắt gắn với hồ sơ khách, đọc trong mười giây là nắm được mối này là ai."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Loại khách: tiệm bán lẻ, đại lý cấp hai, quán ăn, công ty mua cho nội bộ. Mỗi loại hỏi và mua theo kiểu khác nhau.",
+        "Mặt hàng hay lấy và số lượng thường đặt. Đây là thông tin quý nhất, vì nó cho bạn biết khi nào khách sắp hết hàng.",
+        "Mức giá hoặc bậc chiết khấu đã thoả thuận. Ghi rõ áp dụng từ ngày nào để không báo nhầm giá cũ.",
+        "Địa chỉ giao, người nhận hàng, giờ nhận được hàng. Nhiều tiệm chỉ nhận hàng buổi sáng.",
+        "Hình thức thanh toán đã thống nhất — tiền mặt khi giao, chuyển khoản, hay gối đầu."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Những dòng này nên nằm trong ghi chú của hồ sơ khách trên CRM, ngay cạnh hội thoại, để người trả lời nhìn thấy khi đang chat chứ không phải mở một file khác."
+    },
+    {
+      "type": "callout",
+      "text": "Về công nợ và tồn kho: chỉ nên ghi trong CRM ở mức ghi chú để nhân viên biết mà ứng xử, ví dụ \"đang gối một đơn, chưa nhận đơn mới khi chưa thanh toán\". Con số công nợ chính xác và số lượng tồn kho thuộc về phần mềm kế toán hoặc phần mềm kho. Đừng để hai nơi cùng giữ một con số — sớm muộn chúng sẽ lệch nhau."
+    },
+    {
+      "type": "h2",
+      "text": "Bước 4: Báo giá sỉ theo số lượng mà không phải gõ lại"
+    },
+    {
+      "type": "p",
+      "text": "Khách sỉ hỏi giá theo kiểu \"lấy năm thùng thì bao nhiêu\", \"lấy trên một trăm cái có bớt không\". Câu trả lời phụ thuộc số lượng, nên không thể dùng một câu trả lời cố định. Nhưng khung câu trả lời thì cố định được."
+    },
+    {
+      "type": "template",
+      "shortcut": "giasi",
+      "title": "Báo giá theo bậc số lượng",
+      "text": "Dạ {ten_khach}, mặt hàng này bên em có giá theo số lượng: từ 10 đến 49 cái giá ..., từ 50 cái trở lên giá ... Anh/chị định lấy khoảng bao nhiêu để em báo chính xác và kiểm hàng luôn ạ?",
+      "note": "Đưa luôn bậc giá để khách tự thấy lấy nhiều thì lợi, rồi kết bằng câu hỏi số lượng. Câu hỏi cuối là thứ biến một lời hỏi giá thành một đơn hàng."
+    },
+    {
+      "type": "p",
+      "text": "Mẫu này lưu chung cho cả đội. Nhân viên gõ /giasi trong ô chat là khung câu được chèn sẵn, tên khách tự điền, chỉ cần thay số. Khi bảng giá thay đổi, sửa mẫu một lần là cả đội dùng giá mới — tránh chuyện người này báo giá tháng trước, người kia báo giá tháng này."
+    },
+    {
+      "type": "template",
+      "shortcut": "donlai",
+      "title": "Xác nhận đơn lặp lại",
+      "text": "Dạ {ten_khach}, em lên lại đơn giống lần trước cho mình nhé: ... Giao về địa chỉ cũ, anh/chị xác nhận giúp em hoặc báo em nếu muốn đổi số lượng ạ.",
+      "note": "Khách sỉ quý nhất là khách đặt lại. Đọc lại đơn cũ cho họ thay vì bắt họ kể lại là cách nhanh nhất để giữ mối."
+    },
+    {
+      "type": "h2",
+      "text": "Bước 5: Để bot lo phần câu hỏi lặp lại"
+    },
+    {
+      "type": "p",
+      "text": "Một phần lớn tin nhắn của khách sỉ là câu hỏi giống nhau: còn hàng không, mấy giờ giao, kho ở đâu, có xuất hoá đơn không, đặt tối thiểu bao nhiêu. Nhân viên trả lời những câu này cả ngày thì không còn thời gian cho việc thật sự cần người: thương lượng giá cho đơn lớn, xử lý giao trễ, chăm mối mới."
+    },
+    {
+      "type": "p",
+      "text": "Chatbot hợp với đúng phần lặp lại đó. Bot trả lời giờ làm việc, địa chỉ kho, điều kiện đặt tối thiểu bằng thông tin bạn nạp cho nó; hỏi thêm số lượng và mặt hàng khi khách hỏi giá; rồi chuyển hội thoại cho nhân viên phụ trách khi đến phần cần quyết định. Khách nhắn lúc mười giờ tối vẫn được trả lời và để lại đủ thông tin, sáng hôm sau nhân viên chỉ việc chốt."
+    },
+    {
+      "type": "callout",
+      "text": "Đừng để bot tự báo giá chiết khấu riêng. Giá sỉ thường khác nhau theo từng mối, và một con số bot nói sai là con số khách sẽ nhắc lại mãi. Bot thu thông tin, người báo giá."
+    },
+    {
+      "type": "h2",
+      "text": "Đo xem việc quản lý khách có đang chạy không"
+    },
+    {
+      "type": "p",
+      "text": "Không cần báo cáo phức tạp. Ba câu hỏi đủ để biết hộp thư của bạn khoẻ hay không, và đều trả lời được từ chính dữ liệu hội thoại:"
+    },
+    {
+      "type": "steps",
+      "items": [
+        "Khách nhắn phải chờ bao lâu mới có người trả lời? Với khách sỉ đang cần hàng gấp, chờ nửa ngày là đủ để họ gọi chỗ khác.",
+        "Bao nhiêu hội thoại không có ai phụ trách? Con số này phải gần bằng không; nếu không, quy tắc chia khách đang có lỗ hổng.",
+        "Bao nhiêu mối cũ lâu rồi không đặt lại? Đây là danh sách để nhân viên chủ động nhắn hỏi thăm, trước khi đối thủ làm việc đó."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Trang KPI trong ARARBOT theo dõi thời gian phản hồi và kết quả theo từng nhân viên, còn pipeline trong CRM cho thấy cơ hội nào đang ở bước báo giá, bước chờ xác nhận hay đã chốt — đủ để chủ cửa hàng biết đơn đang kẹt ở đâu mà không phải hỏi từng người."
+    },
+    {
+      "type": "faq",
+      "items": [
+        {
+          "q": "Có cần bỏ hẳn Zalo cá nhân khi bán sỉ không?",
+          "a": "Không cần và cũng khó làm được. Zalo cá nhân vẫn tiện để gọi nhanh hay gửi ảnh gấp. Điều cần là báo giá và xác nhận đơn đi qua kênh của cửa hàng, để thông tin không mất khi nhân viên nghỉ việc."
+        },
+        {
+          "q": "Nhiều nhân viên cùng trả lời một fanpage thì làm sao không bị trùng?",
+          "a": "Gán mỗi hội thoại cho một người phụ trách. Người khác vẫn xem được lịch sử để hỗ trợ khi cần, nhưng chỉ người phụ trách chốt giá và đơn. Phân quyền theo vai trò giúp giữ quy tắc này mà không phải nhắc miệng."
+        },
+        {
+          "q": "Phần mềm quản lý tin nhắn có thay được phần mềm kế toán không?",
+          "a": "Không, và không nên. Hộp thư và CRM lo phần trò chuyện, lịch sử khách và tiến độ đơn. Công nợ chính xác, tồn kho, hoá đơn thuộc về phần mềm kế toán và kho. Trong CRM chỉ nên ghi chú để nhân viên biết mà ứng xử."
+        },
+        {
+          "q": "Chatbot có trả lời được câu hỏi giá sỉ không?",
+          "a": "Bot trả lời được thông tin chung bạn đã nạp và hỏi thêm số lượng, mặt hàng. Với giá chiết khấu riêng từng mối, nên để bot thu thông tin rồi chuyển cho nhân viên báo giá."
+        },
+        {
+          "q": "Bắt đầu từ đâu nếu hiện tại mọi thứ đang nằm trong Zalo cá nhân?",
+          "a": "Bắt đầu bằng một Zalo OA và một hộp thư chung, chuyển dần khách theo từng đơn, và ghi tóm tắt cho mười mối lớn nhất trước. Không cần chuyển hết trong một tuần."
+        }
+      ]
+    }
+  ]
+}

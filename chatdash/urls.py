@@ -21,6 +21,11 @@ urlpatterns = [
         {'sitemaps': core_seo.SITEMAPS},
         name='django.contrib.sitemaps.views.sitemap',
     ),
+    # Trình duyệt và crawler vẫn gọi thẳng /favicon.ico dù trang đã khai <link rel="icon">.
+    path(
+        'favicon.ico',
+        RedirectView.as_view(url=settings.STATIC_URL + 'svg/logochatbot-Kittl.svg', permanent=True),
+    ),
     path('terms/', core_views.terms_of_service, name='terms_of_service_public'),
     path('privacy-policy/', core_views.privacy_policy, name='privacy_policy_public'),
     path('privacy/', core_views.privacy_policy, name='privacy_policy_short_public'),

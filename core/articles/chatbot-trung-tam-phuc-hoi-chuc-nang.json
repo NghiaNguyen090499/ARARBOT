@@ -1,0 +1,261 @@
+{
+  "slug": "chatbot-trung-tam-phuc-hoi-chuc-nang",
+  "title": "Tư vấn vật lý trị liệu qua tin nhắn: hỏi gì trước, xin số khi nào",
+  "description": "Cách trung tâm phục hồi chức năng tư vấn khách qua Facebook, Zalo: hỏi tình trạng trước, xin số sau, mẫu tin nhắn và lúc bot chuyển chuyên viên.",
+  "keyword": "tư vấn vật lý trị liệu qua tin nhắn",
+  "published": "2026-10-16",
+  "updated": "2026-10-16",
+  "lead": "Khách tìm đến trung tâm phục hồi chức năng không cần một bảng giá ngay câu đầu. Họ cần biết bên bạn hiểu chấn thương của họ. Đây là cách sắp xếp cuộc tư vấn qua tin nhắn: hỏi tình trạng trước, xin số sau, và biết lúc nào bot phải nhường cho chuyên viên.",
+  "related_industries": [
+    "y-te-nha-khoa",
+    "dich-vu-tong-quat"
+  ],
+  "blocks": [
+    {
+      "type": "h2",
+      "text": "Tin nhắn của khách phục hồi chức năng khác tin nhắn mua hàng ở chỗ nào"
+    },
+    {
+      "type": "p",
+      "text": "Người nhắn cho một trung tâm vật lý trị liệu hiếm khi hỏi một câu rồi mua. Họ đang đau, đang lo, và thường đã thử vài cách trước đó: tự tập theo video, đi xoa bóp, uống thuốc giảm đau. Tin nhắn đầu tiên vì vậy thường rất ngắn — \"bên mình có trị đau lưng không\", \"giá một buổi bao nhiêu\" — nhưng đằng sau là cả một câu chuyện mà họ chưa kể."
+    },
+    {
+      "type": "p",
+      "text": "Shop bán hàng có thể trả lời giá ngay rồi xin địa chỉ giao hàng. Trung tâm phục hồi chức năng thì không: chi phí và số buổi phụ thuộc vào tình trạng, mà tình trạng thì phải hỏi mới biết. Trả lời giá trước khi hiểu khách là đẩy họ đi so giá với nơi khác; xin số điện thoại trước khi hiểu khách là biến cuộc trò chuyện thành một cái form."
+    },
+    {
+      "type": "p",
+      "text": "Bài này đi qua cách tư vấn vật lý trị liệu qua Facebook và Zalo theo đúng thứ tự khách cần: lắng nghe tình trạng, giải đáp điều họ lo, hẹn buổi đánh giá, và biết chỗ nào phải dừng lại để chuyên viên tiếp nhận."
+    },
+    {
+      "type": "h2",
+      "text": "Nguyên tắc số một: khai thác trước, xin số sau"
+    },
+    {
+      "type": "p",
+      "text": "Đây là thứ tự hỏi mà các đội tư vấn làm tốt thường đi theo. Hội thoại nào xin số điện thoại ngay câu thứ hai thường dừng lại ở đó. Hội thoại nào hỏi về chấn thương trước, cho khách thấy bên mình hiểu vấn đề, thì việc xin số trở nên tự nhiên — khách tự hiểu là cần để chuyên viên gọi tư vấn kỹ hơn."
+    },
+    {
+      "type": "p",
+      "text": "Khai thác không có nghĩa là hỏi dồn. Khách đang đau không muốn điền một bảng mười câu. Mỗi tin nhắn chỉ hỏi một điều, theo thứ tự từ dễ trả lời đến cần suy nghĩ:"
+    },
+    {
+      "type": "steps",
+      "items": [
+        "Chấn thương hoặc tình trạng gì: đau lưng, thoát vị đĩa đệm, đứt dây chằng, sau tai biến, cứng khớp vai…",
+        "Ở vị trí nào, bên nào: gối trái hay gối phải, cột sống cổ hay thắt lưng.",
+        "Đã mổ hay đang điều trị bảo tồn; nếu đã mổ thì mổ được bao lâu.",
+        "Tình trạng hiện tại và giai đoạn hồi phục: còn đau nhiều không, đi lại được chưa, đang tự tập gì.",
+        "Mục tiêu của khách: hết đau để đi làm, quay lại chơi thể thao, tự đi lại được, hay chăm sóc cho người thân lớn tuổi."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Sau ba đến bốn câu trả lời này, nhân viên đã có đủ thông tin để nói một câu có giá trị, và lúc đó mới là lúc xin số."
+    },
+    {
+      "type": "callout",
+      "text": "Ghi tình trạng của khách vào hồ sơ ngay trong lúc chat, đừng để trong đầu. Lần sau khách nhắn lại, hoặc một nhân viên khác tiếp nhận, không ai phải hỏi lại \"mình bị gì ạ\" — câu hỏi khiến khách thấy mình không được nhớ đến."
+    },
+    {
+      "type": "h2",
+      "text": "Bộ mẫu tin nhắn cho trung tâm vật lý trị liệu"
+    },
+    {
+      "type": "p",
+      "text": "Các mẫu dưới đây là khung, không phải câu chốt. Hãy đổi cách xưng hô, tên trung tâm và các chi tiết cho khớp giọng của bên bạn."
+    },
+    {
+      "type": "h3",
+      "text": "1. Câu chào — hỏi tình trạng ngay"
+    },
+    {
+      "type": "template",
+      "shortcut": "chao",
+      "title": "Chào và hỏi tình trạng",
+      "text": "Dạ em chào {ten_khach}, em là nhân viên tư vấn của trung tâm. Mình đang gặp chấn thương hay tình trạng gì để em hỗ trợ đúng hơn ạ?",
+      "note": "Thay câu \"em có thể giúp gì\" chung chung bằng một câu hỏi cụ thể về tình trạng. Khách biết ngay mình đang nói chuyện với nơi làm phục hồi chức năng, không phải một cửa hàng."
+    },
+    {
+      "type": "h3",
+      "text": "2. Câu hỏi tiếp về vị trí và thời gian"
+    },
+    {
+      "type": "template",
+      "shortcut": "vitri",
+      "title": "Hỏi vị trí, mổ hay chưa",
+      "text": "Dạ mình bị ở bên nào ạ, và đã phẫu thuật chưa hay đang điều trị bảo tồn? Nếu đã mổ thì mổ được bao lâu rồi mình nhỉ?",
+      "note": "Hai ba thông tin này liên quan chặt với nhau nên gộp được trong một tin. Khách thường trả lời cả ba trong một câu."
+    },
+    {
+      "type": "p",
+      "text": "Nếu khách kể dài về cơn đau, cách họ bị, những nơi đã đi khám — đừng cắt ngang bằng bảng giá. Cảm ơn họ đã chia sẻ, tóm lại bằng một câu cho họ thấy bạn đã đọc, rồi mới hỏi tiếp."
+    },
+    {
+      "type": "h3",
+      "text": "3. Khi khách hỏi giá ngay từ đầu"
+    },
+    {
+      "type": "template",
+      "shortcut": "gia",
+      "title": "Trả lời câu hỏi giá",
+      "text": "Dạ chi phí mỗi buổi bên em tuỳ vào tình trạng và phương pháp chuyên viên chỉ định ạ. Mình cho em biết mình đang bị ở đâu và bao lâu rồi, em báo mình mức chi phí sát nhất nhé.",
+      "note": "Không né câu hỏi giá — khách ghét nhất là hỏi giá mà không được trả lời. Nếu trung tâm có mức giá buổi đánh giá ban đầu cố định, hãy nói luôn con số đó rồi mới hỏi tình trạng."
+    },
+    {
+      "type": "h3",
+      "text": "4. Câu xin số điện thoại — sau khi đã hiểu khách"
+    },
+    {
+      "type": "template",
+      "shortcut": "sdt",
+      "title": "Xin số điện thoại",
+      "text": "Dạ với tình trạng {ten_khach} chia sẻ, em nghĩ mình nên được chuyên viên trao đổi trực tiếp để tư vấn liệu trình phù hợp. Mình cho em xin số điện thoại, chuyên viên gọi lại cho mình trong hôm nay ạ.",
+      "note": "Câu xin số phải nối với điều khách vừa kể, và nói rõ ai sẽ gọi, gọi để làm gì, khi nào. \"Cho em xin số\" trống trơn là câu dễ bị bỏ qua nhất."
+    },
+    {
+      "type": "h3",
+      "text": "5. Hẹn buổi đánh giá"
+    },
+    {
+      "type": "template",
+      "shortcut": "hen",
+      "title": "Đặt lịch đánh giá",
+      "text": "Dạ mình muốn qua trung tâm vào buổi sáng hay buổi chiều ạ? Buổi đầu chuyên viên sẽ đánh giá tình trạng và lên liệu trình cho mình, mình nhớ mang theo phim chụp hoặc giấy tờ khám trước đó nếu có nhé.",
+      "note": "Cho khách chọn giữa hai khung giờ dễ hơn hỏi \"mình muốn đến lúc nào\". Dặn mang hồ sơ cũ giúp buổi đánh giá hiệu quả và cho khách thấy bên bạn làm việc bài bản."
+    },
+    {
+      "type": "h3",
+      "text": "6. Nhắc lịch trước buổi hẹn"
+    },
+    {
+      "type": "template",
+      "shortcut": "nhaclich",
+      "title": "Nhắc lịch hẹn",
+      "text": "Dạ em nhắc {ten_khach} lịch hẹn tại trung tâm vào ngày mai ạ. Nếu mình cần đổi giờ, mình nhắn em để em sắp xếp lại nhé.",
+      "note": "Một tin nhắc lịch ngắn giúp khách không quên buổi hẹn. Mời khách đổi giờ thay vì để họ ngại rồi không đến."
+    },
+    {
+      "type": "h2",
+      "text": "Chỗ bot phải dừng lại: không chẩn đoán qua tin nhắn"
+    },
+    {
+      "type": "p",
+      "text": "Đây là ranh giới quan trọng nhất khi dùng chatbot cho trung tâm phục hồi chức năng. Bot có thể chào, hỏi thông tin, trả lời giờ làm việc, địa chỉ, cách đặt lịch, những câu hỏi chung về quy trình. Bot không được nói khách bị bệnh gì, không được khuyên tập bài nào, không được hứa bao nhiêu buổi thì khỏi."
+    },
+    {
+      "type": "p",
+      "text": "Lý do không chỉ là trách nhiệm chuyên môn. Một lời khuyên sai qua tin nhắn có thể làm chấn thương nặng hơn, và khách sẽ nhớ trung tâm đã nói điều đó. Vì vậy trong bộ tình huống Y tế dựng sẵn của ARARBOT, tình huống \"mô tả triệu chứng\" luôn được chuyển cho nhân viên, bot không tự trả lời."
+    },
+    {
+      "type": "list",
+      "items": [
+        "Khách mô tả cơn đau, triệu chứng mới, tê bì, sưng: chuyển chuyên viên.",
+        "Khách hỏi có nên tập bài này không, có nên chườm nóng hay lạnh: chuyển chuyên viên.",
+        "Khách hỏi bao lâu thì khỏi, có cần mổ không: chuyển chuyên viên, kèm lời mời đến buổi đánh giá.",
+        "Khách mô tả dấu hiệu cấp tính như đau dữ dội đột ngột, yếu liệt mới xuất hiện: khuyên khách đi khám cấp cứu ngay, đồng thời báo nhân viên."
+      ]
+    },
+    {
+      "type": "callout",
+      "text": "Câu chuyển tiếp nên cho khách biết điều gì sắp xảy ra: \"Dạ tình trạng này em cần chuyên viên xem kỹ hơn, em chuyển cho chuyên viên phụ trách ngay, mình chờ em vài phút nhé ạ.\" Đừng để khách tưởng bị bỏ rơi."
+    },
+    {
+      "type": "h2",
+      "text": "Những câu hỏi khách hay hỏi mà bot trả lời tốt"
+    },
+    {
+      "type": "p",
+      "text": "Phần lớn tin nhắn đến trung tâm không phải câu hỏi chuyên môn mà là câu hỏi hậu cần. Đây là chỗ chatbot giúp nhiều nhất, nhất là ngoài giờ làm việc khi không có ai trực:"
+    },
+    {
+      "type": "list",
+      "items": [
+        "Địa chỉ, giờ làm việc, chỗ gửi xe, có làm cuối tuần không.",
+        "Quy trình buổi đầu: đánh giá bao lâu, cần mang gì, mặc trang phục thế nào.",
+        "Một liệu trình thường gồm bao nhiêu buổi, mỗi buổi kéo dài bao lâu — trả lời theo khung chung trung tâm đã nạp, và luôn nói rõ số buổi thực tế do chuyên viên chỉ định sau đánh giá.",
+        "Hình thức thanh toán, có nhận bảo hiểm hay không, có gói nhiều buổi không.",
+        "Có tập tại nhà không, có hỗ trợ người lớn tuổi đi lại khó khăn không."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Nội dung trả lời lấy từ thông tin chính trung tâm nạp vào: bảng giá, giờ mở cửa, quy trình. Bot không tự bịa con số. Khi thông tin chưa có, bot hỏi thêm hoặc chuyển nhân viên thay vì đoán."
+    },
+    {
+      "type": "h2",
+      "text": "Quy trình gợi ý cho một hội thoại từ đầu đến lịch hẹn"
+    },
+    {
+      "type": "steps",
+      "items": [
+        "Khách nhắn vào Facebook hoặc Zalo. Bot chào trong vài giây và hỏi tình trạng, kể cả lúc nửa đêm.",
+        "Bot hỏi tiếp vị trí, đã mổ hay chưa, bao lâu rồi — từng câu một. Thông tin được ghi vào hồ sơ khách.",
+        "Khách hỏi giá hoặc số buổi: bot trả lời theo khung chung và mời buổi đánh giá. Khách kể triệu chứng: bot chuyển chuyên viên.",
+        "Khi đã đủ thông tin, bot hoặc nhân viên xin số điện thoại với lý do rõ ràng.",
+        "Chuyên viên gọi lại, chốt lịch đánh giá. Hội thoại được chuyển sang cơ hội trong CRM để theo dõi đến khi khách đến trung tâm."
+      ]
+    },
+    {
+      "type": "h2",
+      "text": "Đo xem đội tư vấn đang làm rơi khách ở đâu"
+    },
+    {
+      "type": "p",
+      "text": "Ba con số đủ để biết quy trình tư vấn qua tin nhắn có đang chạy, và đều lấy được từ chính lịch sử hội thoại:"
+    },
+    {
+      "type": "steps",
+      "items": [
+        "Tỷ lệ hội thoại khai thác được tình trạng của khách. Thấp nghĩa là đang trả lời giá hoặc xin số quá sớm.",
+        "Tỷ lệ hội thoại có số điện thoại — và ai là người xin được: nhân viên, bot, hay khách tự để lại.",
+        "Tỷ lệ khách có số điện thoại thực sự đến buổi đánh giá. Thấp nghĩa là khâu gọi lại hoặc nhắc lịch đang hở."
+      ]
+    },
+    {
+      "type": "p",
+      "text": "Trong ARARBOT, bảng KPI tách riêng xem số điện thoại đến từ câu xin của nhân viên, của bot hay khách tự đưa, và với ngành y tế, hệ thống hiểu rằng câu hỏi về chấn thương chính là câu khai thác nhu cầu. Nhờ đó bạn biết nên sửa câu chữ của bot hay đào tạo lại nhân viên, thay vì đoán."
+    },
+    {
+      "type": "callout",
+      "text": "Thứ tự sửa: thời gian phản hồi trước, câu chữ sau. Một người đang đau nhắn lúc chín giờ tối mà sáng hôm sau mới được trả lời thì rất có thể đã đặt lịch ở nơi khác."
+    },
+    {
+      "type": "h2",
+      "text": "Đưa tất cả vào một màn hình"
+    },
+    {
+      "type": "p",
+      "text": "Trung tâm thường nhận tin nhắn từ fanpage Facebook, Zalo OA và đôi khi cả website. Mỗi kênh một ứng dụng, mỗi nhân viên cầm một điện thoại, nên khách nhắn hai nơi là hai người trả lời hai kiểu. ARARBOT gom cả ba kênh về một hộp thư chung, nhân viên thấy toàn bộ lịch sử và tình trạng khách đã kể."
+    },
+    {
+      "type": "p",
+      "text": "Bộ mẫu ở trên lưu thành tin nhắn nhanh: nhân viên gõ dấu gạch chéo rồi từ khoá — ví dụ /vitri hoặc /hen — là câu được chèn sẵn, phần {ten_khach} tự thay bằng tên khách. Bộ tình huống Y tế dựng sẵn giúp bot nhận ra khách đang muốn đặt lịch, hỏi chi phí hay đang mô tả triệu chứng, rồi trả lời hoặc chuyển người đúng lúc."
+    },
+    {
+      "type": "faq",
+      "items": [
+        {
+          "q": "Chatbot có tư vấn chuyên môn vật lý trị liệu thay chuyên viên được không?",
+          "a": "Không, và không nên. Bot lo phần tiếp nhận: chào, hỏi tình trạng, trả lời giờ làm việc, địa chỉ, quy trình, đặt lịch. Mọi câu hỏi về triệu chứng, bài tập hay tiên lượng đều chuyển cho chuyên viên."
+        },
+        {
+          "q": "Nên xin số điện thoại khách ở tin nhắn thứ mấy?",
+          "a": "Sau khi đã biết khách bị gì, ở đâu và bao lâu rồi. Thường là sau ba bốn lượt trao đổi. Xin số khi chưa hiểu khách khiến cuộc trò chuyện giống điền form và khách dễ bỏ đi."
+        },
+        {
+          "q": "Khách chỉ hỏi giá rồi im lặng thì làm sao?",
+          "a": "Trả lời giá rõ ràng nếu có mức cố định, rồi hỏi tiếp một câu về tình trạng. Nếu khách vẫn im, một tin nhắn hỏi thăm ngắn sau đó là đủ — đừng gửi dồn nhiều tin."
+        },
+        {
+          "q": "Khách nhắn ngoài giờ làm việc thì sao?",
+          "a": "Bot trả lời ngay, hỏi tình trạng và ghi lại thông tin. Sáng hôm sau chuyên viên đã có đủ dữ liệu để gọi lại, không phải hỏi lại từ đầu."
+        },
+        {
+          "q": "Dùng được cho phòng khám cơ xương khớp hay trung tâm chăm sóc người cao tuổi không?",
+          "a": "Được. Bộ tình huống Y tế dựng sẵn là điểm khởi đầu; trung tâm nạp thêm dịch vụ, bảng giá và quy trình của mình để bot trả lời đúng với cơ sở."
+        }
+      ]
+    }
+  ]
+}

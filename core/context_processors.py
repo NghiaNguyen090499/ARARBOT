@@ -69,6 +69,7 @@ def seo(request):
         "seo_twitter_site": getattr(settings, "SEO_TWITTER_SITE", ""),
         "google_site_verification": getattr(settings, "GOOGLE_SITE_VERIFICATION", ""),
         "bing_site_verification": getattr(settings, "BING_SITE_VERIFICATION", ""),
+        "facebook_domain_verification": getattr(settings, "FACEBOOK_DOMAIN_VERIFICATION", ""),
         "analytics_provider": getattr(settings, "ANALYTICS_PROVIDER", ""),
         "ga4_measurement_id": getattr(settings, "GA4_MEASUREMENT_ID", ""),
         "plausible_domain": getattr(settings, "PLAUSIBLE_DOMAIN", ""),

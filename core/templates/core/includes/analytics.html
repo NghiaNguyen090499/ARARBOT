@@ -6,6 +6,7 @@
    Chưa cấu hình env thì khối này rỗng hoàn toàn — không script, không cookie.
 {% endcomment %}
 {% if google_site_verification %}<meta name="google-site-verification" content="{{ google_site_verification }}">{% endif %}
+{% if facebook_domain_verification %}<meta name="facebook-domain-verification" content="{{ facebook_domain_verification }}">{% endif %}
 {% if bing_site_verification %}<meta name="msvalidate.01" content="{{ bing_site_verification }}">{% endif %}
 
 {% if analytics_provider == 'ga4' and ga4_measurement_id %}

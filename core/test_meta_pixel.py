@@ -50,6 +50,11 @@ class MetaPixelTemplateTests(TestCase):
         self.assertIn('Meta Pixel', body)
         self.assertNotIn('no third-party analytics or advertising scripts', body)
 
+    @override_settings(FACEBOOK_DOMAIN_VERIFICATION='abc123xyz')
+    def test_domain_verification_tag_on_home(self):
+        body = Client().get('/').content.decode('utf-8')
+        self.assertIn('<meta name="facebook-domain-verification" content="abc123xyz">', body)
+
     @override_settings(META_PIXEL_ID='1234567890')
     def test_console_does_not_ship_the_pixel(self):
         body = Client().get(reverse('login')).content.decode('utf-8')

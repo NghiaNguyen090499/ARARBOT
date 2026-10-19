@@ -387,6 +387,8 @@ SEO_TWITTER_SITE = os.getenv("SEO_TWITTER_SITE", "").strip()
 # tự xuất hiện trên trang public; để trống thì không render gì.
 GOOGLE_SITE_VERIFICATION = os.getenv("GOOGLE_SITE_VERIFICATION", "").strip()
 BING_SITE_VERIFICATION = os.getenv("BING_SITE_VERIFICATION", "").strip()
+# Meta Business Settings > Thương hiệu > Miền: cần cho quảng cáo trỏ về domain này.
+FACEBOOK_DOMAIN_VERIFICATION = os.getenv("FACEBOOK_DOMAIN_VERIFICATION", "").strip()
 
 # Đo lường trang public. "ga4" hoặc "plausible"; để trống là tắt hẳn — không có
 # script nào được nhúng, không cookie nào được đặt.

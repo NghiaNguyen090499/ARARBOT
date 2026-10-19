@@ -1279,6 +1279,61 @@ class MarketingLead(models.Model):
         return f'{self.name} · {self.phone} · {self.get_status_display()}'
 
 
+class FanpagePost(models.Model):
+    """Bài đăng lên Fanpage của ARARBOT, soạn từ bài hướng dẫn và chờ người duyệt.
+
+    Không bài nào lên Fanpage mà chưa có người bấm duyệt: đây là trang chính của
+    công ty. Lịch đăng giao cho chính Facebook (``scheduled_publish_time``) nên
+    không cần tiến trình nền; bài đã hẹn hiện trong Meta Business Suite và huỷ
+    được ở cả hai phía. Logic nằm ở ``core/fanpage.py``.
+    """
+
+    KIND_CHOICES = [
+        ('article', 'Chia sẻ bài hướng dẫn'),
+        ('tip', 'Mẹo ngắn'),
+    ]
+    STATUS_CHOICES = [
+        ('draft', 'Nháp - chờ duyệt'),
+        ('scheduled', 'Đã hẹn giờ trên Facebook'),
+        ('published', 'Đã đăng'),
+        ('rejected', 'Bỏ'),
+        ('failed', 'Lỗi'),
+    ]
+
+    kind = models.CharField(max_length=20, choices=KIND_CHOICES)
+    # Khoá nguồn để không soạn trùng một nội dung hai lần, ví dụ "article:<slug>",
+    # "tip:<slug>:<vị trí khối>".
+    source_key = models.CharField(max_length=200, unique=True)
+    message = models.TextField(help_text='Nội dung đăng. Sửa thoải mái trước khi duyệt.')
+    link = models.URLField(max_length=500, blank=True, help_text='Link kèm bài (đã gắn UTM). Trống = bài chỉ có chữ.')
+
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='draft', db_index=True)
+    scheduled_for = models.DateTimeField(null=True, blank=True, db_index=True)
+    published_at = models.DateTimeField(null=True, blank=True)
+    fb_post_id = models.CharField(max_length=100, blank=True)
+    permalink = models.URLField(max_length=500, blank=True)
+    error = models.TextField(blank=True)
+
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='approved_fanpage_posts',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['status', 'scheduled_for', '-created_at']
+        verbose_name = 'Bài đăng Fanpage'
+        verbose_name_plural = 'Bài đăng Fanpage'
+
+    def __str__(self):
+        first_line = (self.message or '').strip().splitlines()[0] if self.message.strip() else ''
+        return f'{self.get_kind_display()} · {first_line[:60]}'
+
+
 class MessageDraft(models.Model):
     """
     Câu trả lời AI đang chờ người duyệt trước khi gửi cho khách.

@@ -3,7 +3,8 @@ Django admin configuration for core models
 """
 import json
 from datetime import datetime, timedelta
-from django.contrib import admin
+from django.contrib import admin, messages
+from django.core.exceptions import PermissionDenied
 from django.http import HttpResponse
 from django.db.models import Count, Q, F
 from django.utils.html import format_html
@@ -14,6 +15,7 @@ from .models import (
     CannedResponse,
     Conversation,
     MarketingLead,
+    FanpagePost,
     ConversationKPIEvent,
     Message,
     MessageDraft,
@@ -1453,6 +1455,127 @@ class MarketingLeadAdmin(admin.ModelAdmin):
         }),
         ('Kỹ thuật', {'classes': ('collapse',), 'fields': ('user_agent', 'ip_hash', 'created_at', 'updated_at')}),
     )
+
+
+@admin.register(FanpagePost)
+class FanpagePostAdmin(admin.ModelAdmin):
+    """
+    Duyệt bài đăng Fanpage. Luồng: "Soạn nháp mới" -> sửa nội dung nếu cần ->
+    chọn bài -> "Duyệt & hẹn giờ đăng". Facebook tự đăng đúng giờ hẹn (mặc định
+    T2/T4/T6 20:00); muốn rút lại thì "Huỷ lịch" trước giờ đăng.
+    """
+    list_display = ('status', 'scheduled_for', 'kind', 'preview', 'link_short', 'approved_by')
+    list_filter = ('status', 'kind')
+    search_fields = ('message', 'source_key')
+    ordering = ('status', 'scheduled_for', '-created_at')
+    readonly_fields = (
+        'kind', 'source_key', 'status', 'scheduled_for', 'published_at', 'fb_post_id',
+        'permalink', 'error', 'approved_by', 'created_at', 'updated_at',
+    )
+    fields = ('message', 'link') + readonly_fields
+    actions = ('approve_and_schedule', 'cancel_schedule', 'reject_drafts', 'sync_status')
+    change_list_template = 'admin/core/fanpagepost/change_list.html'
+
+    @admin.display(description='Nội dung')
+    def preview(self, obj):
+        return (obj.message or '').strip().splitlines()[0][:90] if obj.message.strip() else ''
+
+    @admin.display(description='Link')
+    def link_short(self, obj):
+        return obj.link.split('?', 1)[0].replace('https://', '') if obj.link else '-'
+
+    def get_readonly_fields(self, request, obj=None):
+        # Bài đã gửi lên Facebook: sửa ở đây không đổi được bài bên đó, nên khoá lại.
+        if obj and obj.status not in ('draft', 'failed'):
+            return ('message', 'link') + self.readonly_fields
+        return self.readonly_fields
+
+    def has_add_permission(self, request):
+        return False  # nháp sinh từ bài hướng dẫn qua nút "Soạn nháp mới"
+
+    def get_urls(self):
+        from django.urls import path
+
+        custom = [
+            path(
+                'soan-nhap/',
+                self.admin_site.admin_view(self.create_drafts_view),
+                name='core_fanpagepost_create_drafts',
+            ),
+        ]
+        return custom + super().get_urls()
+
+    def create_drafts_view(self, request):
+        from django.http import HttpResponseNotAllowed
+        from django.shortcuts import redirect
+
+        from . import fanpage
+
+        if request.method != 'POST':
+            return HttpResponseNotAllowed(['POST'])
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+        created = fanpage.create_drafts(limit=6)
+        if created:
+            self.message_user(request, f'Đã soạn {len(created)} nháp mới. Đọc, sửa nếu cần, rồi duyệt.')
+        else:
+            self.message_user(request, 'Không còn nội dung mới để soạn: mọi bài và mẹo đều đã có nháp.', level=messages.WARNING)
+        return redirect('admin:core_fanpagepost_changelist')
+
+    def changelist_view(self, request, extra_context=None):
+        from . import fanpage
+
+        # Bài đã quá giờ hẹn: hỏi Facebook xem đã lên chưa để danh sách đúng trạng thái.
+        if fanpage.is_configured():
+            fanpage.sync_due()
+        extra_context = extra_context or {}
+        extra_context['fanpage_configured'] = fanpage.is_configured()
+        return super().changelist_view(request, extra_context=extra_context)
+
+    def _run(self, request, queryset, func, done_label, statuses):
+        from . import fanpage
+
+        ok, errors = 0, []
+        for post in queryset.order_by('created_at'):
+            if post.status not in statuses:
+                continue
+            try:
+                result = func(post)
+            except fanpage.FanpageError as exc:
+                errors.append(f'#{post.pk}: {exc}')
+                continue
+            if result is not False:
+                ok += 1
+        if ok:
+            self.message_user(request, f'{done_label}: {ok} bài.')
+        for error in errors:
+            self.message_user(request, error, level=messages.ERROR)
+        if not ok and not errors:
+            self.message_user(request, 'Không có bài nào ở trạng thái phù hợp.', level=messages.WARNING)
+
+    @admin.action(description='Duyệt & hẹn giờ đăng lên Fanpage')
+    def approve_and_schedule(self, request, queryset):
+        from . import fanpage
+
+        self._run(request, queryset, lambda post: fanpage.schedule(post, user=request.user),
+                  'Đã hẹn giờ trên Facebook', ('draft', 'failed'))
+
+    @admin.action(description='Huỷ lịch (rút bài về nháp)')
+    def cancel_schedule(self, request, queryset):
+        from . import fanpage
+
+        self._run(request, queryset, fanpage.cancel, 'Đã huỷ lịch', ('scheduled',))
+
+    @admin.action(description='Bỏ nháp (không đăng)')
+    def reject_drafts(self, request, queryset):
+        count = queryset.filter(status__in=('draft', 'failed')).update(status='rejected')
+        self.message_user(request, f'Đã bỏ {count} nháp.')
+
+    @admin.action(description='Đồng bộ trạng thái với Facebook')
+    def sync_status(self, request, queryset):
+        from . import fanpage
+
+        self._run(request, queryset, fanpage.sync, 'Đã đăng', ('scheduled',))
 
 
 @admin.register(MessageDraft)

@@ -88,6 +88,21 @@ class ArticlePageTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, self.article['title'])
 
+    def test_share_preview_shows_the_article_not_the_site_default(self):
+        """Facebook/Zalo dựng thẻ xem trước từ og:*; sai ở đây là link chia sẻ hiện tiêu đề chung."""
+        from django.utils.html import escape
+
+        for url, title, description in (
+            (self.url, self.article['title'], self.article['description']),
+            (reverse('article_index'), 'Hướng dẫn bán hàng qua tin nhắn', None),
+        ):
+            with self.subTest(url=url):
+                body = Client().get(url).content.decode('utf-8')
+                self.assertEqual(body.count('<meta name="description"'), 1, 'trùng thẻ description')
+                self.assertIn(f'<meta property="og:title" content="{escape(title)}">', body)
+                if description:
+                    self.assertIn(f'<meta property="og:description" content="{escape(description)}">', body)
+
     def test_unknown_slug_is_404(self):
         self.assertEqual(Client().get('/huong-dan/khong-ton-tai/').status_code, 404)
 

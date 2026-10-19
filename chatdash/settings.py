@@ -409,6 +409,14 @@ META_CAPI_ACCESS_TOKEN = os.getenv("META_CAPI_ACCESS_TOKEN", "").strip()
 META_CAPI_TEST_EVENT_CODE = os.getenv("META_CAPI_TEST_EVENT_CODE", "").strip()
 META_GRAPH_API_VERSION = os.getenv("META_GRAPH_API_VERSION", "v25.0").strip()
 
+# Đăng bài Fanpage (core/fanpage.py). META_PAGE_TOKEN là token System User có
+# pages_manage_posts; trống = tắt, admin vẫn soạn nháp được nhưng không gửi đi.
+META_PAGE_ID = os.getenv("META_PAGE_ID", "").strip()
+META_PAGE_TOKEN = os.getenv("META_PAGE_TOKEN", "").strip()
+# Khung giờ đăng: thứ trong tuần (0 = thứ 2) và giờ VN.
+FANPAGE_POST_WEEKDAYS = os.getenv("FANPAGE_POST_WEEKDAYS", "0,2,4").strip()
+FANPAGE_POST_TIME = os.getenv("FANPAGE_POST_TIME", "20:00").strip()
+
 # Nơi nhận thông báo có yêu cầu tư vấn mới từ website (cách nhau bằng dấu phẩy).
 LEAD_NOTIFY_EMAILS = env_list("LEAD_NOTIFY_EMAILS", default=[])
 

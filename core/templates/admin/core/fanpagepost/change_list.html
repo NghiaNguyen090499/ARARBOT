@@ -1,0 +1,17 @@
+{% extends "admin/change_list.html" %}
+{% block object-tools-items %}
+  <li>
+    <form method="post" action="{% url 'admin:core_fanpagepost_create_drafts' %}" style="display:inline">
+      {% csrf_token %}
+      <button type="submit" class="addlink" style="border:0;cursor:pointer">Soạn nháp mới từ bài hướng dẫn</button>
+    </form>
+  </li>
+  {{ block.super }}
+{% endblock %}
+{% block content %}
+  {% if not fanpage_configured %}
+    <p class="errornote">Chưa cấu hình META_PAGE_ID / META_PAGE_TOKEN: soạn và sửa nháp được, nhưng chưa gửi được lên Facebook.</p>
+  {% endif %}
+  <p class="help">Luồng: Soạn nháp → bấm vào bài để đọc, sửa → chọn bài → hành động <b>Duyệt &amp; hẹn giờ đăng</b>. Facebook tự đăng vào khung giờ kế tiếp còn trống (T2/T4/T6 20:00). Muốn rút lại thì <b>Huỷ lịch</b> trước giờ đăng.</p>
+  {{ block.super }}
+{% endblock %}

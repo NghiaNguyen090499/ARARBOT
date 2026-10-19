@@ -553,8 +553,12 @@ def article_index(request):
     """/huong-dan/ — danh sách bài hướng dẫn, public."""
     from core.article_pages import articles
 
+    # page_title/page_description đi vào core/_seo_meta.html: meta description,
+    # og:title, og:description — thứ Facebook hiện khi chia sẻ link.
     return render(request, 'core/article_index.html', {
         'articles': articles(),
+        'page_title': 'Hướng dẫn bán hàng qua tin nhắn',
+        'page_description': 'Hướng dẫn thực hành cho đội bán hàng qua Facebook Messenger và Zalo OA: mẫu tin nhắn, kịch bản chốt đơn, cách đo xem khâu nào đang làm rơi khách.',
     })
 
 
@@ -570,6 +574,9 @@ def article_detail(request, slug):
 
     return render(request, 'core/article_detail.html', {
         'article': article,
+        'page_title': article['title'],
+        'page_description': article['description'],
+        'page_og_type': 'article',
         'industry_links': industry_links(article),
         'related': related_articles(article['slug']),
     })

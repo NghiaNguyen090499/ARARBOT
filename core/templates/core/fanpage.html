@@ -213,7 +213,7 @@
                 <tr id="post-{{ post.pk }}">
                     <td class="fp-nowrap">{{ post.scheduled_for|date:"H:i D d/m" }}</td>
                     <td><details><summary>{{ post.headline|truncatechars:80 }}</summary><div class="fp-pre">{{ post.message|linebreaksbr }}</div></details></td>
-                    <td>{{ post.approved_by.get_full_name|default:post.approved_by.username|default:"—" }}</td>
+                    <td>{% if post.approved_by %}{{ post.approved_by.get_full_name|default:post.approved_by.username }}{% else %}—{% endif %}</td>
                     <td>
                         {% if can_publish %}
                         <form method="post" action="{% url 'fanpage_action' %}">

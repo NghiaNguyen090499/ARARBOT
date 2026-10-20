@@ -85,6 +85,7 @@ DISALLOWED_PREFIXES = (
     "/facebook/",
     "/media/",
     "/fanpage/",
+    "/bai-viet/",
 )
 
 
@@ -180,18 +181,16 @@ class ArticlesSitemap(Sitemap):
         return 0.7 if not slug else 0.6
 
     def lastmod(self, slug):
+        """Bài: lần lưu cuối trong DB. Trang danh sách: bài mới sửa gần nhất."""
         from core.article_pages import articles
 
-        articles_dir = BASE_DIR / "articles"
-        template = BASE_DIR / "templates/core/article_detail.html"
+        loaded = articles()
         if not slug:
-            return _file_mtime(
-                BASE_DIR / "templates/core/article_index.html",
-                *articles_dir.glob("*.json"),
-            )
-        for article in articles():
+            stamps = [a['updated_at'] for a in loaded if a.get('updated_at')]
+            return max(stamps) if stamps else None
+        for article in loaded:
             if article["slug"] == slug:
-                return _file_mtime(article["source_path"], template)
+                return article.get('updated_at')
         return None
 
 

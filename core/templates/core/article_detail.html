@@ -45,6 +45,11 @@
 {% endblock %}
 
 {% block content %}
+{% if is_preview %}
+<div style="position:sticky;top:0;z-index:50;padding:10px 16px;background:#fff7e6;border-bottom:1px solid #f0c36d;color:#7a4b00;font:600 14px/1.4 Inter,system-ui,sans-serif;text-align:center">
+    Bản xem trước — {{ article.title }} chưa chắc đã công khai. Đây là bản đã lưu gần nhất.
+</div>
+{% endif %}
 <section class="ind-hero">
     <div class="container">
         <nav class="ind-crumbs" aria-label="Đường dẫn">

@@ -1357,6 +1357,63 @@ class FanpagePost(models.Model):
         return values[0] if values else ''
 
 
+class Article(models.Model):
+    """Bài hướng dẫn công khai ở ``/huong-dan/<slug>/``, soạn và duyệt trong console.
+
+    Trước đây bài là file ``core/articles/*.json`` và mỗi lần thêm bài phải
+    deploy. Các file đó giờ chỉ là dữ liệu khởi tạo (migration 0057 nạp vào
+    bảng này); nguồn thật là bảng này. Nội dung lưu theo khối (``blocks``) và
+    luôn render qua template nên không có đường chèn HTML/script.
+
+    Luồng: manager soạn -> "Gửi duyệt" -> admin xuất bản. Bài đã xuất bản chỉ
+    admin sửa được, và slug bị khoá để không làm gãy URL đã lên Google.
+    """
+
+    STATUS_CHOICES = [
+        ('draft', 'Nháp'),
+        ('review', 'Chờ duyệt'),
+        ('published', 'Đã xuất bản'),
+        ('archived', 'Đã gỡ'),
+    ]
+
+    slug = models.SlugField(max_length=120, unique=True)
+    title = models.CharField(max_length=200)
+    description = models.CharField(max_length=300, blank=True, help_text='Meta description')
+    lead = models.TextField(blank=True, help_text='Đoạn mở đầu dưới tiêu đề')
+    keyword = models.CharField(max_length=120, blank=True, help_text='Từ khoá chính')
+    related_industries = models.JSONField(default=list, blank=True)
+    blocks = models.JSONField(default=list, blank=True)
+
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='draft', db_index=True)
+    published_on = models.DateField(null=True, blank=True)
+    # Ngày nội dung đổi thật (datePublished/dateModified trong JSON-LD), không phải
+    # updated_at — đổi trạng thái không được tính là "cập nhật bài".
+    updated_on = models.DateField(null=True, blank=True)
+
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='created_articles',
+    )
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='updated_articles',
+    )
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='approved_articles',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-published_on', '-updated_at']
+        verbose_name = 'Bài hướng dẫn (SEO)'
+        verbose_name_plural = 'Bài hướng dẫn (SEO)'
+
+    def __str__(self):
+        return self.title
+
+
 class MessageDraft(models.Model):
     """
     Câu trả lời AI đang chờ người duyệt trước khi gửi cho khách.

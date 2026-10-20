@@ -1,0 +1,95 @@
+{% extends 'core/base.html' %}
+{% load static %}
+
+{% block title %}Bài viết SEO{% endblock %}
+{% block topbar_title %}Bài viết SEO{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/config-pages.css' %}?v=20260727-3">
+<link rel="stylesheet" href="{% static 'css/fanpage.css' %}?v=20261020-1">
+<link rel="stylesheet" href="{% static 'css/article-editor.css' %}?v=20261020-1">
+{% endblock %}
+
+{% block content %}
+<div class="pg-wrap fp">
+    <header class="pg-header">
+        <div class="pg-header__main">
+            <span class="pg-eyebrow">Marketing</span>
+            <h1 class="pg-title">Bài viết SEO</h1>
+            <p class="pg-sub">
+                Bài hướng dẫn ở <a href="{% url 'article_index' %}" target="_blank" rel="noopener">/huong-dan/</a>.
+                Manager soạn và gửi duyệt; admin xuất bản. Bài chỉ lên website khi qua hết các mục chặn trong bảng kiểm SEO.
+            </p>
+        </div>
+        {% if can_edit %}
+        <div class="pg-actions">
+            <a class="cfg-btn cfg-btn--primary" href="{% url 'article_new' %}">Viết bài mới</a>
+        </div>
+        {% endif %}
+    </header>
+
+    <p class="fp-role">
+        Vai trò của bạn: <strong>{{ role|capfirst }}</strong> —
+        {% if can_publish %}soạn, sửa, xuất bản và gỡ bài.{% elif can_edit %}soạn, sửa nháp và gửi duyệt.{% else %}chỉ xem.{% endif %}
+    </p>
+
+    <section class="stat-grid" aria-label="Tình trạng bài viết">
+        <article class="stat-tile">
+            <div class="stat-tile__k">Đã xuất bản</div>
+            <div class="stat-tile__v">{{ counts.published }}</div>
+            <div class="stat-tile__d">Đang có trên website và sitemap</div>
+        </article>
+        <article class="stat-tile">
+            <div class="stat-tile__k">Chờ duyệt</div>
+            <div class="stat-tile__v">{{ counts.review }}</div>
+            <div class="stat-tile__d">Manager đã gửi, chờ admin</div>
+        </article>
+        <article class="stat-tile">
+            <div class="stat-tile__k">Nháp</div>
+            <div class="stat-tile__v">{{ counts.draft }}</div>
+            <div class="stat-tile__d">Đang soạn hoặc đã gỡ xuống</div>
+        </article>
+        <article class="stat-tile">
+            <div class="stat-tile__k">Lead từ bài viết</div>
+            <div class="stat-tile__v">{{ total_leads }}</div>
+            <div class="stat-tile__d">Form gửi trên trang bài, hoặc đến qua Fanpage</div>
+        </article>
+    </section>
+
+    <nav class="fp-tabs" aria-label="Lọc theo trạng thái">
+        <a href="?" class="fp-tab {% if not status %}is-active{% endif %}">Tất cả</a>
+        {% for key, label in status_choices %}
+        <a href="?status={{ key }}" class="fp-tab {% if status == key %}is-active{% endif %}">{{ label }}{% if key == 'review' and counts.review %} <span class="fp-count">{{ counts.review }}</span>{% endif %}</a>
+        {% endfor %}
+    </nav>
+
+    {% if rows %}
+    <div class="cfg-table-wrap">
+        <table class="cfg-table">
+            <thead>
+                <tr><th>Bài</th><th>Trạng thái</th><th title="Số mục đạt trong bảng kiểm SEO">SEO</th><th>Chữ</th><th>Lead</th><th>Cập nhật</th></tr>
+            </thead>
+            <tbody>
+            {% for row in rows %}
+            <tr>
+                <td>
+                    <a href="{% url 'article_edit' row.obj.pk %}"><b>{{ row.obj.title }}</b></a>
+                    <div class="cfg-hint">/huong-dan/{{ row.obj.slug }}/{% if row.obj.keyword %} · từ khoá “{{ row.obj.keyword }}”{% endif %}</div>
+                </td>
+                <td><span class="ae-status ae-status--{{ row.obj.status }}">{{ row.obj.get_status_display }}</span></td>
+                <td class="fp-nowrap">
+                    <span class="ae-score {% if row.seo.score >= 85 %}is-good{% elif row.seo.score >= 60 %}is-mid{% else %}is-low{% endif %}">{{ row.seo.score }}</span>
+                    {% if row.seo.blocking %}<div class="cfg-hint ae-blocking">{{ row.seo.blocking|length }} mục chặn</div>{% endif %}
+                </td>
+                <td>{{ row.seo.words }}</td>
+                <td>{{ row.leads }}</td>
+                <td class="fp-nowrap">{{ row.obj.updated_at|date:"H:i d/m" }}{% if row.obj.updated_by %}<div class="cfg-hint">{{ row.obj.updated_by.get_full_name|default:row.obj.updated_by.username }}</div>{% endif %}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="cfg-empty">Chưa có bài nào{% if status %} ở trạng thái này{% endif %}.</div>
+    {% endif %}
+</div>
+{% endblock %}

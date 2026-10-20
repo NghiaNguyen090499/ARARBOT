@@ -16,6 +16,7 @@ from .models import (
     Conversation,
     MarketingLead,
     FanpagePost,
+    Article,
     ConversationKPIEvent,
     Message,
     MessageDraft,
@@ -1455,6 +1456,15 @@ class MarketingLeadAdmin(admin.ModelAdmin):
         }),
         ('Kỹ thuật', {'classes': ('collapse',), 'fields': ('user_agent', 'ip_hash', 'created_at', 'updated_at')}),
     )
+
+
+@admin.register(Article)
+class ArticleAdmin(admin.ModelAdmin):
+    """Soạn và duyệt ở /bai-viet/ (có bảng kiểm SEO, phân quyền). Admin này để soi dữ liệu."""
+    list_display = ('title', 'slug', 'status', 'published_on', 'updated_on', 'updated_by')
+    list_filter = ('status',)
+    search_fields = ('title', 'slug', 'keyword')
+    readonly_fields = ('created_by', 'updated_by', 'approved_by', 'created_at', 'updated_at')
 
 
 @admin.register(FanpagePost)

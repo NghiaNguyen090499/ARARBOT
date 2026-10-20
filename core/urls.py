@@ -19,6 +19,7 @@ from . import knowledge_views
 from . import chat_extras_views
 from . import draft_views
 from . import fanpage_views
+from . import article_admin_views
 from . import report_views
 from . import lead_capture
 from . import workspace_views
@@ -61,6 +62,11 @@ urlpatterns = [
     path('duyet-tin/', draft_views.draft_review, name='draft_review'),
     path('fanpage/', fanpage_views.fanpage_page, name='fanpage'),
     path('fanpage/hanh-dong/', fanpage_views.fanpage_action, name='fanpage_action'),
+    path('bai-viet/', article_admin_views.article_list, name='article_list'),
+    path('bai-viet/moi/', article_admin_views.article_new, name='article_new'),
+    path('bai-viet/kiem-tra/', article_admin_views.article_check_api, name='article_check_api'),
+    path('bai-viet/<int:pk>/', article_admin_views.article_edit, name='article_edit'),
+    path('bai-viet/<int:pk>/xem-truoc/', article_admin_views.article_preview, name='article_preview'),
     path('api_dashboard/drafts/', draft_views.api_draft_list, name='api_draft_list'),
     path('api_dashboard/drafts/stats/', draft_views.api_draft_stats, name='api_draft_stats'),
     path('api_dashboard/drafts/<uuid:draft_id>/', draft_views.api_draft_detail, name='api_draft_detail'),

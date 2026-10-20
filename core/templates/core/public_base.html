@@ -18,7 +18,8 @@
     <link rel="stylesheet" href="{% static 'core/css/solution_landing.css' %}">
     <link rel="stylesheet" href="{% static 'core/css/industry_landing.css' %}?v=20260905-1">
     <link rel="stylesheet" href="{% static 'core/css/lead_form.css' %}?v=20260903-1">
-    {% include "core/includes/analytics.html" %}
+    {# Bản xem trước bài nháp (/bai-viet/<id>/xem-truoc/) không được tính vào GA4/Pixel. #}
+    {% if not is_preview %}{% include "core/includes/analytics.html" %}{% endif %}
     {% block extra_head %}{% endblock %}
 </head>
 <body>

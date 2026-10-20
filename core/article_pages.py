@@ -1,18 +1,18 @@
 """
-Bài hướng dẫn công khai, sinh từ ``core/articles/*.json``.
+Bài hướng dẫn công khai ở /huong-dan/, đọc từ bảng ``core.Article``.
 
-Vì sao lại là file JSON chứ không phải model + admin: cùng lý do với
-``industry_packs`` — nội dung đi kèm mã nguồn, review được trong pull request,
-không cần migration, và không mở thêm một bề mặt soạn thảo có thể nhúng HTML.
-Đổi lại, thêm bài là phải deploy. Khi nào cần người không phải lập trình viên tự
-đăng bài thì mới chuyển sang model.
+Các file ``core/articles/*.json`` giờ chỉ là dữ liệu khởi tạo: migration 0057
+nạp chúng vào bảng. Bài mới soạn và duyệt ở trang /bai-viet/ trong console.
+
+Lịch sử: bài từng là file JSON đi kèm mã nguồn, review trong pull request; cái
+giá là thêm bài nào cũng phải deploy. Khi người không phải lập trình viên cần tự
+đăng bài thì chuyển sang model — đúng điều kiện ghi lại lúc đó.
 
 Khối nội dung được render bằng template nên mọi thứ đều được escape — không có
-đường nào để một file bài viết chèn thẻ script.
+đường nào để nội dung bài chèn thẻ script.
 """
 import json
 import os
-from functools import lru_cache
 
 from django.utils.text import slugify
 
@@ -57,10 +57,8 @@ def _word_count(article):
     return len(' '.join(str(p) for p in parts).split())
 
 
-def _load_file(path):
-    with open(path, encoding='utf-8') as handle:
-        data = json.load(handle)
-
+def build_article(data, source_path=''):
+    """Chuẩn hoá một bài (dict từ file JSON hoặc từ bảng Article) về dạng template dùng."""
     title = str(data.get('title', '')).strip()
     if not title:
         return None
@@ -71,11 +69,11 @@ def _load_file(path):
         'description': str(data.get('description', '')).strip(),
         'lead': str(data.get('lead', '')).strip(),
         'keyword': str(data.get('keyword', '')).strip(),
-        'published': str(data.get('published', '')).strip(),
-        'updated': str(data.get('updated', '')).strip() or str(data.get('published', '')).strip(),
+        'published': str(data.get('published', '') or '').strip(),
+        'updated': str(data.get('updated', '') or '').strip() or str(data.get('published', '') or '').strip(),
         'related_industries': [str(s) for s in (data.get('related_industries') or [])],
         'blocks': _clean_blocks(data.get('blocks')),
-        'source_path': path,
+        'source_path': source_path,
     }
     article['word_count'] = _word_count(article)
     article['faqs'] = [
@@ -87,37 +85,66 @@ def _load_file(path):
     return article
 
 
-@lru_cache(maxsize=1)
-def _load_all():
+def _load_file(path):
+    """Đọc một file seed trong core/articles/ — chỉ migration nạp dữ liệu dùng."""
+    with open(path, encoding='utf-8') as handle:
+        return build_article(json.load(handle), source_path=path)
+
+
+def seed_files():
+    """Các bài seed trong core/articles/*.json (dict đã chuẩn hoá)."""
     if not os.path.isdir(ARTICLES_DIR):
-        return ()
-    articles = []
+        return []
+    loaded = []
     for name in sorted(os.listdir(ARTICLES_DIR)):
-        if not name.endswith('.json'):
-            continue
-        article = _load_file(os.path.join(ARTICLES_DIR, name))
-        if article:
-            articles.append(article)
-    # Mới nhất lên đầu; bài chưa ghi ngày xếp cuối.
-    articles.sort(key=lambda a: a['published'], reverse=True)
-    return tuple(articles)
+        if name.endswith('.json'):
+            article = _load_file(os.path.join(ARTICLES_DIR, name))
+            if article:
+                loaded.append(article)
+    return loaded
+
+
+def from_model(obj):
+    """Article (model) -> dict cùng dạng với bài từ file."""
+    article = build_article({
+        'slug': obj.slug,
+        'title': obj.title,
+        'description': obj.description,
+        'lead': obj.lead,
+        'keyword': obj.keyword,
+        'published': obj.published_on.isoformat() if obj.published_on else '',
+        'updated': obj.updated_on.isoformat() if obj.updated_on else '',
+        'related_industries': obj.related_industries,
+        'blocks': obj.blocks,
+    })
+    if article:
+        article['pk'] = obj.pk
+        article['updated_at'] = obj.updated_at
+    return article
 
 
 def articles():
-    """Mọi bài hướng dẫn, mới nhất trước."""
-    return list(_load_all())
+    """Mọi bài ĐÃ XUẤT BẢN, mới nhất trước."""
+    from .models import Article
+
+    loaded = [from_model(obj) for obj in Article.objects.filter(status='published')]
+    loaded = [a for a in loaded if a]
+    # Mới nhất lên đầu; bài chưa ghi ngày xếp cuối.
+    loaded.sort(key=lambda a: a['published'], reverse=True)
+    return loaded
 
 
 def get_article(slug):
+    """Một bài đã xuất bản theo slug, hoặc None."""
+    from .models import Article
+
     target = str(slug or '').strip('/')
-    for article in _load_all():
-        if article['slug'] == target:
-            return article
-    return None
+    obj = Article.objects.filter(slug=target, status='published').first()
+    return from_model(obj) if obj else None
 
 
 def related_articles(current_slug, limit=3):
-    return [a for a in _load_all() if a['slug'] != current_slug][:limit]
+    return [a for a in articles() if a['slug'] != current_slug][:limit]
 
 
 def industry_links(article):

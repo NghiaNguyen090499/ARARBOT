@@ -1,0 +1,160 @@
+{% extends 'core/base.html' %}
+{% load static %}
+
+{% block title %}{% if obj %}{{ obj.title }}{% else %}Bài mới{% endif %} · Bài viết SEO{% endblock %}
+{% block topbar_title %}Bài viết SEO{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/config-pages.css' %}?v=20260727-3">
+<link rel="stylesheet" href="{% static 'css/fanpage.css' %}?v=20261020-1">
+<link rel="stylesheet" href="{% static 'css/article-editor.css' %}?v=20261020-1">
+{% endblock %}
+
+{% block content %}
+{% with readonly=locked_for_role %}
+<div class="pg-wrap fp ae">
+    <header class="pg-header">
+        <div class="pg-header__main">
+            <span class="pg-eyebrow"><a href="{% url 'article_list' %}">Bài viết SEO</a></span>
+            <h1 class="pg-title">{% if obj %}{{ obj.title }}{% else %}Viết bài mới{% endif %}</h1>
+            <p class="pg-sub">
+                {% if obj %}
+                <span class="ae-status ae-status--{{ obj.status }}">{{ obj.get_status_display }}</span>
+                {% if obj.status == 'published' %}· <a href="{% url 'article_detail' obj.slug %}" target="_blank" rel="noopener">Xem trên website ↗</a>{% endif %}
+                {% if obj.published_on %}· Xuất bản {{ obj.published_on|date:"d/m/Y" }}{% endif %}
+                {% if obj.updated_on %}· Cập nhật nội dung {{ obj.updated_on|date:"d/m/Y" }}{% endif %}
+                {% else %}Lưu lần đầu để tạo nháp; sau đó gửi duyệt hoặc xuất bản.{% endif %}
+            </p>
+        </div>
+        {% if obj %}
+        <div class="pg-actions">
+            <a class="cfg-btn" href="{% url 'article_preview' obj.pk %}" target="_blank" rel="noopener">Xem trước bản đã lưu</a>
+        </div>
+        {% endif %}
+    </header>
+
+    {% if readonly %}
+    <p class="cfg-note cfg-note--warn">Bài đang chạy công khai — chỉ admin được sửa. Bạn đang xem ở chế độ chỉ đọc.</p>
+    {% elif not can_edit %}
+    <p class="cfg-note">Vai trò của bạn chỉ được xem.</p>
+    {% endif %}
+
+    <form method="post" action="{% if obj %}{% url 'article_edit' obj.pk %}{% else %}{% url 'article_new' %}{% endif %}" id="aeForm" class="ae-layout" data-check-url="{% url 'article_check_api' %}" data-pk="{{ obj.pk|default:'' }}">
+        {% csrf_token %}
+        <input type="hidden" name="blocks" id="aeBlocksInput">
+
+        <fieldset class="ae-main" {% if readonly or not can_edit %}disabled{% endif %}>
+            <section class="ae-card">
+                <div class="cfg-field">
+                    <label for="aeTitle">Tiêu đề (H1 + thẻ title)</label>
+                    <input id="aeTitle" type="text" name="title" value="{{ data.title }}" maxlength="200" required class="cfg-input ae-title" placeholder="Ví dụ: Chatbot bán hàng cho shop online: để bot làm gì, người làm gì">
+                    <span class="cfg-hint"><span data-count="aeTitle">0</span>/{{ limits.title }} ký tự</span>
+                </div>
+                <div class="cfg-grid cfg-grid--2">
+                    <div class="cfg-field">
+                        <label for="aeKeyword">Từ khoá chính</label>
+                        <input id="aeKeyword" type="text" name="keyword" value="{{ data.keyword }}" maxlength="120" class="cfg-input" placeholder="chatbot bán hàng">
+                    </div>
+                    <div class="cfg-field">
+                        <label for="aeSlug">Đường dẫn (slug)</label>
+                        <input id="aeSlug" type="text" name="slug" value="{{ data.slug }}" maxlength="120" class="cfg-input" placeholder="tự tạo từ tiêu đề" {% if slug_locked %}readonly{% endif %}>
+                        <span class="cfg-hint">{% if slug_locked %}Đã khoá — bài từng xuất bản, đổi slug sẽ làm gãy link trên Google.{% else %}Trống = tự tạo từ tiêu đề.{% endif %}</span>
+                    </div>
+                </div>
+                <div class="cfg-field">
+                    <label for="aeDesc">Meta description</label>
+                    <textarea id="aeDesc" name="description" rows="3" maxlength="300" class="ae-short" placeholder="Một câu nói rõ bài giúp được gì — Google hiện dưới tiêu đề.">{{ data.description }}</textarea>
+                    <span class="cfg-hint"><span data-count="aeDesc">0</span> ký tự (nên {{ limits.desc_min }}–{{ limits.desc_max }})</span>
+                </div>
+                <div class="cfg-field">
+                    <label for="aeLead">Đoạn mở đầu</label>
+                    <textarea id="aeLead" name="lead" rows="4" placeholder="1–3 câu tóm ý bài, nên có từ khoá.">{{ data.lead }}</textarea>
+                </div>
+                <div class="cfg-field">
+                    <span class="cfg-label">Ngành liên quan (liên kết nội bộ)</span>
+                    <div class="ae-industries">
+                        {% for page in industries %}
+                        <label class="cfg-check"><input type="checkbox" name="related_industries" value="{{ page.url_slug }}" {% if page.url_slug in data.related_industries %}checked{% endif %}> {{ page.icon }} {{ page.label }}</label>
+                        {% endfor %}
+                    </div>
+                </div>
+            </section>
+
+            <section class="ae-card">
+                <div class="ae-card__head">
+                    <h2 class="fp-h2">Nội dung</h2>
+                    <span class="cfg-hint"><span id="aeWords">{{ report.words }}</span> chữ · tối thiểu {{ limits.words }}</span>
+                </div>
+                <div id="aeBlocks" class="ae-blocks" aria-live="polite"></div>
+                {% if can_edit and not readonly %}
+                <div class="ae-add">
+                    <span class="cfg-label">Thêm khối:</span>
+                    <button type="button" class="cfg-btn cfg-btn--sm" data-add="h2">Đề mục H2</button>
+                    <button type="button" class="cfg-btn cfg-btn--sm" data-add="h3">Đề mục H3</button>
+                    <button type="button" class="cfg-btn cfg-btn--sm" data-add="p">Đoạn văn</button>
+                    <button type="button" class="cfg-btn cfg-btn--sm" data-add="list">Danh sách</button>
+                    <button type="button" class="cfg-btn cfg-btn--sm" data-add="steps">Các bước</button>
+                    <button type="button" class="cfg-btn cfg-btn--sm" data-add="callout">Lưu ý</button>
+                    <button type="button" class="cfg-btn cfg-btn--sm" data-add="template">Mẫu tin nhắn</button>
+                    <button type="button" class="cfg-btn cfg-btn--sm" data-add="faq">Hỏi đáp (FAQ)</button>
+                </div>
+                {% endif %}
+            </section>
+        </fieldset>
+
+        <aside class="ae-side">
+            <section class="ae-card ae-serp" aria-label="Xem trước trên Google">
+                <span class="cfg-label">Xem trước trên Google</span>
+                <div class="ae-serp__url">asa.arar.vn › huong-dan › <span id="aeSerpSlug">{{ data.slug|default:"…" }}</span></div>
+                <div class="ae-serp__title" id="aeSerpTitle">{{ data.title|default:"Tiêu đề bài" }} · ARARBOT</div>
+                <div class="ae-serp__desc" id="aeSerpDesc">{{ data.description|default:"Mô tả sẽ hiện ở đây." }}</div>
+            </section>
+
+            <section class="ae-card" aria-label="Bảng kiểm SEO">
+                <div class="ae-card__head">
+                    <span class="cfg-label">Bảng kiểm SEO</span>
+                    <span class="ae-score {% if report.score >= 85 %}is-good{% elif report.score >= 60 %}is-mid{% else %}is-low{% endif %}" id="aeScore">{{ report.score }}</span>
+                </div>
+                <ul class="ae-checks" id="aeChecks">
+                    {% for item in report.items %}
+                    <li class="ae-check is-{{ item.status }}{% if item.blocking %} is-blocking{% endif %}"><b>{{ item.label }}</b><span>{{ item.detail }}</span></li>
+                    {% endfor %}
+                </ul>
+                <p class="cfg-hint">Mục đỏ có dấu ⛔ chặn xuất bản. Mục vàng là gợi ý.</p>
+            </section>
+
+            {% if can_edit and not readonly %}
+            <section class="ae-card ae-actions">
+                {% if obj %}
+                    <button type="submit" name="action" value="save" class="cfg-btn">Lưu</button>
+                    {% if obj.status != 'published' %}
+                    <button type="submit" name="action" value="submit" class="cfg-btn">Gửi duyệt</button>
+                    {% endif %}
+                    {% if can_publish %}
+                    <button type="submit" name="action" value="publish" class="cfg-btn cfg-btn--primary" id="aePublish" {% if not report.can_publish %}disabled{% endif %}>{% if obj.status == 'published' %}Cập nhật bài đang chạy{% else %}Xuất bản{% endif %}</button>
+                    {% endif %}
+                {% else %}
+                    <button type="submit" class="cfg-btn cfg-btn--primary">Tạo nháp</button>
+                {% endif %}
+            </section>
+            {% endif %}
+
+            {% if obj and obj.status == 'published' %}
+            <section class="ae-card ae-actions">
+                {% if can_edit %}
+                <button type="submit" name="action" value="share" class="cfg-btn" formnovalidate {% if fanpage_shared %}disabled title="Đã có nháp/bài đăng Fanpage cho bài này"{% endif %}>{% if fanpage_shared %}Đã có trên Fanpage{% else %}Tạo nháp chia sẻ Fanpage{% endif %}</button>
+                {% endif %}
+                {% if can_publish %}
+                <button type="submit" name="action" value="unpublish" class="cfg-btn cfg-btn--danger" formnovalidate onclick="return confirm('Gỡ bài khỏi website? Link trên Google sẽ trả về 404 cho tới khi xuất bản lại.')">Gỡ khỏi website</button>
+                {% endif %}
+            </section>
+            {% endif %}
+        </aside>
+    </form>
+</div>
+{{ data.blocks|json_script:"aeInitialBlocks" }}
+{% endwith %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/article-editor.js' %}?v=20261020-1"></script>
+{% endblock %}

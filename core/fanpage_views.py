@@ -1,23 +1,13 @@
 """
 Trang `/fanpage/`: lịch đăng, duyệt nháp, viết bài, theo dõi bài đã đăng lên Fanpage ARAR.
 
-Phân quyền ("soạn ≠ duyệt"):
-
-* admin   — soạn, sửa, duyệt & hẹn giờ, huỷ lịch.
-* manager — soạn và sửa nháp, bỏ nháp; KHÔNG được gửi lên Facebook.
-* agent   — chỉ xem.
-* viewer / người ngoài — không thấy trang.
-
-Vai trò lấy từ ``UserRole`` trong công ty nội bộ ``FANPAGE_COMPANY_SLUG``;
-superuser luôn là admin. Đây là Fanpage của chính ARAR chứ không phải của khách,
-nên không dùng phạm vi công ty theo session như các trang vận hành.
+Phân quyền "soạn ≠ duyệt" xem ``core/marketing_access.py``.
 
 Trang render phía server, mọi thao tác là form POST rồi quay lại đúng tab — đủ
 cho vài người dùng nội bộ, không cần API JSON riêng.
 """
 from datetime import datetime, timedelta
 
-from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
@@ -26,43 +16,12 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from . import fanpage
+from .marketing_access import can_edit, can_publish, marketing_role as fanpage_role
 from .models import FanpagePost
 
 TABS = ('lich', 'nhap', 'viet', 'da-dang')
 CALENDAR_DAYS = 28
 MESSAGE_LIMIT = 5000
-
-
-# --------------------------------------------------------------------------
-# Phân quyền
-# --------------------------------------------------------------------------
-
-def fanpage_role(user):
-    """'admin' | 'manager' | 'agent' | None."""
-    if not user or not getattr(user, 'is_authenticated', False):
-        return None
-    if user.is_superuser:
-        return 'admin'
-    slug = getattr(settings, 'FANPAGE_COMPANY_SLUG', '')
-    if not slug:
-        return None
-
-    from .admin_models import UserRole
-
-    role = (
-        UserRole.objects.filter(user=user, company__slug=slug, is_active=True)
-        .values_list('role', flat=True)
-        .first()
-    )
-    return role if role in ('admin', 'manager', 'agent') else None
-
-
-def can_edit(role):
-    return role in ('admin', 'manager')
-
-
-def can_publish(role):
-    return role == 'admin'
 
 
 # --------------------------------------------------------------------------

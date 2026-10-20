@@ -118,10 +118,14 @@
                     </div>
 
                     {% if fanpage_nav %}
-                    <a href="{% url 'fanpage' %}" class="app-nav-item {% if request.path == '/fanpage/' %}active{% endif %}"{% if request.path == '/fanpage/' %} aria-current="page"{% endif %}>
-                        <svg class="app-nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg>
-                        <span class="app-nav-label">Đăng Fanpage</span>
+                    <a href="{% url 'article_list' %}" class="app-nav-item {% if '/bai-viet/' in request.path or request.path == '/fanpage/' %}active{% endif %}">
+                        <svg class="app-nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M3 11l18-8v18L3 13z"/><path d="M11 13v6a2 2 0 0 1-4 0v-6"/></svg>
+                        <span class="app-nav-label">Marketing</span>
                     </a>
+                    <div class="app-subnav">
+                        <a href="{% url 'article_list' %}" class="{% if '/bai-viet/' in request.path %}active{% endif %}">Bài viết SEO</a>
+                        <a href="{% url 'fanpage' %}" class="{% if request.path == '/fanpage/' %}active{% endif %}">Đăng Fanpage</a>
+                    </div>
                     {% endif %}
 
                     <a href="{% url 'onboarding_hub' %}" class="app-nav-item {% if '/bat-dau/' in request.path %}active{% endif %}">

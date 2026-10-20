@@ -27,6 +27,7 @@
       {% if article.published %}"datePublished": "{{ article.published }}",{% endif %}
       {% if article.updated %}"dateModified": "{{ article.updated }}",{% endif %}
       "mainEntityOfPage": "{{ seo_canonical_url }}",
+      {% if page_image %}"image": "{{ page_image }}",{% endif %}
       "publisher": {"@type": "Organization", "name": "{{ seo_site_name }}"}
     }{% if article.faqs %},
     {
@@ -63,6 +64,9 @@
         {% if article.updated %}
         <p class="art-meta">Cập nhật {{ article.updated }}</p>
         {% endif %}
+        {% if article.cover %}
+        <img class="art-cover" src="{{ article.cover.src }}" alt="{{ article.cover.alt }}"{% if article.cover.width %} width="{{ article.cover.width }}" height="{{ article.cover.height }}"{% endif %} fetchpriority="high">
+        {% endif %}
     </div>
 </section>
 
@@ -92,6 +96,11 @@
                         </figcaption>
                         <blockquote>{{ block.text }}</blockquote>
                         {% if block.note %}<p class="art-template-note">{{ block.note }}</p>{% endif %}
+                    </figure>
+                {% elif block.type == 'image' %}
+                    <figure class="art-figure">
+                        <img src="{{ block.src }}" alt="{{ block.alt }}"{% if block.width %} width="{{ block.width }}" height="{{ block.height }}"{% endif %} loading="lazy" decoding="async">
+                        {% if block.caption %}<figcaption>{{ block.caption }}</figcaption>{% endif %}
                     </figure>
                 {% elif block.type == 'callout' %}
                     <aside class="art-callout">{{ block.text }}</aside>

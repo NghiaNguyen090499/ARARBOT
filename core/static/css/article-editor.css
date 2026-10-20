@@ -178,3 +178,31 @@
     .ae-layout { grid-template-columns: minmax(0, 1fr); }
     .ae-side { position: static; }
 }
+
+/* ---------------------------------------------------------------- ảnh */
+.ae-cover {
+    display: grid;
+    grid-template-columns: minmax(0, 220px) minmax(0, 1fr);
+    gap: 12px;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.ae-cover img, .ae-img {
+    display: block;
+    width: 100%;
+    max-height: 320px;
+    object-fit: contain;
+    border-radius: 8px;
+    border: 1px solid var(--border, #e3ebf3);
+    background: var(--bg-subtle, #f4f7fb);
+}
+
+.ae-cover img[hidden], .ae-img[hidden] { display: none; }
+.ae-cover__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ae-upload { cursor: pointer; justify-self: start; }
+.ae-block--image { border-left-color: #0ea5e9; }
+
+@media (max-width: 640px) {
+    .ae-cover { grid-template-columns: minmax(0, 1fr); }
+}

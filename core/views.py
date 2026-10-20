@@ -566,7 +566,7 @@ def article_detail(request, slug):
     """/huong-dan/<slug>/ — một bài hướng dẫn, public."""
     from django.http import Http404
 
-    from core.article_pages import get_article, industry_links, related_articles
+    from core.article_pages import cover_meta, get_article, industry_links, related_articles
 
     article = get_article(slug)
     if article is None:
@@ -577,6 +577,7 @@ def article_detail(request, slug):
         'page_title': article['title'],
         'page_description': article['description'],
         'page_og_type': 'article',
+        **cover_meta(request, article),
         'industry_links': industry_links(article),
         'related': related_articles(article['slug']),
     })

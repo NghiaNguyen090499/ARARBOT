@@ -110,3 +110,8 @@
     .ind-hero{padding-top:6rem}
     .ind-hero-stats{gap:1.5rem}
 }
+/* Ảnh trong bài hướng dẫn (/bai-viet/ tải lên, luôn là WebP ≤1600px) */
+.art-cover{display:block;width:100%;max-width:960px;height:auto;margin:1.5rem auto 0;border-radius:var(--radius-lg,14px);box-shadow:0 14px 40px rgba(13,35,57,.12)}
+.art-figure{margin:1.75rem 0}
+.art-figure img{display:block;width:100%;height:auto;border-radius:var(--radius,10px);border:1px solid rgba(17,68,115,.1)}
+.art-figure figcaption{margin-top:.5rem;font-size:.85rem;line-height:1.5;color:var(--text-light,#5c6b80);text-align:center}

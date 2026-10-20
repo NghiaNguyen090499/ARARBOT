@@ -65,6 +65,7 @@ urlpatterns = [
     path('bai-viet/', article_admin_views.article_list, name='article_list'),
     path('bai-viet/moi/', article_admin_views.article_new, name='article_new'),
     path('bai-viet/kiem-tra/', article_admin_views.article_check_api, name='article_check_api'),
+    path('bai-viet/anh/', article_admin_views.article_image_upload, name='article_image_upload'),
     path('bai-viet/<int:pk>/', article_admin_views.article_edit, name='article_edit'),
     path('bai-viet/<int:pk>/xem-truoc/', article_admin_views.article_preview, name='article_preview'),
     path('api_dashboard/drafts/', draft_views.api_draft_list, name='api_draft_list'),

@@ -1383,6 +1383,10 @@ class Article(models.Model):
     keyword = models.CharField(max_length=120, blank=True, help_text='Từ khoá chính')
     related_industries = models.JSONField(default=list, blank=True)
     blocks = models.JSONField(default=list, blank=True)
+    # Ảnh bìa: og:image khi chia sẻ Facebook/Zalo + ảnh đầu bài. Đường dẫn trong
+    # MEDIA_URL/articles/, do core/article_images.py tạo ra.
+    cover_image = models.CharField(max_length=300, blank=True)
+    cover_alt = models.CharField(max_length=200, blank=True)
 
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='draft', db_index=True)
     published_on = models.DateField(null=True, blank=True)
@@ -1412,6 +1416,37 @@ class Article(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class ArticleImage(models.Model):
+    """Ảnh đã tải lên cho bài viết — luôn là WebP do server tự mã hoá lại.
+
+    Giữ bản ghi để biết ai tải, kích thước thật (ghi width/height vào thẻ img để
+    trang không nhảy bố cục), và để sau này dọn ảnh không còn bài nào dùng.
+    """
+
+    path = models.CharField(max_length=300, unique=True, help_text='Đường dẫn trong MEDIA_ROOT')
+    width = models.PositiveIntegerField()
+    height = models.PositiveIntegerField()
+    bytes = models.PositiveIntegerField(default=0)
+    original_name = models.CharField(max_length=200, blank=True)
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='article_images',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = 'Ảnh bài viết'
+        verbose_name_plural = 'Ảnh bài viết'
+
+    def __str__(self):
+        return self.path
+
+    @property
+    def url(self):
+        return f'{settings.MEDIA_URL}{self.path}'
 
 
 class MessageDraft(models.Model):

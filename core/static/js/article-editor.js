@@ -14,8 +14,10 @@
 
     var LABELS = {
         h2: 'Đề mục H2', h3: 'Đề mục H3', p: 'Đoạn văn', list: 'Danh sách',
-        steps: 'Các bước', callout: 'Lưu ý', template: 'Mẫu tin nhắn', faq: 'Hỏi đáp (FAQ)'
+        steps: 'Các bước', callout: 'Lưu ý', template: 'Mẫu tin nhắn', faq: 'Hỏi đáp (FAQ)',
+        image: 'Ảnh minh hoạ'
     };
+    var MEDIA = form.dataset.mediaUrl || '/media/';
     var readonly = form.querySelector('fieldset.ae-main').disabled;
     var container = document.getElementById('aeBlocks');
     var hidden = document.getElementById('aeBlocksInput');
@@ -53,7 +55,53 @@
         if (type === 'list' || type === 'steps') return { type: type, items: [] };
         if (type === 'template') return { type: type, shortcut: '', title: '', text: '', note: '' };
         if (type === 'faq') return { type: type, items: [{ q: '', a: '' }] };
+        if (type === 'image') return { type: type, path: '', alt: '', caption: '' };
         return { type: type, text: '' };
+    }
+
+    // ---------------------------------------------------------------- ảnh
+    function upload(file, statusNode) {
+        var data = new FormData();
+        data.append('image', file);
+        statusNode.textContent = 'Đang tải ' + file.name + '…';
+        return window.fetch(form.dataset.uploadUrl, {
+            method: 'POST', credentials: 'same-origin',
+            headers: { 'X-CSRFToken': token, Accept: 'application/json' },
+            body: data
+        }).then(function (r) { return r.json().catch(function () { return { ok: false, error: 'Lỗi máy chủ (' + r.status + ').' }; }); })
+          .then(function (res) {
+              if (!res.ok) throw new Error(res.error || 'Tải ảnh không được.');
+              statusNode.textContent = 'Đã tải · ' + res.width + '×' + res.height + ' · ' + Math.round(res.bytes / 1024) + ' KB (WebP)';
+              return res;
+          })
+          .catch(function (err) { statusNode.textContent = err.message; throw err; });
+    }
+
+    function renderImage(block, body) {
+        var img = el('img', 'ae-img');
+        img.alt = '';
+        if (block.path) img.src = MEDIA + block.path; else img.hidden = true;
+        body.appendChild(img);
+        var status = el('span', 'cfg-hint', block.path ? '' : 'Chưa có ảnh. JPG/PNG/WebP, tối đa 8MB — tự nén sang WebP.');
+        if (!readonly) {
+            var pick = el('label', 'cfg-btn cfg-btn--sm ae-upload', block.path ? 'Đổi ảnh…' : 'Chọn ảnh…');
+            var file = document.createElement('input');
+            file.type = 'file'; file.accept = 'image/jpeg,image/png,image/webp,image/gif'; file.hidden = true;
+            file.addEventListener('change', function () {
+                if (!file.files[0]) return;
+                upload(file.files[0], status).then(function (res) {
+                    block.path = res.path;
+                    img.src = res.url; img.hidden = false;
+                    pick.firstChild.textContent = 'Đổi ảnh…';
+                    changed();
+                }, function () {});
+            });
+            pick.appendChild(file);
+            body.appendChild(pick);
+        }
+        body.appendChild(status);
+        body.appendChild(field('Mô tả ảnh (alt) — bắt buộc', input(block.alt, 'Ảnh cho thấy gì, ví dụ: Bot hỏi tình trạng chấn thương trước khi xin số', function (v) { block.alt = v; })));
+        body.appendChild(field('Chú thích dưới ảnh (tuỳ chọn)', input(block.caption, '', function (v) { block.caption = v; })));
     }
 
     function renderFaq(block, body) {
@@ -129,6 +177,8 @@
                 body.appendChild(field('Ghi chú cách dùng', input(block.note, 'Vì sao câu này hiệu quả', function (v) { block.note = v; }, true, 2)));
             } else if (t === 'faq') {
                 renderFaq(block, body);
+            } else if (t === 'image') {
+                renderImage(block, body);
             }
             card.appendChild(body);
             container.appendChild(card);
@@ -161,6 +211,8 @@
             keyword: value('keyword'),
             description: value('description'),
             lead: value('lead'),
+            cover_image: value('cover_image'),
+            cover_alt: value('cover_alt'),
             related_industries: Array.prototype.map.call(
                 form.querySelectorAll('[name="related_industries"]:checked'), function (n) { return n.value; }),
             blocks: blocks
@@ -234,6 +286,32 @@
             if (first) first.focus();
         });
     });
+
+    // Ảnh bìa
+    var coverFile = document.getElementById('aeCoverFile');
+    var coverInput = document.getElementById('aeCoverInput');
+    var coverImg = document.getElementById('aeCoverImg');
+    var coverRemove = document.getElementById('aeCoverRemove');
+    var coverStatus = document.getElementById('aeCoverStatus');
+    if (coverFile && !readonly) {
+        coverFile.addEventListener('change', function () {
+            if (!coverFile.files[0]) return;
+            upload(coverFile.files[0], coverStatus).then(function (res) {
+                coverInput.value = res.url;
+                coverImg.src = res.url; coverImg.hidden = false;
+                coverRemove.hidden = false;
+                dirty = true;
+                changed();
+            }, function () {});
+        });
+        coverRemove.addEventListener('click', function () {
+            coverInput.value = '';
+            coverImg.hidden = true; coverImg.removeAttribute('src');
+            coverRemove.hidden = true;
+            dirty = true;
+            changed();
+        });
+    }
 
     var dirty = false;
     form.addEventListener('input', function () { dirty = true; });

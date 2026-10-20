@@ -218,6 +218,8 @@ def robots_txt(request):
     lines += [
         "Allow: /giai-phap/",
         "Allow: /huong-dan/",
+        # Ảnh minh hoạ bài viết: cho Google Ảnh, dù phần còn lại của /media/ bị chặn.
+        "Allow: /media/articles/",
         "Allow: /terms/",
         "Allow: /privacy-policy/",
         "Allow: /data-deletion/",

@@ -19,8 +19,8 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
-from . import article_seo, fanpage
-from .article_pages import BLOCK_TYPES, from_model, industry_links, vi_slug
+from . import article_images, article_seo, fanpage
+from .article_pages import BLOCK_TYPES, cover_meta, from_model, industry_links, vi_slug
 from .industry_pages import landing_pages
 from .marketing_access import can_edit, can_publish, marketing_role
 from .models import Article, FanpagePost, MarketingLead
@@ -81,6 +81,17 @@ def clean_blocks(raw):
             ]
             if items:
                 blocks.append({'type': 'faq', 'items': items[:ITEMS_LIMIT]})
+        elif kind == 'image':
+            # Chỉ ảnh đã tải qua /bai-viet/anh/ — không nhận URL tuỳ ý (ảnh ngoài,
+            # javascript:, đường dẫn lùi thư mục…). Kích thước lấy từ DB, không tin client.
+            path = article_images.path_from_url(block.get('path') or block.get('src'))
+            if path:
+                width, height = article_images.dimensions(path)
+                blocks.append({
+                    'type': 'image', 'path': path,
+                    'alt': _text(block.get('alt'), 200), 'caption': _text(block.get('caption'), 300),
+                    'width': width, 'height': height,
+                })
     return blocks
 
 
@@ -100,10 +111,15 @@ def _form_data(request, obj=None):
         'lead': _text(request.POST.get('lead')),
         'related_industries': [s for s in request.POST.getlist('related_industries') if s in valid],
         'blocks': clean_blocks(request.POST.get('blocks', '[]')),
+        'cover_image': article_images.path_from_url(request.POST.get('cover_image')),
+        'cover_alt': _text(request.POST.get('cover_alt'), 200),
     }
 
 
-CONTENT_FIELDS = ('title', 'slug', 'keyword', 'description', 'lead', 'related_industries', 'blocks')
+CONTENT_FIELDS = (
+    'title', 'slug', 'keyword', 'description', 'lead', 'related_industries', 'blocks',
+    'cover_image', 'cover_alt',
+)
 
 
 def _apply(obj, data, user):
@@ -214,7 +230,7 @@ def article_new(request):
         report = article_seo.check(data)
         return render(request, 'core/article_edit.html', _editor_context(request, role, None, data, report))
 
-    data = {field: '' for field in CONTENT_FIELDS}
+    data = {field: '' for field in CONTENT_FIELDS}  # cover_image/cover_alt cũng rỗng
     data.update({'related_industries': [], 'blocks': [
         {'type': 'h2', 'text': ''},
         {'type': 'p', 'text': ''},
@@ -336,9 +352,30 @@ def article_check_api(request):
         'lead': _text(payload.get('lead')),
         'related_industries': [str(s) for s in payload.get('related_industries') or []],
         'blocks': clean_blocks(payload.get('blocks') or []),
+        'cover_image': article_images.path_from_url(payload.get('cover_image')),
+        'cover_alt': _text(payload.get('cover_alt'), 200),
     }
     report = article_seo.check(data, exclude_pk=obj.pk if obj else None)
     return JsonResponse({'ok': True, 'slug': data['slug'], **report})
+
+
+@login_required
+@require_POST
+def article_image_upload(request):
+    """Tải một ảnh lên cho bài. Trả về URL + kích thước để trình soạn chèn khối ảnh."""
+    if not can_edit(marketing_role(request.user)):
+        return JsonResponse({'ok': False, 'error': 'Bạn không có quyền tải ảnh.'}, status=403)
+    upload = request.FILES.get('image')
+    if not upload:
+        return JsonResponse({'ok': False, 'error': 'Chưa chọn ảnh.'}, status=400)
+    try:
+        image = article_images.save_upload(upload, user=request.user)
+    except article_images.ImageError as exc:
+        return JsonResponse({'ok': False, 'error': str(exc)}, status=400)
+    return JsonResponse({
+        'ok': True, 'path': image.path, 'url': image.url,
+        'width': image.width, 'height': image.height, 'bytes': image.bytes,
+    })
 
 
 @login_required
@@ -352,6 +389,7 @@ def article_preview(request, pk):
         'page_title': article['title'],
         'page_description': article['description'],
         'page_og_type': 'article',
+        **cover_meta(request, article),
         'industry_links': industry_links(article),
         'related': [],
         'is_preview': True,

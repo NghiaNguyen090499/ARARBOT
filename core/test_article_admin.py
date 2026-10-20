@@ -16,11 +16,15 @@ from core.models import Article, FanpagePost
 LOCMEM_CACHE = {'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}}
 
 
+IMG_PATH = 'articles/2026/10/' + 'a' * 32 + '.webp'
+
+
 def long_blocks(words=950):
-    """Đủ chữ, đủ H2, có FAQ — một bài qua hết bảng kiểm."""
+    """Đủ chữ, đủ H2, có FAQ và ảnh có alt — một bài qua hết bảng kiểm."""
     body = ' '.join(['chữ'] * (words // 3))
     return [
         {'type': 'h2', 'text': 'Phần một'}, {'type': 'p', 'text': body},
+        {'type': 'image', 'path': IMG_PATH, 'alt': 'Hộp thư gom tin nhắn', 'caption': ''},
         {'type': 'h2', 'text': 'Phần hai'}, {'type': 'p', 'text': body},
         {'type': 'h2', 'text': 'Phần ba'}, {'type': 'p', 'text': body},
         {'type': 'faq', 'items': [{'q': 'Hỏi một?', 'a': 'Đáp một.'}, {'q': 'Hỏi hai?', 'a': 'Đáp hai.'}]},
@@ -37,6 +41,8 @@ def good_form(**overrides):
         'lead': 'Chatbot cho tiệm bánh giúp trả lời khách đặt bánh lúc đông khách.',
         'related_industries': ['nha-hang-fb'],
         'blocks': json.dumps(long_blocks()),
+        'cover_image': '/media/' + IMG_PATH,
+        'cover_alt': 'Ảnh bìa',
     }
     data.update(overrides)
     return data
@@ -75,6 +81,7 @@ class SeoCheckTests(TestCase):
     def _check(self, **overrides):
         data = good_form(**overrides)
         data['blocks'] = json.loads(data['blocks'])
+        data['cover_image'] = data['cover_image'].replace('/media/', '')
         return article_seo.check(data)
 
     def _item(self, report, key):
@@ -218,3 +225,122 @@ class ArticleViewTests(TestCase):
             with self.subTest(role=role):
                 self.assertEqual(self.client_for(role).get(reverse('article_edit', args=[obj.pk])).status_code, 200)
         self.assertEqual(self.client_for('admin').get(reverse('article_new')).status_code, 200)
+
+
+def png_bytes(width=2400, height=1200, exif=True):
+    import io
+
+    from PIL import Image
+
+    image = Image.new('RGB', (width, height), (17, 68, 115))
+    buf = io.BytesIO()
+    kwargs = {}
+    if exif:
+        data = Image.Exif()
+        data[0x010F] = 'PhoneMaker'          # Make
+        kwargs['exif'] = data.tobytes()
+    image.save(buf, 'JPEG', **kwargs)
+    return buf.getvalue()
+
+
+@override_settings(CACHES=LOCMEM_CACHE, FANPAGE_COMPANY_SLUG='arar', SEO_CANONICAL_HOST='https://asa.arar.vn')
+class ArticleImageTests(TestCase):
+    def setUp(self):
+        import tempfile
+
+        cache.clear()
+        self.media = tempfile.mkdtemp()
+        self.override = override_settings(MEDIA_ROOT=self.media)
+        self.override.enable()
+        User = get_user_model()
+        owner = User.objects.create_user('owner@arar.vn', 'owner@arar.vn', 'pw-test-123')
+        company = Company.objects.create(name='ARAR', code='ARAR', slug='arar', created_by=owner)
+        self.users = {}
+        for role in ('admin', 'manager', 'agent'):
+            user = User.objects.create_user(f'{role}@arar.vn', f'{role}@arar.vn', 'pw-test-123')
+            UserRole.objects.create(user=user, company=company, role=role, created_by=owner)
+            self.users[role] = user
+
+    def tearDown(self):
+        import shutil
+
+        self.override.disable()
+        shutil.rmtree(self.media, ignore_errors=True)
+
+    def client_for(self, role):
+        client = Client()
+        client.force_login(self.users[role])
+        return client
+
+    def upload(self, role, content, name='anh.jpg'):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        return self.client_for(role).post(reverse('article_image_upload'), {
+            'image': SimpleUploadedFile(name, content, content_type='image/jpeg'),
+        })
+
+    def test_upload_is_reencoded_resized_and_stripped(self):
+        import os
+
+        from PIL import Image
+
+        from core.models import ArticleImage
+
+        response = self.upload('manager', png_bytes())
+        data = response.json()
+        self.assertTrue(data['ok'], data)
+        self.assertRegex(data['path'], r'^articles/\d{4}/\d{2}/[0-9a-f]{32}\.webp$')
+        self.assertEqual((data['width'], data['height']), (1600, 800))
+        saved = Image.open(os.path.join(self.media, data['path']))
+        self.assertEqual(saved.format, 'WEBP')
+        self.assertFalse(saved.getexif(), 'EXIF phải bị xoá')
+        self.assertEqual(ArticleImage.objects.get().uploaded_by, self.users['manager'])
+
+    def test_fake_image_is_rejected(self):
+        response = self.upload('manager', b'<html><script>alert(1)</script></html>', name='x.jpg')
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(response.json()['ok'])
+
+    def test_agent_cannot_upload(self):
+        self.assertEqual(self.upload('agent', png_bytes(200, 100)).status_code, 403)
+
+    def test_foreign_or_bogus_image_urls_are_dropped(self):
+        from core.article_admin_views import clean_blocks
+
+        blocks = clean_blocks(json.dumps([
+            {'type': 'image', 'src': 'https://evil.example/x.png', 'alt': 'a'},
+            {'type': 'image', 'src': 'javascript:alert(1)', 'alt': 'a'},
+            {'type': 'image', 'path': '../../etc/passwd', 'alt': 'a'},
+            {'type': 'image', 'src': '/media/' + IMG_PATH, 'alt': 'ok'},
+        ]))
+        self.assertEqual([b['path'] for b in blocks], [IMG_PATH])
+
+    def test_image_without_alt_blocks_publishing(self):
+        report = article_seo.check({**good_form(), 'blocks': [
+            {'type': 'image', 'path': IMG_PATH, 'alt': ''},
+        ] + long_blocks()})
+        item = next(i for i in report['items'] if i['key'] == 'img_alt')
+        self.assertTrue(item['blocking'])
+
+    def test_published_article_shows_images_and_cover_as_og_image(self):
+        path = self.upload('admin', png_bytes(1200, 630)).json()['path']
+        blocks = long_blocks()
+        blocks[2] = {'type': 'image', 'path': path, 'alt': 'Hộp thư gom tin nhắn', 'caption': 'Chú thích ảnh'}
+        admin = self.client_for('admin')
+        admin.post(reverse('article_new'), good_form(blocks=json.dumps(blocks), cover_image='/media/' + path))
+        obj = Article.objects.get(slug='chatbot-tiem-banh')
+        admin.post(reverse('article_edit', args=[obj.pk]),
+                   good_form(action='publish', blocks=json.dumps(blocks), cover_image='/media/' + path))
+        obj.refresh_from_db()
+        self.assertEqual((obj.status, obj.cover_image), ('published', path))
+
+        body = Client().get('/huong-dan/chatbot-tiem-banh/').content.decode()
+        self.assertIn(f'src="/media/{path}" alt="Hộp thư gom tin nhắn" width="1200" height="630"', body)
+        self.assertIn('Chú thích ảnh', body)
+        self.assertIn(f'<meta property="og:image" content="http://testserver/media/{path}">', body)
+        self.assertIn('"image": "http://testserver/media/', body)
+
+    def test_robots_allows_article_images_only(self):
+        body = Client().get('/robots.txt').content.decode()
+        self.assertIn('Disallow: /media/', body)
+        self.assertIn('Allow: /media/articles/', body)

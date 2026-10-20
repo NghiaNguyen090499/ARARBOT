@@ -20,7 +20,7 @@ ARTICLES_DIR = os.path.join(os.path.dirname(__file__), 'articles')
 
 # Kiểu khối được phép. File nào khai kiểu lạ thì khối đó bị bỏ qua, không làm
 # hỏng cả trang.
-BLOCK_TYPES = {'h2', 'h3', 'p', 'list', 'steps', 'template', 'callout', 'faq'}
+BLOCK_TYPES = {'h2', 'h3', 'p', 'list', 'steps', 'template', 'callout', 'faq', 'image'}
 
 _VI_EXTRA = str.maketrans({'đ': 'd', 'Đ': 'D'})
 
@@ -57,6 +57,40 @@ def _word_count(article):
     return len(' '.join(str(p) for p in parts).split())
 
 
+def _with_image_urls(blocks):
+    """Khối ảnh: chỉ giữ ảnh do core/article_images.py tạo, gắn URL đầy đủ để template dùng."""
+    from django.conf import settings
+
+    from .article_images import is_valid_path
+
+    kept = []
+    for block in blocks:
+        if block['type'] == 'image':
+            if not is_valid_path(block.get('path')):
+                continue
+            block = dict(block, src=f"{settings.MEDIA_URL}{block['path']}")
+        kept.append(block)
+    return kept
+
+
+def _cover(data):
+    from django.conf import settings
+
+    from .article_images import dimensions, is_valid_path
+
+    path = str(data.get('cover_image') or '')
+    if not is_valid_path(path):
+        return None
+    width, height = dimensions(path)
+    return {
+        'path': path,
+        'src': f'{settings.MEDIA_URL}{path}',
+        'alt': str(data.get('cover_alt') or data.get('title') or '').strip(),
+        'width': width,
+        'height': height,
+    }
+
+
 def build_article(data, source_path=''):
     """Chuẩn hoá một bài (dict từ file JSON hoặc từ bảng Article) về dạng template dùng."""
     title = str(data.get('title', '')).strip()
@@ -72,7 +106,8 @@ def build_article(data, source_path=''):
         'published': str(data.get('published', '') or '').strip(),
         'updated': str(data.get('updated', '') or '').strip() or str(data.get('published', '') or '').strip(),
         'related_industries': [str(s) for s in (data.get('related_industries') or [])],
-        'blocks': _clean_blocks(data.get('blocks')),
+        'blocks': _with_image_urls(_clean_blocks(data.get('blocks'))),
+        'cover': _cover(data),
         'source_path': source_path,
     }
     article['word_count'] = _word_count(article)
@@ -116,6 +151,8 @@ def from_model(obj):
         'updated': obj.updated_on.isoformat() if obj.updated_on else '',
         'related_industries': obj.related_industries,
         'blocks': obj.blocks,
+        'cover_image': obj.cover_image,
+        'cover_alt': obj.cover_alt,
     })
     if article:
         article['pk'] = obj.pk
@@ -145,6 +182,19 @@ def get_article(slug):
 
 def related_articles(current_slug, limit=3):
     return [a for a in articles() if a['slug'] != current_slug][:limit]
+
+
+def cover_meta(request, article):
+    """Ảnh bìa của bài thành og:image — thứ Facebook/Zalo hiện khi chia sẻ link."""
+    cover = article.get('cover')
+    if not cover:
+        return {}
+    return {
+        'page_image': request.build_absolute_uri(cover['src']),
+        'page_image_width': cover['width'],
+        'page_image_height': cover['height'],
+        'page_image_alt': cover['alt'],
+    }
 
 
 def industry_links(article):

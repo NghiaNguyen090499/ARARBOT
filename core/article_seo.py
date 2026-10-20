@@ -107,6 +107,20 @@ def check(data, exclude_pk=None):
     add('faq', faqs >= 2, 'Câu hỏi thường gặp',
         f'{faqs} câu (nên ≥ 2) — được đánh dấu FAQPage cho kết quả tìm kiếm.', warn_only=True)
 
+    # --- Ảnh
+    images = [b for b in blocks if b['type'] == 'image']
+    no_alt = sum(1 for b in images if not str(b.get('alt') or '').strip())
+    if images:
+        add('img_alt', not no_alt, 'Mô tả ảnh (alt)',
+            f'{no_alt}/{len(images)} ảnh chưa có alt — Google và trình đọc màn hình không hiểu ảnh.'
+            if no_alt else f'{len(images)} ảnh đều có alt.', blocking=True)
+    else:
+        add('img_alt', False, 'Ảnh minh hoạ', 'Chưa có ảnh nào — bài có ảnh dễ được đọc hết và lên Google Ảnh.', warn_only=True)
+    cover = str(data.get('cover_image') or '').strip()
+    add('cover', bool(cover), 'Ảnh bìa',
+        'Có — dùng làm ảnh xem trước khi chia sẻ Facebook/Zalo.' if cover
+        else 'Chưa có — chia sẻ link sẽ dùng ảnh chung của website.', warn_only=True)
+
     # --- Liên kết nội bộ
     valid = {page['url_slug'] for page in landing_pages()}
     linked = [s for s in industries if s in valid]

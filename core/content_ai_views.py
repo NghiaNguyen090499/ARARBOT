@@ -53,6 +53,14 @@ def ai_start(request):
         }
         if not params['topic']:
             return JsonResponse({'ok': False, 'error': 'Nhập chủ đề trước.'}, status=400)
+    elif kind == 'fanpage_idea':
+        params = {
+            'idea': str(payload.get('idea') or '').strip()[:1000],
+            'audience': str(payload.get('audience') or '').strip()[:200],
+            'link': str(payload.get('link') or '').strip()[:500],
+        }
+        if not params['idea']:
+            return JsonResponse({'ok': False, 'error': 'Nhập ý tưởng bài trước.'}, status=400)
     elif kind == 'topics':
         params = {'count': 5, 'audience': str(payload.get('audience') or '')[:200]}
     elif kind in ARTICLE_JOBS:

@@ -95,6 +95,27 @@
                 card.appendChild(add);
             }
             resultsEl.appendChild(card);
+        } else if (kind === 'fanpage_idea') {
+            var target = document.getElementById('fpMessage');
+            out.posts.forEach(function (post) {
+                var card = el('div', 'ai-result');
+                card.appendChild(el('span', 'cfg-tag cfg-tag--info', post.angle || 'Phiên bản'));
+                card.appendChild(el('p', null, post.text));
+                var warn = claimsList(post.claims);
+                if (warn) card.appendChild(warn);
+                if (target) {
+                    var use = el('button', 'cfg-btn cfg-btn--sm cfg-btn--primary', 'Dùng bài này');
+                    use.type = 'button';
+                    use.addEventListener('click', function () {
+                        target.value = post.text;
+                        target.dispatchEvent(new Event('input', { bubbles: true }));
+                        target.focus();
+                        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    });
+                    card.appendChild(use);
+                }
+                resultsEl.appendChild(card);
+            });
         } else if (kind === 'ads') {
             resultsEl.appendChild(el('p', 'cfg-hint', 'Dán vào Ads Manager. Nhóm: ' + out.audience));
             out.ads.forEach(function (a) {
@@ -139,7 +160,7 @@
     var LABELS = {
         article: 'AI đang viết bài (thường 1–2 phút)…', topics: 'AI đang nghĩ chủ đề…',
         descriptions: 'AI đang viết mô tả…', faq: 'AI đang viết FAQ…', ads: 'AI đang viết quảng cáo…',
-        fanpage: 'AI đang viết 3 bài Fanpage…'
+        fanpage: 'AI đang viết 3 bài Fanpage…', fanpage_idea: 'AI đang viết 3 phiên bản…'
     };
 
     Array.prototype.forEach.call(buttons, function (button) {

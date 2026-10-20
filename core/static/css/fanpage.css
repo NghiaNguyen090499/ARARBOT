@@ -198,3 +198,6 @@
     .fp-day { min-height: 0; border-right: 0; }
     .fp-day:not(.is-today):not(:has(.fp-chip)) { display: none; }
 }
+
+.fp-ai { margin-bottom: 16px; }
+.fp-ai__results { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); margin-top: 10px; }

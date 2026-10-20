@@ -112,9 +112,16 @@ def fanpage_page(request):
             'leads': sum(v for v in leads.values() if v),
         },
         'slot_label': _slot_label(),
+        'ai': _ai_status(),
         'message_limit': MESSAGE_LIMIT,
     }
     return render(request, 'core/fanpage.html', context)
+
+
+def _ai_status():
+    from . import content_ai
+
+    return content_ai.budget_status()
 
 
 def _slot_label():

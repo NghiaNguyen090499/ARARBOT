@@ -144,6 +144,20 @@ class ContentAITests(TestCase):
             self.assertTrue(post.ai_generated)
             self.assertIn('utm_content=da-dang', post.link)
 
+    def test_fanpage_idea_returns_suggestions_only(self):
+        reply = ai_reply({'posts': [
+            {'angle': 'nỗi đau', 'text': 'KHÁCH NHẮN NỬA ĐÊM\nShop ngủ rồi.'},
+            {'angle': 'mẹo nhanh', 'text': 'MẸO: tăng 200% phản hồi'},
+            {'angle': 'câu hỏi', 'text': 'BẠN TRẢ LỜI KHÁCH LÚC MẤY GIỜ?'},
+        ]})
+        with mock.patch('core.content_ai.requests.post', return_value=reply) as post:
+            run = content_ai.start('fanpage_idea', {'idea': 'khách nhắn nửa đêm', 'link': ''}, background=False)
+        self.assertEqual(run.status, 'done', run.error)
+        self.assertEqual(len(run.output['posts']), 3)
+        self.assertTrue(run.output['posts'][1]['claims'], 'số liệu 200% phải bị tô')
+        self.assertFalse(FanpagePost.objects.exists(), 'gợi ý không được tự tạo bài')
+        self.assertIn('không kèm link', post.call_args.kwargs['json']['messages'][1]['content'])
+
     def test_weekly_command(self):
         ContentTopic.objects.create(title='Chủ đề tuần này')
         Article.objects.create(slug='da-dang', title='Đã đăng', status='published')
@@ -211,6 +225,15 @@ class ContentAIViewTests(TestCase):
         editor = client.get(reverse('article_edit', args=[article.pk]))
         self.assertContains(editor, 'cần kiểm chứng')
         self.assertContains(editor, 'data-ai-kind="descriptions"')
+
+    def test_fanpage_write_tab_has_ai_button_for_editors_only(self):
+        url = reverse('fanpage')
+        self.assertContains(self.client_for('manager').get(url, {'tab': 'viet'}), 'data-ai-kind="fanpage_idea"')
+        self.assertNotContains(self.client_for('agent').get(url, {'tab': 'viet'}), 'data-ai-kind="fanpage_idea"')
+        with mock.patch('core.content_ai.requests.post') as post:
+            response = self.post_json('manager', {'kind': 'fanpage_idea', 'idea': '  '})
+        self.assertEqual(response.status_code, 400)
+        post.assert_not_called()
 
     def test_topic_queue_add_and_skip(self):
         client = self.client_for('manager')

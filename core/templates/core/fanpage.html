@@ -5,7 +5,8 @@
 {% block topbar_title %}Đăng Fanpage{% endblock %}
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/config-pages.css' %}?v=20260727-3">
-<link rel="stylesheet" href="{% static 'css/fanpage.css' %}?v=20261020-1">
+<link rel="stylesheet" href="{% static 'css/fanpage.css' %}?v=20261020-2">
+<link rel="stylesheet" href="{% static 'css/article-editor.css' %}?v=20261020-fp">
 {% endblock %}
 
 {% block content %}
@@ -155,6 +156,25 @@
 
     {# ------------------------------------------------------------ Viết #}
     {% if tab == 'viet' and can_edit %}
+    <section class="ae-card ai-compose fp-ai" aria-label="AI viết bài Fanpage">
+        <div class="ae-card__head">
+            <h2 class="fp-h2">AI viết giúp</h2>
+            <span class="cfg-hint">{{ ai.spent }}/{{ ai.budget }} USD tháng này</span>
+        </div>
+        {% if not ai.configured %}<p class="cfg-hint">Chưa có khoá OpenRouter.</p>
+        {% elif ai.exhausted %}<p class="cfg-hint">Đã hết hạn mức AI tháng này.</p>
+        {% else %}
+        <div class="cfg-grid cfg-grid--2">
+            <div class="cfg-field"><label for="aiIdea">Ý tưởng bài</label><input id="aiIdea" type="text" class="cfg-input" maxlength="1000" placeholder="Ví dụ: khách nhắn lúc nửa đêm, sáng mới trả lời thì mất khách"></div>
+            <div class="cfg-field"><label for="aiFpAudience">Người đọc</label><input id="aiFpAudience" type="text" class="cfg-input" maxlength="200" placeholder="chủ shop online / trung tâm vật lý trị liệu / bán sỉ"></div>
+        </div>
+        <p class="cfg-hint">AI viết 3 phiên bản (nỗi đau / mẹo nhanh / câu hỏi). Bấm "Dùng bài này" để đưa vào ô soạn bên dưới, sửa rồi lưu nháp. Link kèm bài lấy từ ô "Link kèm bài".</p>
+        <button type="button" class="cfg-btn cfg-btn--primary" data-ai-kind="fanpage_idea" data-ai-fields="idea:aiIdea,audience:aiFpAudience,link:fpLink">AI viết 3 phiên bản (~20 giây)</button>
+        {% endif %}
+        <div class="ai-status" id="aiStatus" role="status" aria-live="polite" hidden></div>
+        <div class="ai-results fp-ai__results" id="aiResults"></div>
+    </section>
+
     <article class="fp-item">
         <div class="fp-item__preview">
             {% include "core/includes/fanpage_preview.html" with message="" link="" when="Xem trước" preview_id="fpLive" %}
@@ -199,6 +219,7 @@
         render();
     })();
     </script>
+    <script src="{% static 'js/content-ai.js' %}?v=20261020-2"></script>
     {% endif %}
 
     {# ------------------------------------------------------------ Đã đăng #}

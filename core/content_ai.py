@@ -502,6 +502,33 @@ Bài: {_article_brief(article)}"""
     return {'post_ids': ids, 'claims': find_claims(posts)}
 
 
+def job_fanpage_idea(run):
+    """3 phiên bản một bài Fanpage từ ý tưởng tự do (tab Viết bài). Chỉ trả gợi ý, không tạo gì."""
+    p = run.params
+    system = f'Bạn viết bài đăng Fanpage Facebook tiếng Việt cho ARARBOT. Trả về DUY NHẤT JSON.\n\n{PRODUCT_FACTS}\n\n{HOUSE_RULES}'
+    link_note = (
+        f'Bài có kèm link: {p.get("link")} — kết bằng lời mời bấm link bên dưới (không dán lại link trong chữ).'
+        if p.get('link') else 'Bài không kèm link — kết bằng một câu hỏi mời bình luận hoặc lời mời nhắn tin cho trang.'
+    )
+    user = f"""Viết 3 phiên bản khác nhau cho MỘT bài đăng Fanpage.
+Ý tưởng: {p.get('idea')}
+Người đọc: {p.get('audience') or 'chủ doanh nghiệp nhỏ bán hàng/dịch vụ qua Facebook, Zalo'}
+{link_note}
+Mỗi phiên bản một kiểu mở đầu: (1) nỗi đau cụ thể, (2) mẹo nhanh dùng ngay, (3) câu hỏi gợi tò mò.
+Dòng đầu IN HOA; 60–150 chữ; câu ngắn, xuống dòng nhiều; 2–3 hashtag cuối, có #ARARBOT.
+Trả về: {{"posts":[{{"angle":"nỗi đau|mẹo nhanh|câu hỏi","text":"..."}}]}}"""
+    data = _call(run, system, user, max_tokens=5000)
+    posts = [
+        {'angle': str(i.get('angle') or '').strip()[:40], 'text': str(i.get('text') or '').strip()[:4000]}
+        for i in (data.get('posts') or []) if isinstance(i, dict) and str(i.get('text') or '').strip()
+    ][:3]
+    if not posts:
+        raise ContentAIError('AI không trả về bài nào.')
+    for post in posts:
+        post['claims'] = find_claims([post['text']])
+    return {'posts': posts}
+
+
 JOBS = {
     'article': job_article,
     'topics': job_topics,
@@ -509,4 +536,5 @@ JOBS = {
     'faq': job_faq,
     'ads': job_ads,
     'fanpage': job_fanpage,
+    'fanpage_idea': job_fanpage_idea,
 }

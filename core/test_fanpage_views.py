@@ -162,6 +162,68 @@ class FanpageViewTests(TestCase):
         self.assertIn('Mẹo đã sửa lúc duyệt', body)
         self.assertIn('trống', body)
 
+    # ---------------------------------------------------------- đăng ngay
+    def _graph(self):
+        """GET trả page token rồi permalink; POST/DELETE trả id mới."""
+        gets = mock.patch('core.fanpage.requests.get', side_effect=[
+            fake_response({'access_token': 'page-token'}),
+            fake_response({'permalink_url': 'https://facebook.com/p/9'}),
+        ])
+        writes = mock.patch('core.fanpage.requests.request', return_value=fake_response({'id': '999_77'}))
+        return gets, writes
+
+    def test_admin_publishes_a_draft_now(self):
+        gets, writes = self._graph()
+        with gets, writes as call:
+            self.act(self.users['admin'], action='publish_now', post_id=self.draft.pk, message='Đăng liền', link='')
+        method, url = call.call_args.args
+        data = call.call_args.kwargs['data']
+        self.assertEqual((method, url.endswith('/999/feed')), ('POST', True))
+        self.assertNotIn('published', data, 'đăng ngay không được gửi published=false')
+        self.assertNotIn('scheduled_publish_time', data)
+        self.assertEqual(data['message'], 'Đăng liền')
+        self.draft.refresh_from_db()
+        self.assertEqual(self.draft.status, 'published')
+        self.assertEqual(self.draft.permalink, 'https://facebook.com/p/9')
+        self.assertIsNotNone(self.draft.published_at)
+
+    def test_manager_cannot_publish_now(self):
+        with mock.patch('core.fanpage.requests.request') as call:
+            self.act(self.users['manager'], action='publish_now', post_id=self.draft.pk)
+            self.act(self.users['manager'], action='create_publish', message='Bài lén')
+        call.assert_not_called()
+        self.draft.refresh_from_db()
+        self.assertEqual(self.draft.status, 'draft')
+        self.assertFalse(FanpagePost.objects.filter(kind='custom').exists())
+
+    def test_publishing_a_scheduled_post_removes_the_scheduled_copy_first(self):
+        self.draft.status, self.draft.fb_post_id = 'scheduled', '999_old'
+        self.draft.scheduled_for = timezone.now() + timedelta(days=1)
+        self.draft.save()
+        gets, writes = self._graph()
+        with gets, writes as call:
+            self.act(self.users['admin'], action='publish_now', post_id=self.draft.pk, tab='da-dang')
+        calls = [(c.args[0], c.args[1].rsplit('/', 1)[-1]) for c in call.call_args_list]
+        self.assertEqual(calls, [('DELETE', '999_old'), ('POST', 'feed')])
+        self.draft.refresh_from_db()
+        self.assertEqual((self.draft.status, self.draft.fb_post_id, self.draft.scheduled_for), ('published', '999_77', None))
+
+    def test_compose_and_publish_in_one_go(self):
+        gets, writes = self._graph()
+        with gets, writes:
+            self.act(self.users['admin'], action='create_publish', message='Bài viết rồi đăng luôn',
+                     link='https://asa.arar.vn/huong-dan/')
+        post = FanpagePost.objects.get(kind='custom')
+        self.assertEqual(post.status, 'published')
+        self.assertIn(f'utm_content=post-{post.pk}', post.link)
+
+    def test_published_post_cannot_be_published_again(self):
+        self.draft.status = 'published'
+        self.draft.save()
+        with mock.patch('core.fanpage.requests.request') as call:
+            self.act(self.users['admin'], action='publish_now', post_id=self.draft.pk)
+        call.assert_not_called()
+
     # ---------------------------------------------------------- sau đăng
     def test_published_tab_counts_leads_by_utm(self):
         post = FanpagePost.objects.create(

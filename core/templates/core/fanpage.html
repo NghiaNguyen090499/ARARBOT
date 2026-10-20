@@ -136,7 +136,8 @@
                     {% endif %}
                     {% if can_edit %}
                     <div class="cfg-btn-row">
-                        {% if can_publish %}<button type="submit" name="action" value="approve" class="cfg-btn cfg-btn--primary">Duyệt &amp; hẹn đăng</button>{% endif %}
+                        {% if can_publish %}<button type="submit" name="action" value="approve" class="cfg-btn cfg-btn--primary">Duyệt &amp; hẹn đăng</button>
+                        <button type="submit" name="action" value="publish_now" class="cfg-btn" onclick="return confirm('Đăng NGAY bài này lên Fanpage ARAR? Muốn gỡ thì phải xoá trên Facebook.')">Đăng ngay</button>{% endif %}
                         <button type="submit" name="action" value="save" class="cfg-btn">Lưu nháp</button>
                         <button type="submit" name="action" value="reject" class="cfg-btn cfg-btn--danger" formnovalidate>Bỏ</button>
                     </div>
@@ -182,7 +183,6 @@
         <div class="fp-item__edit">
             <form method="post" action="{% url 'fanpage_action' %}" id="fpCompose">
                 {% csrf_token %}
-                <input type="hidden" name="action" value="create">
                 <div class="cfg-field">
                     <label for="fpMessage">Nội dung</label>
                     <textarea id="fpMessage" name="message" rows="12" maxlength="{{ message_limit }}" required placeholder="Câu mở đầu in hoa để dừng lướt, vài dòng nội dung, lời kêu gọi ở cuối…"></textarea>
@@ -193,7 +193,10 @@
                     <input id="fpLink" type="url" name="link" placeholder="https://asa.arar.vn/…">
                     <span class="cfg-hint">Link về asa.arar.vn được tự gắn UTM để đếm lead từ đúng bài này.</span>
                 </div>
-                <button type="submit" class="cfg-btn cfg-btn--primary">Lưu vào nháp chờ duyệt</button>
+                <div class="cfg-btn-row">
+                    <button type="submit" name="action" value="create" class="cfg-btn cfg-btn--primary">Lưu vào nháp chờ duyệt</button>
+                    {% if can_publish %}<button type="submit" name="action" value="create_publish" class="cfg-btn" onclick="return confirm('Đăng NGAY bài này lên Fanpage ARAR, không qua nháp? Muốn gỡ thì phải xoá trên Facebook.')">Đăng ngay</button>{% endif %}
+                </div>
             </form>
         </div>
     </article>
@@ -242,6 +245,7 @@
                             {% csrf_token %}
                             <input type="hidden" name="post_id" value="{{ post.pk }}">
                             <input type="hidden" name="tab" value="da-dang">
+                            <button type="submit" name="action" value="publish_now" class="cfg-btn cfg-btn--sm" onclick="return confirm('Đăng NGAY thay vì chờ tới giờ hẹn?')">Đăng ngay</button>
                             <button type="submit" name="action" value="cancel" class="cfg-btn cfg-btn--sm cfg-btn--danger">Huỷ lịch</button>
                         </form>
                         {% endif %}

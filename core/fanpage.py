@@ -298,6 +298,53 @@ def schedule(post, user=None, now=None, at=None):
     return slot
 
 
+def publish_now(post, user=None):
+    """Đăng ngay lên Fanpage (bỏ qua lịch). Bài đang hẹn giờ thì huỷ bản hẹn trước rồi đăng.
+
+    Không đăng lại bài đã đăng; lỗi ở bước đăng thì bài thành 'failed' kèm lý do.
+    """
+    if post.status not in ('draft', 'failed', 'scheduled'):
+        raise FanpageError('Bài này đã đăng hoặc đã bị bỏ.')
+    if not post.message.strip():
+        raise FanpageError('Bài trống nội dung.')
+
+    token = _page_token()
+    if post.status == 'scheduled' and post.fb_post_id:
+        # Facebook không cho đổi bài hẹn giờ thành bài đăng ngay một cách đáng tin
+        # trên mọi loại bài, nên xoá bản hẹn rồi đăng mới — tránh lên hai lần.
+        _call('DELETE', post.fb_post_id, token)
+        post.fb_post_id = ''
+
+    params = {'message': post.message}
+    if post.link:
+        params['link'] = post.link
+    try:
+        data = _call('POST', f'{settings.META_PAGE_ID}/feed', token, **params)
+    except FanpageError as exc:
+        post.status = 'failed'
+        post.error = str(exc)
+        post.scheduled_for = None
+        post.save(update_fields=['status', 'error', 'scheduled_for', 'fb_post_id', 'updated_at'])
+        raise
+
+    post.status = 'published'
+    post.fb_post_id = data.get('id', '')
+    post.published_at = timezone.now()
+    post.scheduled_for = None
+    post.error = ''
+    post.approved_by = user if getattr(user, 'is_authenticated', False) else post.approved_by
+    try:
+        info = _call('GET', post.fb_post_id, token, fields='permalink_url')
+        post.permalink = str(info.get('permalink_url') or '')[:500]
+    except FanpageError:
+        post.permalink = ''
+    post.save(update_fields=[
+        'status', 'fb_post_id', 'published_at', 'scheduled_for', 'error', 'approved_by', 'permalink', 'updated_at',
+    ])
+    logger.info('Fanpage: đã đăng ngay bài id=%s fb=%s', post.pk, post.fb_post_id)
+    return post
+
+
 def cancel(post):
     """Huỷ bài đã hẹn trên Facebook và đưa về nháp để sửa hoặc duyệt lại."""
     if post.status != 'scheduled':

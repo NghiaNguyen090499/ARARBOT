@@ -174,6 +174,7 @@ def fanpage_action(request):
     needs = {
         'generate': can_edit, 'create': can_edit, 'save': can_edit, 'reject': can_edit,
         'approve': can_publish, 'cancel': can_publish, 'stats': can_edit,
+        'publish_now': can_publish, 'create_publish': can_publish,
     }
     check = needs.get(action)
     if check is None:
@@ -196,7 +197,7 @@ def fanpage_action(request):
                 messages.warning(request, 'Mọi bài và mẹo đều đã có nháp, chưa có nội dung mới để soạn.')
             return _back('nhap')
 
-        if action == 'create':
+        if action in ('create', 'create_publish'):
             message = _clean_message(request)
             link = _clean_link(request)
             post = FanpagePost.objects.create(
@@ -206,6 +207,10 @@ def fanpage_action(request):
             post.source_key = f'custom:{post.pk}'
             post.link = fanpage.tag_link(link, post.pk)
             post.save(update_fields=['source_key', 'link'])
+            if action == 'create_publish':
+                fanpage.publish_now(post, user=request.user)
+                messages.success(request, 'Đã đăng lên Fanpage.')
+                return _back('da-dang')
             messages.success(request, 'Đã lưu bài vào danh sách nháp chờ duyệt.')
             return _back('nhap')
 
@@ -238,6 +243,16 @@ def fanpage_action(request):
             slot = fanpage.schedule(post, user=request.user, at=at)
             messages.success(request, f'Đã hẹn đăng lúc {timezone.localtime(slot):%H:%M ngày %d/%m}.')
             tab = 'lich'
+        elif action == 'publish_now':
+            # Như nút duyệt: lưu nội dung đang hiện trên màn hình trước khi đăng.
+            if 'message' in request.POST and post.status in ('draft', 'failed'):
+                post.message = _clean_message(request)
+                link = _clean_link(request)
+                post.link = fanpage.tag_link(link, post.pk) if post.kind == 'custom' else link
+                post.save(update_fields=['message', 'link', 'updated_at'])
+            fanpage.publish_now(post, user=request.user)
+            messages.success(request, 'Đã đăng lên Fanpage.')
+            tab = 'da-dang'
         elif action == 'cancel':
             fanpage.cancel(post)
             messages.success(request, 'Đã huỷ lịch, bài quay về nháp.')

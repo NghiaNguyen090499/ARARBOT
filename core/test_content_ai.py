@@ -116,12 +116,15 @@ class ContentAITests(TestCase):
             'Chị Lan chủ shop chia sẻ rằng rất hài lòng.',
             'Bạn đang bị đau lưng kéo dài?',
             'Đây là câu bình thường.',
+            'Bot không đảm bảo khách sẽ mua.',
+            'Chúng tôi cam kết hoàn tiền.',
         ])
         reasons = ' | '.join(c['reason'] for c in claims)
         self.assertIn('Số liệu', reasons)
         self.assertIn('lời khách hàng', reasons)
         self.assertIn('Meta cấm', reasons)
-        self.assertEqual(len(claims), 3)
+        self.assertIn('Lời hứa', reasons)
+        self.assertEqual(len(claims), 4, claims)
 
     def test_fanpage_job_needs_a_published_article_and_only_drafts(self):
         draft = Article.objects.create(slug='nhap', title='Nháp', status='draft')

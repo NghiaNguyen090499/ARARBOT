@@ -69,7 +69,9 @@ Quy tắc viết (bắt buộc):
 # Những mẫu câu cần người duyệt nhìn lại: số liệu, lời hứa, lời khách, câu nhắm vào bệnh của người đọc.
 CLAIM_PATTERNS = [
     (re.compile(r'\d+(?:[.,]\d+)?\s*(?:%|phần trăm|lần|x\b)', re.I), 'Số liệu / tỉ lệ — có nguồn không?'),
-    (re.compile(r'\b(?:đảm bảo|cam kết|chắc chắn|100%|tuyệt đối|số 1|hàng đầu|duy nhất)\b', re.I), 'Lời hứa / so sánh tuyệt đối'),
+    # "không đảm bảo", "chưa chắc chắn" là câu nói thật có trách nhiệm, không phải lời hứa.
+    (re.compile(r'(?<!không )(?<!chưa )(?<!chẳng )\b(?:đảm bảo|cam kết|chắc chắn|100%|tuyệt đối|số 1|hàng đầu|duy nhất)\b', re.I),
+     'Lời hứa / so sánh tuyệt đối'),
     (re.compile(r'(?:khách hàng|anh|chị|chủ shop|chủ spa)[^.!?\n]{0,40}(?:chia sẻ|nói|kể|cho biết)', re.I), 'Có vẻ là lời khách hàng — có thật không?'),
     (re.compile(r'(?:theo (?:nghiên cứu|thống kê|khảo sát|báo cáo))', re.I), 'Trích nghiên cứu/thống kê — nguồn nào?'),
     (re.compile(r'\bbạn (?:đang )?(?:bị|mắc|đau)\b', re.I), 'Nhắm vào bệnh của người đọc — Meta cấm trong quảng cáo'),

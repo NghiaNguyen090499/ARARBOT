@@ -416,6 +416,9 @@ META_PAGE_TOKEN = os.getenv("META_PAGE_TOKEN", "").strip()
 # Khung giờ đăng: thứ trong tuần (0 = thứ 2) và giờ VN.
 FANPAGE_POST_WEEKDAYS = os.getenv("FANPAGE_POST_WEEKDAYS", "0,2,4").strip()
 FANPAGE_POST_TIME = os.getenv("FANPAGE_POST_TIME", "20:00").strip()
+# Workspace nội bộ của ARAR: thành viên của nó dùng trang /fanpage/ theo vai trò
+# (admin duyệt, manager soạn, agent xem). Trống = chỉ superuser.
+FANPAGE_COMPANY_SLUG = os.getenv("FANPAGE_COMPANY_SLUG", "").strip()
 
 # Nơi nhận thông báo có yêu cầu tư vấn mới từ website (cách nhau bằng dấu phẩy).
 LEAD_NOTIFY_EMAILS = env_list("LEAD_NOTIFY_EMAILS", default=[])

@@ -1,0 +1,15 @@
+{% comment %} Khung xem trước giống bài Facebook. Biến: message, link, when, preview_id (tuỳ chọn). {% endcomment %}
+<div class="fp-fb"{% if preview_id %} id="{{ preview_id }}"{% endif %}>
+    <div class="fp-fb__head">
+        <span class="fp-fb__avatar" aria-hidden="true">AR</span>
+        <div>
+            <div class="fp-fb__page">ARAR Advanced Robotics &amp; Automation Research jsc</div>
+            <div class="fp-fb__when">{{ when }} · 🌐</div>
+        </div>
+    </div>
+    <div class="fp-fb__text">{{ message }}</div>
+    <div class="fp-fb__link"{% if not link %} hidden{% endif %}>
+        <span>{% if link %}{{ link|cut:"https://"|cut:"http://"|truncatechars:40|upper }}{% endif %}</span>
+        <small>Facebook tự lấy ảnh và tiêu đề từ trang đích</small>
+    </div>
+</div>

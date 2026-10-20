@@ -1,0 +1,200 @@
+/* Trang /fanpage/: dùng lại token của console (page-system.css, config-pages.css). */
+
+.fp-role {
+    margin: 0 0 14px;
+    font-size: 13px;
+    color: var(--text-light, #5c6b80);
+}
+
+.fp-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 18px 0 16px;
+    border-bottom: 1px solid var(--border, #e3ebf3);
+}
+
+.fp-tab {
+    padding: 9px 14px;
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text-light, #5c6b80);
+    text-decoration: none;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+}
+
+.fp-tab:hover { color: var(--text, #16233a); }
+
+.fp-tab.is-active {
+    color: var(--accent, #114473);
+    border-bottom-color: var(--accent, #114473);
+}
+
+.fp-count {
+    display: inline-block;
+    min-width: 20px;
+    padding: 0 6px;
+    margin-left: 4px;
+    font-size: 11.5px;
+    line-height: 18px;
+    text-align: center;
+    border-radius: 9px;
+    background: var(--bg-subtle, #eef3f8);
+}
+
+/* ---------------------------------------------------------------- Lịch */
+.fp-cal {
+    border: 1px solid var(--border, #e3ebf3);
+    border-radius: var(--radius-lg, 12px);
+    overflow: hidden;
+    background: var(--card, #fff);
+}
+
+.fp-cal__head,
+.fp-cal__week {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.fp-cal__head span {
+    padding: 8px 10px;
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    color: var(--text-light, #5c6b80);
+    background: var(--bg-subtle, #f4f7fb);
+    border-bottom: 1px solid var(--border, #e3ebf3);
+}
+
+.fp-day {
+    min-height: 92px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    border-right: 1px solid var(--border, #e3ebf3);
+    border-bottom: 1px solid var(--border, #e3ebf3);
+    min-width: 0;
+}
+
+.fp-cal__week .fp-day:nth-child(7n) { border-right: 0; }
+.fp-day.is-past { opacity: .55; }
+.fp-day.is-today { box-shadow: inset 0 0 0 2px var(--accent, #114473); }
+
+.fp-day__date {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-light, #5c6b80);
+}
+
+.fp-chip {
+    display: block;
+    padding: 4px 7px;
+    font-size: 12px;
+    line-height: 1.35;
+    border-radius: 6px;
+    text-decoration: none;
+    color: var(--text, #16233a);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    border-left: 3px solid var(--accent, #114473);
+    background: var(--bg-subtle, #eef3f8);
+}
+
+.fp-chip--published { border-left-color: var(--success, #10b981); }
+.fp-chip--open {
+    border: 1px dashed var(--border-strong, #c5d2e0);
+    background: transparent;
+    color: var(--text-faint, #8a97a8);
+}
+
+/* ---------------------------------------------------------------- Nháp */
+.fp-list { display: grid; gap: 16px; }
+
+.fp-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 20px;
+    padding: 18px;
+    background: var(--card, #fff);
+    border: 1px solid var(--border, #e3ebf3);
+    border-radius: var(--radius-lg, 12px);
+}
+
+.fp-item__edit .cfg-tag-list { margin-bottom: 10px; }
+.fp-approve {
+    padding-top: 12px;
+    border-top: 1px solid var(--border, #e3ebf3);
+}
+
+/* Khung giống bài Facebook để người duyệt thấy đúng thứ khách sẽ thấy. */
+.fp-fb {
+    border: 1px solid var(--border, #e3ebf3);
+    border-radius: 10px;
+    background: var(--card, #fff);
+    overflow: hidden;
+}
+
+.fp-fb__head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 14px 8px;
+}
+
+.fp-fb__avatar {
+    flex: 0 0 auto;
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 13px;
+    font-weight: 800;
+    color: #fff;
+    background: var(--accent, #114473);
+}
+
+.fp-fb__page { font-size: 14px; font-weight: 700; color: var(--text, #16233a); }
+.fp-fb__when { font-size: 12px; color: var(--text-faint, #8a97a8); }
+
+.fp-fb__text {
+    padding: 4px 14px 14px;
+    font-size: 14px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    color: var(--text, #16233a);
+    max-height: 420px;
+    overflow-y: auto;
+}
+
+.fp-fb__link {
+    display: grid;
+    gap: 2px;
+    padding: 10px 14px;
+    border-top: 1px solid var(--border, #e3ebf3);
+    background: var(--bg-subtle, #f4f7fb);
+}
+
+.fp-fb__link span { font-size: 12px; color: var(--text-light, #5c6b80); overflow-wrap: anywhere; }
+.fp-fb__link small { font-size: 11.5px; color: var(--text-faint, #8a97a8); }
+
+/* ---------------------------------------------------------------- Đã đăng */
+.fp-section { margin-bottom: 24px; }
+.fp-h2 { font-size: 15px; margin: 0 0 10px; }
+.fp-nowrap { white-space: nowrap; }
+.fp-pre { margin-top: 8px; font-size: 13px; line-height: 1.5; color: var(--text-light, #5c6b80); }
+
+@media (max-width: 900px) {
+    .fp-item { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 720px) {
+    .fp-cal__head { display: none; }
+    .fp-cal__week { grid-template-columns: minmax(0, 1fr); }
+    .fp-day { min-height: 0; border-right: 0; }
+    .fp-day:not(.is-today):not(:has(.fp-chip)) { display: none; }
+}

@@ -84,6 +84,7 @@ DISALLOWED_PREFIXES = (
     "/zalo/",
     "/facebook/",
     "/media/",
+    "/fanpage/",
 )
 
 

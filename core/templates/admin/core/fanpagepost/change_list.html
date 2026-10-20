@@ -12,6 +12,7 @@
   {% if not fanpage_configured %}
     <p class="errornote">Chưa cấu hình META_PAGE_ID / META_PAGE_TOKEN: soạn và sửa nháp được, nhưng chưa gửi được lên Facebook.</p>
   {% endif %}
+  <p class="help"><b>Giao diện chính: <a href="/fanpage/">/fanpage/</a></b> (có lịch đăng, phân quyền soạn/duyệt). Trang admin này dùng để soi dữ liệu.</p>
   <p class="help">Luồng: Soạn nháp → bấm vào bài để đọc, sửa → chọn bài → hành động <b>Duyệt &amp; hẹn giờ đăng</b>. Facebook tự đăng vào khung giờ kế tiếp còn trống (T2/T4/T6 20:00). Muốn rút lại thì <b>Huỷ lịch</b> trước giờ đăng.</p>
   {{ block.super }}
 {% endblock %}

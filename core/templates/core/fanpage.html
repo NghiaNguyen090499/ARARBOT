@@ -1,0 +1,275 @@
+{% extends 'core/base.html' %}
+{% load static %}
+
+{% block title %}Đăng Fanpage{% endblock %}
+{% block topbar_title %}Đăng Fanpage{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/config-pages.css' %}?v=20260727-3">
+<link rel="stylesheet" href="{% static 'css/fanpage.css' %}?v=20261020-1">
+{% endblock %}
+
+{% block content %}
+<div class="pg-wrap fp">
+    <header class="pg-header">
+        <div class="pg-header__main">
+            <span class="pg-eyebrow">Marketing</span>
+            <h1 class="pg-title">Đăng Fanpage</h1>
+            <p class="pg-sub">
+                Bài lên Fanpage ARAR chỉ khi admin bấm duyệt. Facebook tự đăng đúng giờ hẹn
+                (mặc định {{ slot_label }}); muốn rút lại thì huỷ lịch trước giờ đăng.
+            </p>
+        </div>
+        {% if can_edit %}
+        <div class="pg-actions">
+            <form method="post" action="{% url 'fanpage_action' %}">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="generate">
+                <button type="submit" class="cfg-btn">Soạn nháp từ bài hướng dẫn</button>
+            </form>
+            <a class="cfg-btn cfg-btn--primary" href="?tab=viet">Viết bài mới</a>
+        </div>
+        {% endif %}
+    </header>
+
+    {% if not configured %}
+    <p class="cfg-note cfg-note--warn">Chưa cấu hình META_PAGE_ID / META_PAGE_TOKEN: soạn và sửa nháp được, nhưng chưa gửi được lên Facebook.</p>
+    {% endif %}
+    <p class="fp-role">
+        Vai trò của bạn: <strong>{{ role|capfirst }}</strong> —
+        {% if can_publish %}soạn, sửa, duyệt và hẹn giờ đăng.{% elif can_edit %}soạn và sửa nháp; admin duyệt trước khi đăng.{% else %}chỉ xem.{% endif %}
+    </p>
+
+    <section class="stat-grid" aria-label="Tình trạng Fanpage">
+        <article class="stat-tile">
+            <div class="stat-tile__k">Nháp chờ duyệt</div>
+            <div class="stat-tile__v">{{ counts.drafts }}</div>
+            <div class="stat-tile__d">Gồm cả bài gửi lỗi cần xem lại</div>
+        </article>
+        <article class="stat-tile">
+            <div class="stat-tile__k">Đã hẹn giờ</div>
+            <div class="stat-tile__v">{{ counts.scheduled }}</div>
+            <div class="stat-tile__d">{% if scheduled %}Bài kế tiếp {{ scheduled.0.scheduled_for|date:"H:i d/m" }}{% else %}Chưa có bài nào sắp lên{% endif %}</div>
+        </article>
+        <article class="stat-tile">
+            <div class="stat-tile__k">Đã đăng</div>
+            <div class="stat-tile__v">{{ counts.published }}</div>
+            <div class="stat-tile__d">Bài đã lên Fanpage</div>
+        </article>
+        <article class="stat-tile">
+            <div class="stat-tile__k">Lead từ Fanpage</div>
+            <div class="stat-tile__v">{{ counts.leads }}</div>
+            <div class="stat-tile__d">Form website mang UTM của bài</div>
+        </article>
+    </section>
+
+    <nav class="fp-tabs" aria-label="Mục Fanpage">
+        <a href="?tab=lich" class="fp-tab {% if tab == 'lich' %}is-active{% endif %}"{% if tab == 'lich' %} aria-current="page"{% endif %}>Lịch đăng</a>
+        <a href="?tab=nhap" class="fp-tab {% if tab == 'nhap' %}is-active{% endif %}"{% if tab == 'nhap' %} aria-current="page"{% endif %}>Nháp chờ duyệt <span class="fp-count">{{ counts.drafts }}</span></a>
+        {% if can_edit %}<a href="?tab=viet" class="fp-tab {% if tab == 'viet' %}is-active{% endif %}"{% if tab == 'viet' %} aria-current="page"{% endif %}>Viết bài</a>{% endif %}
+        <a href="?tab=da-dang" class="fp-tab {% if tab == 'da-dang' %}is-active{% endif %}"{% if tab == 'da-dang' %} aria-current="page"{% endif %}>Đã hẹn &amp; đã đăng</a>
+    </nav>
+
+    {# ------------------------------------------------------------ Lịch #}
+    {% if tab == 'lich' %}
+    <section class="fp-cal" aria-label="Lịch đăng 4 tuần tới">
+        <div class="fp-cal__head" aria-hidden="true">
+            <span>T2</span><span>T3</span><span>T4</span><span>T5</span><span>T6</span><span>T7</span><span>CN</span>
+        </div>
+        {% for week in weeks %}
+        <div class="fp-cal__week">
+            {% for day in week %}
+            <div class="fp-day{% if day.is_today %} is-today{% endif %}{% if day.is_past %} is-past{% endif %}">
+                <div class="fp-day__date">{{ day.date|date:"D d/m" }}</div>
+                {% for post in day.posts %}
+                <a class="fp-chip fp-chip--{{ post.status }}" href="?tab=da-dang#post-{{ post.pk }}" title="{{ post.headline }}">
+                    <b>{{ post.scheduled_for|date:"H:i" }}</b> {{ post.headline|truncatechars:42 }}
+                </a>
+                {% endfor %}
+                {% if day.open_slot %}
+                <span class="fp-chip fp-chip--open">{{ day.open_slot|time:"H:i" }} trống</span>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+        {% endfor %}
+    </section>
+    <p class="cfg-hint">Ô "trống" là khung giờ mặc định chưa có bài. Duyệt một nháp mà không chọn giờ thì bài vào ô trống sớm nhất.</p>
+    {% endif %}
+
+    {# ------------------------------------------------------------ Nháp #}
+    {% if tab == 'nhap' %}
+    {% if drafts %}
+    <div class="fp-list">
+        {% for post in drafts %}
+        <article class="fp-item" id="post-{{ post.pk }}">
+            <div class="fp-item__preview">
+                {% include "core/includes/fanpage_preview.html" with message=post.message link=post.link when="Bản nháp" %}
+            </div>
+            <div class="fp-item__edit">
+                <div class="cfg-tag-list">
+                    <span class="cfg-tag cfg-tag--info">{{ post.get_kind_display }}</span>
+                    {% if post.status == 'failed' %}<span class="cfg-tag cfg-tag--danger">Gửi lỗi</span>{% endif %}
+                    {% if post.created_by %}<span class="cfg-tag cfg-tag--muted">Soạn: {{ post.created_by.get_full_name|default:post.created_by.username }}</span>{% endif %}
+                </div>
+                {% if post.status == 'failed' and post.error %}<p class="cfg-note cfg-note--warn">{{ post.error }}</p>{% endif %}
+
+                <form method="post" action="{% url 'fanpage_action' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="post_id" value="{{ post.pk }}">
+                    <input type="hidden" name="tab" value="nhap">
+                    <div class="cfg-field">
+                        <label for="msg-{{ post.pk }}">Nội dung</label>
+                        <textarea id="msg-{{ post.pk }}" name="message" rows="9" maxlength="{{ message_limit }}" {% if not can_edit %}readonly{% endif %}>{{ post.message }}</textarea>
+                    </div>
+                    <div class="cfg-field">
+                        <label for="link-{{ post.pk }}">Link kèm bài</label>
+                        <input id="link-{{ post.pk }}" type="url" name="link" value="{{ post.link }}" placeholder="Trống = bài chỉ có chữ" {% if not can_edit %}readonly{% endif %}>
+                    </div>
+                    {% if can_publish %}
+                    <div class="cfg-field fp-approve">
+                        <label for="when-{{ post.pk }}">Giờ đăng</label>
+                        <input id="when-{{ post.pk }}" type="datetime-local" name="scheduled_for" min="{{ min_input }}" max="{{ max_input }}" class="cfg-input">
+                        <span class="cfg-hint">Để trống = khung trống sớm nhất{% if suggested_slot %} ({{ suggested_slot|date:"H:i D d/m" }}){% endif %}. Bấm duyệt sẽ lưu luôn nội dung đang sửa.</span>
+                    </div>
+                    {% endif %}
+                    {% if can_edit %}
+                    <div class="cfg-btn-row">
+                        {% if can_publish %}<button type="submit" name="action" value="approve" class="cfg-btn cfg-btn--primary">Duyệt &amp; hẹn đăng</button>{% endif %}
+                        <button type="submit" name="action" value="save" class="cfg-btn">Lưu nháp</button>
+                        <button type="submit" name="action" value="reject" class="cfg-btn cfg-btn--danger" formnovalidate>Bỏ</button>
+                    </div>
+                    {% endif %}
+                </form>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="cfg-empty">
+        Không có nháp nào chờ duyệt.
+        {% if can_edit %}Bấm "Soạn nháp từ bài hướng dẫn" hoặc "Viết bài mới".{% endif %}
+    </div>
+    {% endif %}
+    {% endif %}
+
+    {# ------------------------------------------------------------ Viết #}
+    {% if tab == 'viet' and can_edit %}
+    <article class="fp-item">
+        <div class="fp-item__preview">
+            {% include "core/includes/fanpage_preview.html" with message="" link="" when="Xem trước" preview_id="fpLive" %}
+        </div>
+        <div class="fp-item__edit">
+            <form method="post" action="{% url 'fanpage_action' %}" id="fpCompose">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="create">
+                <div class="cfg-field">
+                    <label for="fpMessage">Nội dung</label>
+                    <textarea id="fpMessage" name="message" rows="12" maxlength="{{ message_limit }}" required placeholder="Câu mở đầu in hoa để dừng lướt, vài dòng nội dung, lời kêu gọi ở cuối…"></textarea>
+                    <span class="cfg-hint"><span id="fpChars">0</span>/{{ message_limit }} ký tự</span>
+                </div>
+                <div class="cfg-field">
+                    <label for="fpLink">Link kèm bài (tuỳ chọn)</label>
+                    <input id="fpLink" type="url" name="link" placeholder="https://asa.arar.vn/…">
+                    <span class="cfg-hint">Link về asa.arar.vn được tự gắn UTM để đếm lead từ đúng bài này.</span>
+                </div>
+                <button type="submit" class="cfg-btn cfg-btn--primary">Lưu vào nháp chờ duyệt</button>
+            </form>
+        </div>
+    </article>
+    <script>
+    (function () {
+        var msg = document.getElementById('fpMessage');
+        var link = document.getElementById('fpLink');
+        var out = document.querySelector('#fpLive .fp-fb__text');
+        var linkBox = document.querySelector('#fpLive .fp-fb__link');
+        var chars = document.getElementById('fpChars');
+        function render() {
+            out.textContent = msg.value || 'Nội dung sẽ hiện ở đây.';
+            chars.textContent = msg.value.length;
+            var url = link.value.trim();
+            linkBox.hidden = !url;
+            if (url) {
+                try { linkBox.querySelector('span').textContent = new URL(url).hostname.toUpperCase(); }
+                catch (e) { linkBox.querySelector('span').textContent = url; }
+            }
+        }
+        msg.addEventListener('input', render);
+        link.addEventListener('input', render);
+        render();
+    })();
+    </script>
+    {% endif %}
+
+    {# ------------------------------------------------------------ Đã đăng #}
+    {% if tab == 'da-dang' %}
+    <section class="fp-section">
+        <h2 class="fp-h2">Đã hẹn giờ</h2>
+        {% if scheduled %}
+        <div class="cfg-table-wrap">
+            <table class="cfg-table">
+                <thead><tr><th>Giờ đăng</th><th>Bài</th><th>Người duyệt</th><th></th></tr></thead>
+                <tbody>
+                {% for post in scheduled %}
+                <tr id="post-{{ post.pk }}">
+                    <td class="fp-nowrap">{{ post.scheduled_for|date:"H:i D d/m" }}</td>
+                    <td><details><summary>{{ post.headline|truncatechars:80 }}</summary><div class="fp-pre">{{ post.message|linebreaksbr }}</div></details></td>
+                    <td>{{ post.approved_by.get_full_name|default:post.approved_by.username|default:"—" }}</td>
+                    <td>
+                        {% if can_publish %}
+                        <form method="post" action="{% url 'fanpage_action' %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="post_id" value="{{ post.pk }}">
+                            <input type="hidden" name="tab" value="da-dang">
+                            <button type="submit" name="action" value="cancel" class="cfg-btn cfg-btn--sm cfg-btn--danger">Huỷ lịch</button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}<div class="cfg-empty">Chưa có bài nào hẹn giờ.</div>{% endif %}
+    </section>
+
+    <section class="fp-section">
+        <h2 class="fp-h2">Đã đăng</h2>
+        {% if published %}
+        <div class="cfg-table-wrap">
+            <table class="cfg-table">
+                <thead><tr><th>Đăng lúc</th><th>Bài</th><th title="Cảm xúc · bình luận · chia sẻ">Tương tác</th><th title="Form website mang UTM của bài">Lead</th><th></th></tr></thead>
+                <tbody>
+                {% for post in published %}
+                <tr id="post-{{ post.pk }}">
+                    <td class="fp-nowrap">{{ post.published_at|date:"H:i d/m/Y" }}</td>
+                    <td>
+                        {% if post.permalink %}<a href="{{ post.permalink }}" target="_blank" rel="noopener">{{ post.headline|truncatechars:80 }}</a>{% else %}{{ post.headline|truncatechars:80 }}{% endif %}
+                    </td>
+                    <td class="fp-nowrap">
+                        {% if post.stats_updated_at %}
+                        👍 {{ post.stats.reactions|default:0 }} · 💬 {{ post.stats.comments|default:0 }} · ↗ {{ post.stats.shares|default:0 }}
+                        <div class="cfg-hint">{{ post.stats_updated_at|date:"H:i d/m" }}</div>
+                        {% else %}—{% endif %}
+                    </td>
+                    <td>{% if post.lead_count is not None %}{{ post.lead_count }}{% else %}—{% endif %}</td>
+                    <td>
+                        {% if can_edit %}
+                        <form method="post" action="{% url 'fanpage_action' %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="post_id" value="{{ post.pk }}">
+                            <input type="hidden" name="tab" value="da-dang">
+                            <button type="submit" name="action" value="stats" class="cfg-btn cfg-btn--sm">Làm mới số liệu</button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="cfg-hint">Lượt tiếp cận (reach) cần thêm quyền read_insights cho token — chưa bật.</p>
+        {% else %}<div class="cfg-empty">Chưa có bài nào đăng qua trang này.</div>{% endif %}
+    </section>
+    {% endif %}
+</div>
+{% endblock %}

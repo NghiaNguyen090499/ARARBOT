@@ -16,7 +16,7 @@ token bằng ``GET /{page_id}?fields=access_token`` vì endpoint feed đòi toke
 """
 import logging
 from datetime import datetime, time as dt_time, timedelta
-from urllib.parse import urlencode
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 import requests
 from django.conf import settings
@@ -60,6 +60,30 @@ def article_link(slug):
         'utm_content': slug,
     })
     return f"{_site_base()}{reverse('article_detail', args=[slug])}?{query}"
+
+
+def tag_link(link, post_id):
+    """Gắn UTM cho link về chính site trong bài tự viết; link ra ngoài giữ nguyên.
+
+    Link đã có utm_* thì tôn trọng, không ghi đè: người viết có thể chủ đích đặt
+    campaign riêng.
+    """
+    link = (link or '').strip()
+    if not link:
+        return ''
+    parsed = urlparse(link)
+    if parsed.netloc != urlparse(_site_base()).netloc:
+        return link
+    query = dict(parse_qsl(parsed.query))
+    if any(key.startswith('utm_') for key in query):
+        return link
+    query.update({
+        'utm_source': 'facebook',
+        'utm_medium': 'social',
+        'utm_campaign': 'fanpage',
+        'utm_content': f'post-{post_id}',
+    })
+    return urlunparse(parsed._replace(query=urlencode(query)))
 
 
 def _first_sentence(text, limit=160):
@@ -226,14 +250,28 @@ def _page_token():
     return token
 
 
-def schedule(post, user=None, now=None):
-    """Gửi một nháp lên Facebook ở chế độ hẹn giờ. Trả về giờ đã hẹn."""
+def validate_time(at, now=None):
+    """Giờ đăng người dùng tự chọn phải nằm trong cửa sổ Facebook cho phép."""
+    now = now or timezone.now()
+    if at - now < MIN_LEAD:
+        raise FanpageError('Giờ đăng phải cách hiện tại ít nhất 20 phút.')
+    if at - now > MAX_LEAD:
+        raise FanpageError('Facebook chỉ cho hẹn trong vòng 29 ngày tới.')
+    return at
+
+
+def schedule(post, user=None, now=None, at=None):
+    """Gửi một nháp lên Facebook ở chế độ hẹn giờ. Trả về giờ đã hẹn.
+
+    ``at`` trống thì lấy khung trống kế tiếp (T2/T4/T6 20:00); có ``at`` thì
+    dùng đúng giờ đó, kể cả khi trùng giờ một bài khác — người duyệt chủ đích.
+    """
     if post.status not in ('draft', 'failed'):
         raise FanpageError('Chỉ hẹn giờ được bài đang ở trạng thái nháp hoặc lỗi.')
     if not post.message.strip():
         raise FanpageError('Bài trống nội dung.')
 
-    slot = next_free_slot(now)
+    slot = validate_time(at, now) if at else next_free_slot(now)
     params = {
         'message': post.message,
         'published': 'false',
@@ -284,6 +322,44 @@ def sync(post):
     post.permalink = data.get('permalink_url', '')[:500]
     post.save(update_fields=['status', 'published_at', 'permalink', 'updated_at'])
     return True
+
+
+def refresh_stats(post):
+    """Lượt cảm xúc, bình luận, chia sẻ của bài đã đăng (cần pages_read_engagement).
+
+    Lượt tiếp cận (reach) cần thêm quyền read_insights nên chưa lấy ở đây.
+    """
+    if post.status != 'published' or not post.fb_post_id:
+        raise FanpageError('Chỉ xem được số liệu của bài đã đăng.')
+    data = _call(
+        'GET', post.fb_post_id, _page_token(),
+        fields='reactions.summary(true).limit(0),comments.summary(true).limit(0),shares',
+    )
+    post.stats = {
+        'reactions': ((data.get('reactions') or {}).get('summary') or {}).get('total_count', 0),
+        'comments': ((data.get('comments') or {}).get('summary') or {}).get('total_count', 0),
+        'shares': (data.get('shares') or {}).get('count', 0),
+    }
+    post.stats_updated_at = timezone.now()
+    post.save(update_fields=['stats', 'stats_updated_at', 'updated_at'])
+    return post.stats
+
+
+def lead_counts(posts):
+    """Số lead website mang đúng utm_content của từng bài: {post_id: số lead}."""
+    from django.db.models import Count
+
+    from .models import MarketingLead
+
+    keys = {post.pk: post.utm_content for post in posts if post.utm_content}
+    if not keys:
+        return {}
+    rows = dict(
+        MarketingLead.objects.filter(
+            utm_source='facebook', utm_medium='social', utm_content__in=set(keys.values()),
+        ).values_list('utm_content').annotate(total=Count('id'))
+    )
+    return {pk: rows.get(key, 0) for pk, key in keys.items()}
 
 
 def sync_due(now=None):

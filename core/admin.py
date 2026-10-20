@@ -1460,6 +1460,9 @@ class MarketingLeadAdmin(admin.ModelAdmin):
 @admin.register(FanpagePost)
 class FanpagePostAdmin(admin.ModelAdmin):
     """
+    Giao diện chính là trang /fanpage/ trong console (có phân quyền soạn/duyệt);
+    admin này giữ lại để soi dữ liệu khi có sự cố.
+
     Duyệt bài đăng Fanpage. Luồng: "Soạn nháp mới" -> sửa nội dung nếu cần ->
     chọn bài -> "Duyệt & hẹn giờ đăng". Facebook tự đăng đúng giờ hẹn (mặc định
     T2/T4/T6 20:00); muốn rút lại thì "Huỷ lịch" trước giờ đăng.
@@ -1470,7 +1473,8 @@ class FanpagePostAdmin(admin.ModelAdmin):
     ordering = ('status', 'scheduled_for', '-created_at')
     readonly_fields = (
         'kind', 'source_key', 'status', 'scheduled_for', 'published_at', 'fb_post_id',
-        'permalink', 'error', 'approved_by', 'created_at', 'updated_at',
+        'permalink', 'error', 'stats', 'stats_updated_at', 'created_by', 'approved_by',
+        'created_at', 'updated_at',
     )
     fields = ('message', 'link') + readonly_fields
     actions = ('approve_and_schedule', 'cancel_schedule', 'reject_drafts', 'sync_status')

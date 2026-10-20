@@ -1291,6 +1291,7 @@ class FanpagePost(models.Model):
     KIND_CHOICES = [
         ('article', 'Chia sẻ bài hướng dẫn'),
         ('tip', 'Mẹo ngắn'),
+        ('custom', 'Bài tự viết'),
     ]
     STATUS_CHOICES = [
         ('draft', 'Nháp - chờ duyệt'),
@@ -1313,7 +1314,17 @@ class FanpagePost(models.Model):
     fb_post_id = models.CharField(max_length=100, blank=True)
     permalink = models.URLField(max_length=500, blank=True)
     error = models.TextField(blank=True)
+    # Lượt cảm xúc / bình luận / chia sẻ lấy từ Graph API, cập nhật khi bấm làm mới.
+    stats = models.JSONField(default=dict, blank=True)
+    stats_updated_at = models.DateTimeField(null=True, blank=True)
 
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='created_fanpage_posts',
+    )
     approved_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
@@ -1330,8 +1341,20 @@ class FanpagePost(models.Model):
         verbose_name_plural = 'Bài đăng Fanpage'
 
     def __str__(self):
-        first_line = (self.message or '').strip().splitlines()[0] if self.message.strip() else ''
-        return f'{self.get_kind_display()} · {first_line[:60]}'
+        return f'{self.get_kind_display()} · {self.headline[:60]}'
+
+    @property
+    def headline(self):
+        text = (self.message or '').strip()
+        return text.splitlines()[0] if text else ''
+
+    @property
+    def utm_content(self):
+        """Khoá UTM của bài — dùng để đếm lead website đến từ đúng bài này."""
+        from urllib.parse import parse_qs, urlparse
+
+        values = parse_qs(urlparse(self.link or '').query).get('utm_content')
+        return values[0] if values else ''
 
 
 class MessageDraft(models.Model):

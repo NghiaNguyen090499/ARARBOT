@@ -92,6 +92,7 @@ def workspace(request):
         return {}
 
     from core.company_scope import request_scope, selectable_companies
+    from core.fanpage_views import fanpage_role
 
     company, sees_all = request_scope(request)
     options = selectable_companies(user)
@@ -111,6 +112,8 @@ def workspace(request):
         "workspace_can_see_all": bool(user.is_superuser),
         # Không có gì để chọn thì không hiện bộ chọn: một dòng chữ tĩnh đủ rồi.
         "workspace_switchable": bool(user.is_superuser or len(options) > 1),
+        # Trang /fanpage/ là của nội bộ ARAR: chỉ hiện mục menu cho ai có vai trò.
+        "fanpage_nav": bool(fanpage_role(user)),
     }
 
 

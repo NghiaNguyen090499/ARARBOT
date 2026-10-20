@@ -101,6 +101,15 @@ class ContentAITests(TestCase):
         self.assertIn('hết số dư', run.error)
         alarm.assert_not_called()
 
+    def test_truncated_reply_is_reported_clearly(self):
+        reply = ai_reply({'topics': []})
+        reply.json.return_value['choices'][0]['finish_reason'] = 'length'
+        with mock.patch('core.content_ai.requests.post', return_value=reply):
+            run = content_ai.start('topics', {}, background=False)
+        self.assertEqual(run.status, 'failed')
+        self.assertIn('bị cắt', run.error)
+        self.assertEqual(run.cost_usd, Decimal('0.05'), 'lượt hỏng vẫn tính tiền vào hạn mức')
+
     def test_claims_are_flagged_for_review(self):
         claims = content_ai.find_claims([
             'Shop tăng 300% đơn sau một tuần.',

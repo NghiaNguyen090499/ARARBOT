@@ -33,7 +33,7 @@ from .network_security import validate_outbound_url
 
 logger = logging.getLogger(__name__)
 
-TIMEOUT_SECONDS = 180
+TIMEOUT_SECONDS = 300
 
 # Chỉ những gì sản phẩm làm được thật — đối chiếu với menu console và code.
 # Thêm tính năng mới vào đây khi nó đã chạy trên production, không trước.
@@ -122,6 +122,9 @@ def _api_key():
 # --------------------------------------------------------------------------
 # Gọi model
 # --------------------------------------------------------------------------
+# Trần token đầu ra đặt rộng có chủ đích: tiếng Việt có dấu tốn ~2 token/chữ, và
+# JSON bị cắt là mất trắng cả lượt gọi (vẫn tính tiền). Chỉ trả tiền cho token
+# thực dùng, nên trần cao không làm lượt gọi đắt hơn.
 
 def _call(run, system, user, max_tokens):
     """Một lượt gọi, trả về dict JSON. Ghi token + chi phí vào ``run``."""
@@ -170,6 +173,10 @@ def _call(run, system, user, max_tokens):
     run.cost_usd += Decimal(str(usage.get('cost') or 0))
     run.save(update_fields=['prompt_tokens', 'completion_tokens', 'cost_usd'])
 
+    choice = (body.get('choices') or [{}])[0]
+    if choice.get('finish_reason') == 'length':
+        # Tiếng Việt có dấu tốn token hơn tiếng Anh nhiều: hết trần là JSON bị cắt giữa chừng.
+        raise ContentAIError('AI viết dài quá giới hạn và bị cắt giữa chừng. Thử lại, hoặc thu hẹp chủ đề.')
     try:
         content = body['choices'][0]['message']['content']
         if isinstance(content, list):
@@ -312,7 +319,7 @@ Yêu cầu:
 
 Mẫu giọng văn và cấu trúc (bài đã đăng, chỉ tham khảo, KHÔNG chép):
 {_style_sample()}"""
-    data = _call(run, system, user, max_tokens=9000)
+    data = _call(run, system, user, max_tokens=16000)
 
     title = str(data.get('title') or p.get('topic') or '').strip()[:200]
     if not title:
@@ -367,7 +374,7 @@ KHÔNG trùng ý với các bài/chủ đề đã có:
 {chr(10).join('- ' + t for t in existing)}
 
 Trả về: {{"topics":[{{"title":"tiêu đề dự kiến","keyword":"từ khoá chính","audience":"nhóm khách","notes":"vì sao người đọc cần, ý chính"}}]}}"""
-    data = _call(run, system, user, max_tokens=1500)
+    data = _call(run, system, user, max_tokens=4000)
     created = []
     for item in (data.get('topics') or [])[:count]:
         if not isinstance(item, dict) or not str(item.get('title') or '').strip():
@@ -414,7 +421,7 @@ def job_descriptions(run):
     user = f"""Viết 3 meta description khác nhau cho bài dưới đây. Mỗi cái 130–155 ký tự, chứa nguyên cụm từ khoá "{article.get('keyword')}", nói rõ lợi ích, không dấu ngoặc kép.
 Trả về: {{"options":["...","...","..."]}}
 Bài: {_article_brief(article)}"""
-    data = _call(run, system, user, max_tokens=800)
+    data = _call(run, system, user, max_tokens=1500)
     options = [str(o).strip()[:300] for o in (data.get('options') or []) if str(o).strip()][:3]
     if not options:
         raise ContentAIError('AI không trả về mô tả nào.')
@@ -427,7 +434,7 @@ def job_faq(run):
     user = f"""Viết 5 câu hỏi người đọc thật sự hay hỏi về chủ đề bài này (mỗi câu một ý, không trùng nội dung bài đã có FAQ), trả lời 2–4 câu mỗi câu.
 Trả về: {{"items":[{{"q":"...","a":"..."}}]}}
 Bài: {_article_brief(article)}"""
-    data = _call(run, system, user, max_tokens=2000)
+    data = _call(run, system, user, max_tokens=4000)
     items = [
         {'q': str(i.get('q')).strip()[:300], 'a': str(i.get('a')).strip()[:2000]}
         for i in (data.get('items') or []) if isinstance(i, dict) and i.get('q') and i.get('a')
@@ -451,7 +458,7 @@ Mỗi mẫu một góc mở đầu khác nhau (nỗi đau / mẹo nhanh / câu h
 primary_text 60–120 chữ, dòng đầu là câu mở đầu gây chú ý; headline ≤ 40 ký tự; description ≤ 30 ký tự.
 Trả về: {{"ads":[{{"angle":"...","primary_text":"...","headline":"...","description":"..."}}]}}
 Bài: {_article_brief(article)}"""
-    data = _call(run, system, user, max_tokens=2000)
+    data = _call(run, system, user, max_tokens=4000)
     ads = [
         {k: str(a.get(k) or '').strip()[:1200] for k in ('angle', 'primary_text', 'headline', 'description')}
         for a in (data.get('ads') or []) if isinstance(a, dict) and a.get('primary_text')
@@ -478,7 +485,7 @@ def job_fanpage(run):
 - Kết bằng lời mời đọc bài đầy đủ ở link bên dưới; 2–3 hashtag cuối, có #ARARBOT.
 Trả về: {{"posts":["...","...","..."]}}
 Bài: {_article_brief(article)}"""
-    data = _call(run, system, user, max_tokens=2500)
+    data = _call(run, system, user, max_tokens=5000)
     posts = [str(p).strip()[:4000] for p in (data.get('posts') or []) if str(p).strip()][:3]
     if not posts:
         raise ContentAIError('AI không trả về bài đăng nào.')

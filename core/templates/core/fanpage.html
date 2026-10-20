@@ -79,7 +79,7 @@
         <div class="fp-cal__week">
             {% for day in week %}
             <div class="fp-day{% if day.is_today %} is-today{% endif %}{% if day.is_past %} is-past{% endif %}">
-                <div class="fp-day__date">{{ day.date|date:"D d/m" }}</div>
+                <div class="fp-day__date">{{ day.date|date:"d/m" }}</div>
                 {% for post in day.posts %}
                 <a class="fp-chip fp-chip--{{ post.status }}" href="?tab=da-dang#post-{{ post.pk }}" title="{{ post.headline }}">
                     <b>{{ post.scheduled_for|date:"H:i" }}</b> {{ post.headline|truncatechars:42 }}

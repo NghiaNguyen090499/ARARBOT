@@ -420,6 +420,12 @@ FANPAGE_POST_TIME = os.getenv("FANPAGE_POST_TIME", "20:00").strip()
 # (admin duyệt, manager soạn, agent xem). Trống = chỉ superuser.
 FANPAGE_COMPANY_SLUG = os.getenv("FANPAGE_COMPANY_SLUG", "").strip()
 
+# AI soạn nháp nội dung marketing (core/content_ai.py). Dùng chung khoá OpenRouter
+# với phần đọc hội thoại nhưng model riêng (viết bài cần model viết tốt) và hạn
+# mức tháng riêng để không ăn vào số dư mà bot trả lời khách đang dùng.
+CONTENT_AI_MODEL = os.getenv("CONTENT_AI_MODEL", "anthropic/claude-sonnet-5.5").strip()
+CONTENT_AI_MONTHLY_BUDGET_USD = os.getenv("CONTENT_AI_MONTHLY_BUDGET_USD", "10").strip()
+
 # Nơi nhận thông báo có yêu cầu tư vấn mới từ website (cách nhau bằng dấu phẩy).
 LEAD_NOTIFY_EMAILS = env_list("LEAD_NOTIFY_EMAILS", default=[])
 

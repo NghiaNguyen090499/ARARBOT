@@ -108,6 +108,7 @@
             <div class="fp-item__edit">
                 <div class="cfg-tag-list">
                     <span class="cfg-tag cfg-tag--info">{{ post.get_kind_display }}</span>
+                    {% if post.ai_generated %}<span class="cfg-tag cfg-tag--warn">AI soạn — đọc kỹ trước khi duyệt</span>{% endif %}
                     {% if post.status == 'failed' %}<span class="cfg-tag cfg-tag--danger">Gửi lỗi</span>{% endif %}
                     {% if post.created_by %}<span class="cfg-tag cfg-tag--muted">Soạn: {{ post.created_by.get_full_name|default:post.created_by.username }}</span>{% endif %}
                 </div>

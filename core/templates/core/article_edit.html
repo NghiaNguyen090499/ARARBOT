@@ -6,7 +6,7 @@
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/config-pages.css' %}?v=20260727-3">
 <link rel="stylesheet" href="{% static 'css/fanpage.css' %}?v=20261020-1">
-<link rel="stylesheet" href="{% static 'css/article-editor.css' %}?v=20261020-img">
+<link rel="stylesheet" href="{% static 'css/article-editor.css' %}?v=20261020-ai">
 {% endblock %}
 
 {% block content %}
@@ -136,6 +136,43 @@
                 <p class="cfg-hint">Mục đỏ có dấu ⛔ chặn xuất bản. Mục vàng là gợi ý.</p>
             </section>
 
+            {% if ai_claims %}
+            <section class="ae-card ai-claims" aria-label="Cần kiểm chứng">
+                <div class="ae-card__head"><span class="cfg-label">Bài do AI soạn — cần kiểm chứng</span><span class="ae-score is-mid">{{ ai_claims|length }}</span></div>
+                <ul class="ae-checks">
+                    {% for c in ai_claims %}<li class="ae-check is-warn"><b>{{ c.reason }}</b><span>“…{{ c.text }}…”</span></li>{% endfor %}
+                </ul>
+                <p class="cfg-hint">Số liệu, lời hứa, lời khách hàng phải có thật. Không chắc thì xoá.</p>
+            </section>
+            {% elif obj and obj.ai_generated %}
+            <section class="ae-card"><span class="cfg-tag cfg-tag--info">AI soạn</span> <span class="cfg-hint">Không thấy số liệu hay lời hứa cần kiểm — vẫn nên đọc lại toàn bài.</span></section>
+            {% endif %}
+
+            {% if obj and can_edit and not readonly %}
+            <section class="ae-card ai-tools" aria-label="Trợ lý AI">
+                <div class="ae-card__head"><span class="cfg-label">Trợ lý AI</span><span class="cfg-hint">{{ ai.spent }}/{{ ai.budget }} USD</span></div>
+                {% if not ai.configured %}<p class="cfg-hint">Chưa có khoá OpenRouter.</p>
+                {% elif ai.exhausted %}<p class="cfg-hint">Đã hết hạn mức tháng này.</p>
+                {% else %}
+                <p class="cfg-hint">Dựa trên bản <b>đã lưu</b> — lưu trước khi bấm.</p>
+                <div class="ai-tools__row">
+                    <button type="button" class="cfg-btn cfg-btn--sm" data-ai-kind="descriptions" data-ai-article="{{ obj.pk }}">Gợi ý 3 meta description</button>
+                    <button type="button" class="cfg-btn cfg-btn--sm" data-ai-kind="faq" data-ai-article="{{ obj.pk }}">Viết thêm FAQ</button>
+                </div>
+                <div class="cfg-field ai-tools__ads">
+                    <label for="aiAdsAudience">Mẫu quảng cáo cho nhóm</label>
+                    <input id="aiAdsAudience" type="text" class="cfg-input" maxlength="200" placeholder="chủ shop online / trung tâm vật lý trị liệu / bán sỉ">
+                    <button type="button" class="cfg-btn cfg-btn--sm" data-ai-kind="ads" data-ai-article="{{ obj.pk }}" data-ai-fields="audience:aiAdsAudience">Viết 3 mẫu quảng cáo</button>
+                </div>
+                {% if obj.status == 'published' %}
+                <button type="button" class="cfg-btn cfg-btn--sm" data-ai-kind="fanpage" data-ai-article="{{ obj.pk }}">AI viết 3 bài Fanpage từ bài này</button>
+                {% endif %}
+                {% endif %}
+                <div class="ai-status" id="aiStatus" role="status" aria-live="polite" hidden></div>
+                <div class="ai-results" id="aiResults"></div>
+            </section>
+            {% endif %}
+
             {% if can_edit and not readonly %}
             <section class="ae-card ae-actions">
                 {% if obj %}
@@ -170,5 +207,6 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/article-editor.js' %}?v=20261020-img"></script>
+<script src="{% static 'js/article-editor.js' %}?v=20261020-ai"></script>
+<script src="{% static 'js/content-ai.js' %}?v=20261020-1"></script>
 {% endblock %}

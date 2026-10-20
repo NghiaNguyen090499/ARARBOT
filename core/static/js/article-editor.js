@@ -320,6 +320,18 @@
         if (dirty && !readonly) { e.preventDefault(); e.returnValue = ''; }
     });
 
+    // Cho content-ai.js chèn kết quả AI vào bài đang soạn (vẫn phải bấm Lưu).
+    window.aeEditor = {
+        addBlock: function (block) { blocks.push(block); render(); changed(); dirty = true; },
+        setField: function (name, val) {
+            var node = form.querySelector('[name="' + name + '"]');
+            if (!node || readonly) return;
+            node.value = val;
+            node.dispatchEvent(new Event('input', { bubbles: true }));
+            node.focus();
+        }
+    };
+
     render();
     updateCounters();
     check();

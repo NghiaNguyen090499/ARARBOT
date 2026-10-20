@@ -17,6 +17,8 @@ from .models import (
     MarketingLead,
     FanpagePost,
     Article,
+    ContentTopic,
+    ContentAIRun,
     ConversationKPIEvent,
     Message,
     MessageDraft,
@@ -1465,6 +1467,23 @@ class ArticleAdmin(admin.ModelAdmin):
     list_filter = ('status',)
     search_fields = ('title', 'slug', 'keyword')
     readonly_fields = ('created_by', 'updated_by', 'approved_by', 'created_at', 'updated_at')
+
+
+@admin.register(ContentAIRun)
+class ContentAIRunAdmin(admin.ModelAdmin):
+    """Nhật ký AI soạn nội dung: ai bấm, model nào, tốn bao nhiêu."""
+    list_display = ('created_at', 'kind', 'status', 'model', 'cost_usd', 'created_by', 'article')
+    list_filter = ('kind', 'status', 'model')
+    readonly_fields = [f.name for f in ContentAIRun._meta.fields]
+
+    def has_add_permission(self, request):
+        return False
+
+
+@admin.register(ContentTopic)
+class ContentTopicAdmin(admin.ModelAdmin):
+    list_display = ('title', 'keyword', 'audience', 'status', 'source', 'created_at')
+    list_filter = ('status', 'source')
 
 
 @admin.register(FanpagePost)

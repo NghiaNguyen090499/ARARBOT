@@ -6,7 +6,7 @@
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/config-pages.css' %}?v=20260727-3">
 <link rel="stylesheet" href="{% static 'css/fanpage.css' %}?v=20261020-1">
-<link rel="stylesheet" href="{% static 'css/article-editor.css' %}?v=20261020-img">
+<link rel="stylesheet" href="{% static 'css/article-editor.css' %}?v=20261020-ai">
 {% endblock %}
 
 {% block content %}
@@ -55,6 +55,14 @@
         </article>
     </section>
 
+    <nav class="fp-tabs" aria-label="Mục">
+        <a href="?" class="fp-tab {% if view == 'bai' %}is-active{% endif %}">Bài viết</a>
+        <a href="?view=chu-de" class="fp-tab {% if view == 'chu-de' %}is-active{% endif %}">Chủ đề &amp; AI soạn{% if pending_topics %} <span class="fp-count">{{ pending_topics }}</span>{% endif %}</a>
+    </nav>
+
+    {% if view == 'chu-de' %}
+    {% include "core/includes/content_ai_topics.html" %}
+    {% else %}
     <nav class="fp-tabs" aria-label="Lọc theo trạng thái">
         <a href="?" class="fp-tab {% if not status %}is-active{% endif %}">Tất cả</a>
         {% for key, label in status_choices %}
@@ -72,7 +80,7 @@
             {% for row in rows %}
             <tr>
                 <td>
-                    <a href="{% url 'article_edit' row.obj.pk %}"><b>{{ row.obj.title }}</b></a>
+                    <a href="{% url 'article_edit' row.obj.pk %}"><b>{{ row.obj.title }}</b></a>{% if row.obj.ai_generated %} <span class="cfg-tag cfg-tag--info">AI soạn</span>{% endif %}
                     <div class="cfg-hint">/huong-dan/{{ row.obj.slug }}/{% if row.obj.keyword %} · từ khoá “{{ row.obj.keyword }}”{% endif %}</div>
                 </td>
                 <td><span class="ae-status ae-status--{{ row.obj.status }}">{{ row.obj.get_status_display }}</span></td>
@@ -91,5 +99,10 @@
     {% else %}
     <div class="cfg-empty">Chưa có bài nào{% if status %} ở trạng thái này{% endif %}.</div>
     {% endif %}
+    {% endif %}
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/content-ai.js' %}?v=20261020-1"></script>
 {% endblock %}

@@ -1,0 +1,79 @@
+{% comment %} Tab "Chủ đề & AI soạn" của /bai-viet/. Nút có data-ai-* do static/js/content-ai.js xử lý. {% endcomment %}
+<section class="ai-panel">
+    <div class="ai-budget">
+        <div>
+            <span class="cfg-label">Hạn mức AI tháng này</span>
+            <div class="ai-budget__bar"><span style="width: {% widthratio ai.spent ai.budget 100 %}%"></span></div>
+            <span class="cfg-hint">Đã dùng {{ ai.spent }} / {{ ai.budget }} USD · model {{ ai.model }}{% if not ai.configured %} · <b>chưa có khoá OpenRouter</b>{% endif %}</span>
+        </div>
+        <p class="cfg-hint">Mỗi sáng thứ 2 (8:00) hệ thống tự lấy chủ đề đầu hàng chờ để AI soạn 1 bài nháp, và viết 3 bài Fanpage từ bài vừa xuất bản gần nhất. Mọi thứ AI soạn đều là <b>nháp</b> — chỉ lên website/Fanpage khi admin duyệt.</p>
+    </div>
+    <div class="ai-status" id="aiStatus" role="status" aria-live="polite" hidden></div>
+</section>
+
+{% if can_edit %}
+<section class="ae-card ai-compose">
+    <h2 class="fp-h2">AI viết nháp ngay</h2>
+    <div class="cfg-grid cfg-grid--2">
+        <div class="cfg-field"><label for="aiTopic">Chủ đề</label><input id="aiTopic" type="text" class="cfg-input" maxlength="300" placeholder="Cách trả lời khách hỏi giá mà không mất khách"></div>
+        <div class="cfg-field"><label for="aiKeyword">Từ khoá chính</label><input id="aiKeyword" type="text" class="cfg-input" maxlength="120" placeholder="cách trả lời khách hỏi giá"></div>
+        <div class="cfg-field"><label for="aiAudience">Người đọc</label><input id="aiAudience" type="text" class="cfg-input" maxlength="120" placeholder="chủ shop online"></div>
+        <div class="cfg-field"><label for="aiNotes">Ý muốn có (tuỳ chọn)</label><input id="aiNotes" type="text" class="cfg-input" maxlength="1000" placeholder="câu khách hay hỏi, ví dụ thực tế…"></div>
+    </div>
+    <div class="cfg-btn-row">
+        <button type="button" class="cfg-btn cfg-btn--primary" data-ai-kind="article" data-ai-fields="topic:aiTopic,keyword:aiKeyword,audience:aiAudience,notes:aiNotes" {% if ai.exhausted or not ai.configured %}disabled{% endif %}>AI viết nháp (~1–2 phút)</button>
+        <button type="button" class="cfg-btn" data-ai-kind="topics" data-ai-fields="audience:aiAudience" {% if ai.exhausted or not ai.configured %}disabled{% endif %}>AI gợi ý 5 chủ đề</button>
+    </div>
+</section>
+{% endif %}
+
+<section class="fp-section">
+    <h2 class="fp-h2">Hàng chờ chủ đề</h2>
+    {% if topics %}
+    <div class="cfg-table-wrap">
+        <table class="cfg-table">
+            <thead><tr><th>Chủ đề</th><th>Từ khoá</th><th>Người đọc</th><th>Trạng thái</th><th></th></tr></thead>
+            <tbody>
+            {% for t in topics %}
+            <tr{% if t.status == 'skipped' %} class="ai-muted"{% endif %}>
+                <td><b>{{ t.title }}</b>{% if t.source == 'ai' %} <span class="cfg-tag cfg-tag--muted">AI gợi ý</span>{% endif %}{% if t.notes %}<div class="cfg-hint">{{ t.notes|truncatechars:160 }}</div>{% endif %}</td>
+                <td>{{ t.keyword|default:"—" }}</td>
+                <td>{{ t.audience|default:"—" }}</td>
+                <td>{% if t.article %}<a href="{% url 'article_edit' t.article.pk %}">{{ t.get_status_display }}</a>{% else %}{{ t.get_status_display }}{% endif %}</td>
+                <td class="fp-nowrap">
+                    {% if can_edit %}
+                    {% if t.status == 'pending' %}
+                    <button type="button" class="cfg-btn cfg-btn--sm cfg-btn--primary" data-ai-kind="article" data-ai-topic="{{ t.pk }}" {% if ai.exhausted or not ai.configured %}disabled{% endif %}>AI viết nháp</button>
+                    {% endif %}
+                    <form method="post" action="{% url 'content_topic_action' %}" style="display:inline">
+                        {% csrf_token %}<input type="hidden" name="topic_id" value="{{ t.pk }}">
+                        {% if t.status == 'skipped' %}<button type="submit" name="action" value="restore" class="cfg-btn cfg-btn--sm">Khôi phục</button>
+                        {% elif t.status == 'pending' %}<button type="submit" name="action" value="skip" class="cfg-btn cfg-btn--sm">Bỏ qua</button>{% endif %}
+                    </form>
+                    {% endif %}
+                </td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <div class="cfg-empty">Hàng chờ trống. Thêm chủ đề bên dưới hoặc bấm "AI gợi ý 5 chủ đề".</div>
+    {% endif %}
+</section>
+
+{% if can_edit %}
+<section class="ae-card">
+    <h2 class="fp-h2">Thêm chủ đề vào hàng chờ</h2>
+    <form method="post" action="{% url 'content_topic_action' %}">
+        {% csrf_token %}<input type="hidden" name="action" value="add">
+        <div class="cfg-grid cfg-grid--2">
+            <div class="cfg-field"><label>Chủ đề</label><input type="text" name="title" class="cfg-input" maxlength="200" required></div>
+            <div class="cfg-field"><label>Từ khoá chính</label><input type="text" name="keyword" class="cfg-input" maxlength="120"></div>
+            <div class="cfg-field"><label>Người đọc</label><input type="text" name="audience" class="cfg-input" maxlength="120"></div>
+            <div class="cfg-field"><label>Ghi chú</label><input type="text" name="notes" class="cfg-input" maxlength="1000" placeholder="Câu khách hỏi thật, nguồn từ Search Console…"></div>
+        </div>
+        <button type="submit" class="cfg-btn">Thêm vào hàng chờ</button>
+    </form>
+</section>
+{% endif %}

@@ -1314,6 +1314,7 @@ class FanpagePost(models.Model):
     fb_post_id = models.CharField(max_length=100, blank=True)
     permalink = models.URLField(max_length=500, blank=True)
     error = models.TextField(blank=True)
+    ai_generated = models.BooleanField(default=False)
     # Lượt cảm xúc / bình luận / chia sẻ lấy từ Graph API, cập nhật khi bấm làm mới.
     stats = models.JSONField(default=dict, blank=True)
     stats_updated_at = models.DateTimeField(null=True, blank=True)
@@ -1387,6 +1388,9 @@ class Article(models.Model):
     # MEDIA_URL/articles/, do core/article_images.py tạo ra.
     cover_image = models.CharField(max_length=300, blank=True)
     cover_alt = models.CharField(max_length=200, blank=True)
+    # Bài do AI soạn nháp (core/content_ai.py): trình soạn hiện các chỗ cần kiểm
+    # chứng (số liệu, trích dẫn) cho tới khi người duyệt xuất bản.
+    ai_generated = models.BooleanField(default=False)
 
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='draft', db_index=True)
     published_on = models.DateField(null=True, blank=True)
@@ -1447,6 +1451,65 @@ class ArticleImage(models.Model):
     @property
     def url(self):
         return f'{settings.MEDIA_URL}{self.path}'
+
+
+class ContentTopic(models.Model):
+    """Hàng chờ chủ đề cho bài SEO. Lịch tuần lấy chủ đề đầu hàng để AI soạn nháp."""
+
+    STATUS_CHOICES = [('pending', 'Chờ viết'), ('drafted', 'Đã có nháp'), ('skipped', 'Bỏ qua')]
+    SOURCE_CHOICES = [('manual', 'Người nhập'), ('ai', 'AI gợi ý')]
+
+    title = models.CharField(max_length=200)
+    keyword = models.CharField(max_length=120, blank=True)
+    audience = models.CharField(max_length=120, blank=True, help_text='Nhóm khách: chủ shop, trung tâm PHCN, bán sỉ…')
+    notes = models.TextField(blank=True, help_text='Ý chính muốn có, nguồn câu hỏi thật…')
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending', db_index=True)
+    source = models.CharField(max_length=20, choices=SOURCE_CHOICES, default='manual')
+    article = models.ForeignKey('Article', on_delete=models.SET_NULL, null=True, blank=True, related_name='topics')
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='content_topics',
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['status', 'created_at']
+        verbose_name = 'Chủ đề nội dung'
+        verbose_name_plural = 'Chủ đề nội dung'
+
+    def __str__(self):
+        return self.title
+
+
+class ContentAIRun(models.Model):
+    """Một lượt gọi AI soạn nội dung: để tính hạn mức tháng và truy vết ai bấm gì, tốn bao nhiêu."""
+
+    STATUS_CHOICES = [('running', 'Đang chạy'), ('done', 'Xong'), ('failed', 'Lỗi')]
+
+    kind = models.CharField(max_length=40)
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='running', db_index=True)
+    model = models.CharField(max_length=120, blank=True)
+    params = models.JSONField(default=dict, blank=True)
+    output = models.JSONField(default=dict, blank=True)
+    error = models.TextField(blank=True)
+    prompt_tokens = models.PositiveIntegerField(default=0)
+    completion_tokens = models.PositiveIntegerField(default=0)
+    cost_usd = models.DecimalField(max_digits=10, decimal_places=6, default=0)
+    article = models.ForeignKey('Article', on_delete=models.SET_NULL, null=True, blank=True, related_name='ai_runs')
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+        related_name='content_ai_runs',
+    )
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = 'Lượt AI soạn nội dung'
+        verbose_name_plural = 'Lượt AI soạn nội dung'
+
+    def __str__(self):
+        return f'{self.kind} · {self.status} · ${self.cost_usd}'
 
 
 class MessageDraft(models.Model):

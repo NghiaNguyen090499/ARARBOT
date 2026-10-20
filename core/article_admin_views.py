@@ -169,7 +169,14 @@ def article_list(request):
         report = article_seo.check(_model_data(obj), exclude_pk=obj.pk)
         rows.append({'obj': obj, 'seo': report, 'leads': leads.get(obj.slug, 0)})
 
+    from . import content_ai
+    from .models import ContentTopic
+
     return render(request, 'core/article_list.html', {
+        'view': 'chu-de' if request.GET.get('view') == 'chu-de' else 'bai',
+        'topics': ContentTopic.objects.select_related('article').order_by('status', 'created_at'),
+        'pending_topics': ContentTopic.objects.filter(status='pending').count(),
+        'ai': content_ai.budget_status(),
         'role': role,
         'can_edit': can_edit(role),
         'can_publish': can_publish(role),
@@ -190,7 +197,11 @@ def _model_data(obj):
 # --------------------------------------------------------------------------
 
 def _editor_context(request, role, obj, data, report):
+    from . import content_ai
+
     return {
+        'ai': content_ai.budget_status(),
+        'ai_claims': content_ai.find_claims(content_ai.article_texts(data)) if obj and obj.ai_generated else [],
         'role': role,
         'can_edit': can_edit(role),
         'can_publish': can_publish(role),

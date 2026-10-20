@@ -20,6 +20,7 @@ from . import chat_extras_views
 from . import draft_views
 from . import fanpage_views
 from . import article_admin_views
+from . import content_ai_views
 from . import report_views
 from . import lead_capture
 from . import workspace_views
@@ -66,6 +67,9 @@ urlpatterns = [
     path('bai-viet/moi/', article_admin_views.article_new, name='article_new'),
     path('bai-viet/kiem-tra/', article_admin_views.article_check_api, name='article_check_api'),
     path('bai-viet/anh/', article_admin_views.article_image_upload, name='article_image_upload'),
+    path('bai-viet/ai/', content_ai_views.ai_start, name='content_ai_start'),
+    path('bai-viet/ai/<int:pk>/', content_ai_views.ai_status, name='content_ai_status'),
+    path('bai-viet/chu-de/', content_ai_views.topic_action, name='content_topic_action'),
     path('bai-viet/<int:pk>/', article_admin_views.article_edit, name='article_edit'),
     path('bai-viet/<int:pk>/xem-truoc/', article_admin_views.article_preview, name='article_preview'),
     path('api_dashboard/drafts/', draft_views.api_draft_list, name='api_draft_list'),

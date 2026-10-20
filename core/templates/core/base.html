@@ -43,7 +43,7 @@
     <link rel="stylesheet" href="{% static 'css/toast.css' %}?v=20260709-asa2">
     {% block extra_css %}{% endblock %}
     <link rel="stylesheet" href="{% static 'css/platform.css' %}?v=20261002-report1">
-    <link rel="stylesheet" href="{% static 'css/app-shell.css' %}?v=20261002-llm1">
+    <link rel="stylesheet" href="{% static 'css/app-shell.css' %}?v=20261020-noside">
     <link rel="stylesheet" href="{% static 'css/page-system.css' %}?v=20260716-system1">
     <link rel="stylesheet" href="{% static 'css/workflow-pages.css' %}?v=20260715-chatfix2">
     <link rel="stylesheet" href="{% static 'css/production-system.css' %}?v=20260717-3">
@@ -55,8 +55,10 @@
     <a href="#main-content" class="skip-link">Bỏ qua đến nội dung</a>
 
     <div class="app-shell{% if not user.is_authenticated %} app-shell--noside{% endif %}" id="appShell">
-        <script>try{if(localStorage.getItem('araSideCollapsed')==='1'){document.getElementById('appShell').classList.add('side-collapsed');}}catch(e){}</script>
         {% if user.is_authenticated %}
+        {% comment %} Chỉ khôi phục trạng thái thu gọn khi có sidebar: trước đây cờ này
+           cũng chạy trên /login/, ép cả trang đăng nhập vào cột 68px của sidebar. {% endcomment %}
+        <script>try{if(localStorage.getItem('araSideCollapsed')==='1'){document.getElementById('appShell').classList.add('side-collapsed');}}catch(e){}</script>
         <div class="app-scrim" id="appScrim"></div>
         <!-- ===================== SIDEBAR ===================== -->
         <aside class="app-side" id="appSide" aria-label="Thanh điều hướng">

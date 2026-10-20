@@ -532,6 +532,11 @@
         grid-template-columns: 68px 1fr;
     }
 
+    /* Trang không có sidebar (đăng nhập) luôn một cột, kể cả khi còn sót cờ thu gọn. */
+    .app-shell.app-shell--noside.side-collapsed {
+        grid-template-columns: 1fr;
+    }
+
     .side-collapsed .app-brand {
         justify-content: center;
         padding: 16px 0 14px;

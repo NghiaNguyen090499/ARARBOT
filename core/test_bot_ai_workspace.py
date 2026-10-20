@@ -134,3 +134,13 @@ class LoginExperienceTests(TestCase):
         self.assertContains(response, 'Đăng nhập ARARBOT')
         self.assertContains(response, 'Email công việc')
         self.assertContains(response, 'auth-layout')
+
+    def test_login_page_ignores_the_collapsed_sidebar_flag(self):
+        """Cờ thu gọn sidebar còn trong localStorage từng ép trang đăng nhập vào cột 68px."""
+        from pathlib import Path
+
+        response = self.client.get(reverse('login'))
+        self.assertNotContains(response, "getItem('araSideCollapsed')")
+
+        css = (Path(__file__).resolve().parent / 'static/css/app-shell.css').read_text(encoding='utf-8')
+        self.assertIn('.app-shell.app-shell--noside.side-collapsed', css)

@@ -123,8 +123,8 @@ class LeadSubmitMetaTests(TestCase):
     @override_settings(META_PIXEL_ID='1234567890', META_CAPI_ACCESS_TOKEN='tok', META_CAPI_TEST_EVENT_CODE='TEST1')
     def test_server_event_uses_the_same_event_id(self):
         # Chạy luồng nền ngay tại chỗ để test thấy được lời gọi.
-        def run_now(target, **kwargs):
-            return mock.Mock(start=target)
+        def run_now(target, args=(), **kwargs):
+            return mock.Mock(start=lambda: target(*args))
 
         with mock.patch('core.meta_capi.threading.Thread', side_effect=run_now), \
                 mock.patch('core.meta_capi.requests.post') as post:
@@ -141,8 +141,8 @@ class LeadSubmitMetaTests(TestCase):
 
     @override_settings(META_PIXEL_ID='1234567890', META_CAPI_ACCESS_TOKEN='tok')
     def test_meta_failure_does_not_break_the_form(self):
-        def run_now(target, **kwargs):
-            return mock.Mock(start=target)
+        def run_now(target, args=(), **kwargs):
+            return mock.Mock(start=lambda: target(*args))
 
         with mock.patch('core.meta_capi.threading.Thread', side_effect=run_now), \
                 mock.patch('core.meta_capi.requests.post', side_effect=meta_capi.requests.ConnectionError):

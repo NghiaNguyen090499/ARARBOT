@@ -1,0 +1,10 @@
+<section class="mk-card">
+    <h2 class="fp-h2">{{ title }}</h2>
+    {% if rows %}
+    <ul class="mk-bars">
+        {% for r in rows %}
+        <li><span class="mk-bars__label" title="{{ r.label }}">{{ r.label }}</span><span class="mk-bars__track"><span style="width: {{ r.pct }}%"></span></span><b>{{ r.count }}</b></li>
+        {% endfor %}
+    </ul>
+    {% else %}<div class="cfg-empty">{{ empty }}</div>{% endif %}
+</section>

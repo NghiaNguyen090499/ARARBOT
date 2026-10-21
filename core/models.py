@@ -1279,6 +1279,34 @@ class MarketingLead(models.Model):
         return f'{self.name} · {self.phone} · {self.get_status_display()}'
 
 
+class ContactClick(models.Model):
+    """Một lượt bấm nút "Nhắn Zalo" / "Nhắn Messenger" / "Để lại số" trên trang public.
+
+    Lead qua form chỉ là một phần: phần lớn khách Việt thích nhắn Zalo/Messenger
+    hơn điền form, và cuộc trò chuyện đó nằm ở Zalo/Facebook chứ không ở đây.
+    Ghi lại lượt bấm (kèm trang và nguồn) để trang Hiệu quả marketing đếm được
+    "bài nào khiến người ta muốn liên hệ" mà không phụ thuộc GA4/Pixel.
+    """
+
+    CHANNEL_CHOICES = [('zalo', 'Zalo'), ('messenger', 'Messenger'), ('form', 'Để lại số'), ('phone', 'Gọi điện')]
+
+    channel = models.CharField(max_length=20, choices=CHANNEL_CHOICES, db_index=True)
+    placement = models.CharField(max_length=20, blank=True, help_text='float | inline')
+    path = models.CharField(max_length=255, blank=True, db_index=True)
+    utm_source = models.CharField(max_length=120, blank=True)
+    utm_medium = models.CharField(max_length=120, blank=True)
+    utm_campaign = models.CharField(max_length=160, blank=True)
+    utm_content = models.CharField(max_length=160, blank=True)
+    referrer = models.CharField(max_length=300, blank=True)
+    ip_hash = models.CharField(max_length=64, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        verbose_name = 'Lượt bấm liên hệ'
+        verbose_name_plural = 'Lượt bấm liên hệ'
+
+
 class FanpagePost(models.Model):
     """Bài đăng lên Fanpage của ARARBOT, soạn từ bài hướng dẫn và chờ người duyệt.
 

@@ -43,7 +43,7 @@
     <link rel="stylesheet" href="{% static 'css/toast.css' %}?v=20260709-asa2">
     {% block extra_css %}{% endblock %}
     <link rel="stylesheet" href="{% static 'css/platform.css' %}?v=20261002-report1">
-    <link rel="stylesheet" href="{% static 'css/app-shell.css' %}?v=20261020-noside">
+    <link rel="stylesheet" href="{% static 'css/app-shell.css' %}?v=20261021-badge">
     <link rel="stylesheet" href="{% static 'css/page-system.css' %}?v=20260716-system1">
     <link rel="stylesheet" href="{% static 'css/workflow-pages.css' %}?v=20260715-chatfix2">
     <link rel="stylesheet" href="{% static 'css/production-system.css' %}?v=20260717-3">
@@ -118,11 +118,12 @@
                     </div>
 
                     {% if fanpage_nav %}
-                    <a href="{% url 'article_list' %}" class="app-nav-item {% if '/bai-viet/' in request.path or request.path == '/fanpage/' %}active{% endif %}">
+                    <a href="{% url 'marketing_dashboard' %}" class="app-nav-item {% if '/bai-viet/' in request.path or request.path == '/fanpage/' or request.path == '/marketing/' %}active{% endif %}">
                         <svg class="app-nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true"><path d="M3 11l18-8v18L3 13z"/><path d="M11 13v6a2 2 0 0 1-4 0v-6"/></svg>
                         <span class="app-nav-label">Marketing</span>
                     </a>
                     <div class="app-subnav">
+                        <a href="{% url 'marketing_dashboard' %}" class="{% if request.path == '/marketing/' %}active{% endif %}">Hiệu quả & lead{% if marketing_new_leads %} <span class="nav-badge" title="Lead mới chưa xử lý">{{ marketing_new_leads }}</span>{% endif %}</a>
                         <a href="{% url 'article_list' %}" class="{% if '/bai-viet/' in request.path %}active{% endif %}">Bài viết SEO</a>
                         <a href="{% url 'fanpage' %}" class="{% if request.path == '/fanpage/' %}active{% endif %}">Đăng Fanpage</a>
                     </div>

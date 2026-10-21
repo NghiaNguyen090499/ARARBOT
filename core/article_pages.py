@@ -73,6 +73,19 @@ def _with_image_urls(blocks):
     return kept
 
 
+def _cta_index(blocks):
+    """Vị trí chèn lời mời liên hệ giữa bài: ngay trước đề mục H2 thứ 3 (tức hết phần H2 thứ 2).
+
+    Bài ít đề mục thì chèn ở giữa bài; bài quá ngắn thì không chèn (đã có form cuối bài).
+    """
+    h2 = [i for i, block in enumerate(blocks) if block['type'] == 'h2']
+    if len(h2) >= 3:
+        return h2[2]
+    if len(blocks) >= 6:
+        return len(blocks) // 2
+    return None
+
+
 def _cover(data):
     from django.conf import settings
 
@@ -111,6 +124,7 @@ def build_article(data, source_path=''):
         'source_path': source_path,
     }
     article['word_count'] = _word_count(article)
+    article['cta_index'] = _cta_index(article['blocks'])
     article['faqs'] = [
         item
         for block in article['blocks'] if block['type'] == 'faq'

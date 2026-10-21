@@ -1,0 +1,105 @@
+{% extends 'core/base.html' %}
+{% load static %}
+
+{% block title %}Hiệu quả marketing{% endblock %}
+{% block topbar_title %}Hiệu quả marketing{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/config-pages.css' %}?v=20260727-3">
+<link rel="stylesheet" href="{% static 'css/fanpage.css' %}?v=20261020-2">
+<link rel="stylesheet" href="{% static 'css/marketing.css' %}?v=20261021-1">
+{% endblock %}
+
+{% block content %}
+<div class="pg-wrap fp mk">
+    <header class="pg-header">
+        <div class="pg-header__main">
+            <span class="pg-eyebrow">Marketing</span>
+            <h1 class="pg-title">Hiệu quả marketing</h1>
+            <p class="pg-sub">Lead và lượt bấm liên hệ theo nguồn, theo bài, theo bài Fanpage. Mở trang này mỗi tuần một lần.</p>
+        </div>
+        <div class="pg-actions">
+            {% for d in periods %}<a class="cfg-btn{% if d == days %} cfg-btn--primary{% endif %}" href="?days={{ d }}">{{ d }} ngày</a>{% endfor %}
+        </div>
+    </header>
+
+    {% if totals.stale %}
+    <p class="cfg-note cfg-note--warn mk-alert"><b>{{ totals.stale }} lead "Mới" quá {{ stale_hours }} giờ chưa ai xử lý.</b> Gọi lại rồi đổi trạng thái ở bảng cuối trang.</p>
+    {% endif %}
+    {% if not email_ready %}
+    <p class="cfg-note">Chưa bật email báo lead (thiếu <code>EMAIL_HOST_USER</code> / <code>LEAD_NOTIFY_EMAILS</code> trong .env.asa) — hiện chỉ có badge trên menu console.</p>
+    {% endif %}
+
+    <section class="stat-grid" aria-label="Tổng quan {{ days }} ngày">
+        <article class="stat-tile"><div class="stat-tile__k">Lead (form)</div><div class="stat-tile__v">{{ totals.leads }}</div><div class="stat-tile__d">{{ days }} ngày qua, không tính spam</div></article>
+        <article class="stat-tile"><div class="stat-tile__k">Bấm liên hệ</div><div class="stat-tile__v">{{ totals.clicks }}</div><div class="stat-tile__d">Nhắn Zalo / Messenger / Để lại số</div></article>
+        <article class="stat-tile"><div class="stat-tile__k">Nội dung</div><div class="stat-tile__v">{{ totals.articles }}</div><div class="stat-tile__d">bài SEO đang chạy · {{ totals.fanpage }} bài Fanpage đã đăng trong kỳ</div></article>
+        <article class="stat-tile"><div class="stat-tile__k">Chi phí AI tháng này</div><div class="stat-tile__v">${{ ai.spent }}</div><div class="stat-tile__d">Hạn mức {{ ai.budget }} USD</div></article>
+    </section>
+
+    <section class="mk-card">
+        <h2 class="fp-h2">8 tuần gần nhất</h2>
+        <div class="mk-trend">
+            {% for w in trend %}
+            <div class="mk-trend__col" title="Tuần {{ w.week|date:'d/m' }}: {{ w.leads }} lead, {{ w.clicks }} lượt bấm">
+                <div class="mk-trend__bar"><span style="height: {{ w.pct }}%"></span></div>
+                <b>{{ w.leads }}</b><small>{{ w.clicks }} bấm</small>
+                <em>{{ w.week|date:"d/m" }}</em>
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+
+    <div class="mk-grid">
+        {% include "core/includes/mk_bars.html" with title="Lead theo nguồn" rows=lead_sources empty="Chưa có lead trong kỳ." %}
+        {% include "core/includes/mk_bars.html" with title="Bấm liên hệ theo nguồn" rows=click_sources empty="Chưa có lượt bấm trong kỳ." %}
+        {% include "core/includes/mk_bars.html" with title="Lead theo trang" rows=lead_pages empty="Chưa có lead trong kỳ." %}
+        {% include "core/includes/mk_bars.html" with title="Bấm liên hệ theo trang" rows=click_pages empty="Chưa có lượt bấm trong kỳ." %}
+        {% include "core/includes/mk_bars.html" with title="Bấm liên hệ theo kênh" rows=click_channels empty="Chưa có lượt bấm trong kỳ." %}
+        <section class="mk-card">
+            <h2 class="fp-h2">Bài Fanpage mang khách về</h2>
+            {% if fanpage_rows %}
+            <table class="cfg-table">
+                <thead><tr><th>Bài</th><th>Lead</th><th>Bấm</th></tr></thead>
+                <tbody>
+                {% for r in fanpage_rows %}
+                <tr><td>{% if r.post.permalink %}<a href="{{ r.post.permalink }}" target="_blank" rel="noopener">{{ r.post.headline|truncatechars:60 }}</a>{% else %}{{ r.post.headline|truncatechars:60 }}{% endif %}<div class="cfg-hint">{{ r.post.published_at|date:"d/m H:i" }}</div></td><td>{{ r.leads }}</td><td>{{ r.clicks }}</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+            {% else %}<div class="cfg-empty">Chưa có bài Fanpage nào đăng trong kỳ.</div>{% endif %}
+        </section>
+    </div>
+
+    <section class="mk-card" id="leads">
+        <h2 class="fp-h2">Lead gần nhất</h2>
+        {% if recent %}
+        <div class="cfg-table-wrap">
+            <table class="cfg-table">
+                <thead><tr><th>Lúc</th><th>Khách</th><th>Nguồn · trang</th><th>Trạng thái</th></tr></thead>
+                <tbody>
+                {% for lead in recent %}
+                <tr class="{% if lead.is_stale %}mk-stale{% endif %}">
+                    <td class="fp-nowrap">{{ lead.created_at|date:"d/m H:i" }}{% if lead.is_stale %}<div class="mk-stale__tag">Quá {{ stale_hours }}h chưa xử lý</div>{% endif %}</td>
+                    <td><b>{{ lead.name }}</b> · <a href="tel:{{ lead.phone }}">{{ lead.phone }}</a>
+                        <div class="cfg-hint">{{ lead.business_name|default:"" }}{% if lead.industry %} · {{ lead.industry }}{% endif %}{% if lead.note %} · “{{ lead.note|truncatechars:80 }}”{% endif %}</div></td>
+                    <td>{{ lead.source_label }}<div class="cfg-hint">{{ lead.page_label|truncatechars:50 }}</div></td>
+                    <td>
+                        {% if can_edit %}
+                        <form method="post" action="{% url 'marketing_lead_update' %}" class="mk-lead-form">
+                            {% csrf_token %}<input type="hidden" name="lead_id" value="{{ lead.pk }}"><input type="hidden" name="days" value="{{ days }}">
+                            <select name="status" class="cfg-input" onchange="this.form.submit()" aria-label="Trạng thái lead {{ lead.name }}">
+                                {% for key, label in status_choices %}<option value="{{ key }}"{% if key == lead.status %} selected{% endif %}>{{ label }}</option>{% endfor %}
+                            </select>
+                        </form>
+                        {% else %}{{ lead.get_status_display }}{% endif %}
+                        {% if lead.handled_by %}<div class="cfg-hint">{{ lead.handled_by.get_full_name|default:lead.handled_by.username }}{% if lead.contacted_at %} · {{ lead.contacted_at|date:"d/m H:i" }}{% endif %}</div>{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}<div class="cfg-empty">Chưa có lead nào.</div>{% endif %}
+    </section>
+</div>
+{% endblock %}

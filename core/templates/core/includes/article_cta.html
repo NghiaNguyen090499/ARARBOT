@@ -1,0 +1,15 @@
+{% comment %} Lời mời liên hệ giữa bài hướng dẫn. Ngành lấy từ ngành liên quan đầu tiên của bài. {% endcomment %}
+{% with industry=industry_links.0 %}
+<aside class="art-cta" aria-label="Nhận tư vấn">
+    <p class="art-cta__title">{% if industry %}Đang làm {{ industry.label|lower }}? Để bot trả lời những câu này giúp bạn.{% else %}Muốn áp dụng ngay cho cửa hàng của bạn?{% endif %}</p>
+    <p class="art-cta__desc">
+        {% if industry %}Bộ chatbot cho {{ industry.label|lower }} có sẵn {{ industry.intent_count }} tình huống và {{ industry.example_count }} câu khách hay hỏi. Nhắn cho bên em, em gửi bản demo đúng ngành của bạn.{% else %}Nhắn cho bên em, em gửi bản demo và cách dựng bộ câu trả lời cho đúng ngành của bạn.{% endif %}
+    </p>
+    <div class="art-cta__actions">
+        {% if contact_zalo_url %}<a class="is-zalo" href="{{ contact_zalo_url }}" target="_blank" rel="noopener" data-contact="zalo" data-placement="inline">Nhắn Zalo</a>{% endif %}
+        {% if contact_messenger_url %}<a class="is-messenger" href="{{ contact_messenger_url }}" target="_blank" rel="noopener" data-contact="messenger" data-placement="inline">Nhắn Messenger</a>{% endif %}
+        <a href="#contact" data-contact="form" data-placement="inline">Để lại số, em gọi lại</a>
+        {% if industry %}<a class="is-ghost" href="{% url 'industry_landing' industry.url_slug %}">Xem bộ chatbot {{ industry.label|lower }}</a>{% endif %}
+    </div>
+</aside>
+{% endwith %}

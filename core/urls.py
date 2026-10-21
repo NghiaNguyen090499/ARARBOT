@@ -21,6 +21,8 @@ from . import draft_views
 from . import fanpage_views
 from . import article_admin_views
 from . import content_ai_views
+from . import marketing_views
+from django.views.decorators.csrf import csrf_exempt
 from . import report_views
 from . import lead_capture
 from . import workspace_views
@@ -119,6 +121,9 @@ urlpatterns = [
     # REST API endpoints
     # Nhận yêu cầu tư vấn từ trang public
     path('lien-he/', lead_capture.submit_lead, name='submit_lead'),
+    path('lien-he/bam/', csrf_exempt(lead_capture.record_contact_click), name='contact_click'),
+    path('marketing/', marketing_views.marketing_dashboard, name='marketing_dashboard'),
+    path('marketing/lead/', marketing_views.lead_update, name='marketing_lead_update'),
     # Bài hướng dẫn — trục nội dung bắt truy vấn dài
     path('huong-dan/', views.article_index, name='article_index'),
     path('huong-dan/<slug:slug>/', views.article_detail, name='article_detail'),

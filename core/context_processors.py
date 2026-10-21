@@ -75,7 +75,15 @@ def seo(request):
         "plausible_domain": getattr(settings, "PLAUSIBLE_DOMAIN", ""),
         "plausible_src": getattr(settings, "PLAUSIBLE_SRC", ""),
         "meta_pixel_id": getattr(settings, "META_PIXEL_ID", ""),
+        "contact_zalo_url": getattr(settings, "CONTACT_ZALO_URL", ""),
+        "contact_messenger_url": getattr(settings, "CONTACT_MESSENGER_URL", ""),
     }
+
+
+def _new_lead_count():
+    from core.models import MarketingLead
+
+    return MarketingLead.objects.filter(status='new').count()
 
 
 def workspace(request):
@@ -96,6 +104,7 @@ def workspace(request):
 
     company, sees_all = request_scope(request)
     options = selectable_companies(user)
+    role = marketing_role(user)
 
     if company is not None:
         label = company.name
@@ -113,7 +122,9 @@ def workspace(request):
         # Không có gì để chọn thì không hiện bộ chọn: một dòng chữ tĩnh đủ rồi.
         "workspace_switchable": bool(user.is_superuser or len(options) > 1),
         # /fanpage/ và /bai-viet/ là của nội bộ ARAR: chỉ hiện menu cho ai có vai trò.
-        "fanpage_nav": bool(marketing_role(user)),
+        "fanpage_nav": bool(role),
+        # Badge "lead mới" trên menu: không có email báo lead thì đây là tín hiệu duy nhất.
+        "marketing_new_leads": _new_lead_count() if role else 0,
     }
 
 

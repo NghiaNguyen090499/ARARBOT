@@ -1,0 +1,20 @@
+{% comment %} Nút liên hệ nổi cho trang public. Mỗi lượt bấm được contact-tracking.js ghi lại
+   (ContactClick + GA4 contact_click + Pixel Contact). Không có link nào thì không hiện gì. {% endcomment %}
+{% if contact_zalo_url or contact_messenger_url %}
+<nav class="cfloat" id="contactFloat" aria-label="Liên hệ nhanh">
+    {% if contact_zalo_url %}
+    <a class="cfloat__btn cfloat__btn--zalo" href="{{ contact_zalo_url }}" target="_blank" rel="noopener" data-contact="zalo" data-placement="float">
+        <span class="cfloat__ico" aria-hidden="true">Z</span><span class="cfloat__label">Nhắn Zalo</span>
+    </a>
+    {% endif %}
+    {% if contact_messenger_url %}
+    <a class="cfloat__btn cfloat__btn--messenger" href="{{ contact_messenger_url }}" target="_blank" rel="noopener" data-contact="messenger" data-placement="float">
+        <svg class="cfloat__ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2C6.36 2 2 6.13 2 11.7c0 2.91 1.19 5.44 3.14 7.17.16.14.26.35.27.57l.05 1.78a.8.8 0 0 0 1.12.71l1.98-.87c.17-.08.36-.09.54-.05.91.25 1.87.39 2.9.39 5.64 0 10-4.13 10-9.7S17.64 2 12 2zm6 7.46-2.94 4.66a1.5 1.5 0 0 1-2.17.4l-2.34-1.75a.6.6 0 0 0-.72 0l-3.16 2.4c-.42.32-.97-.18-.69-.63l2.94-4.66a1.5 1.5 0 0 1 2.17-.4l2.34 1.75a.6.6 0 0 0 .72 0l3.16-2.4c.42-.32.97.18.69.63z"/></svg>
+        <span class="cfloat__label">Nhắn Messenger</span>
+    </a>
+    {% endif %}
+    <a class="cfloat__btn cfloat__btn--form" href="#contact" data-contact="form" data-placement="float">
+        <span class="cfloat__ico" aria-hidden="true">☎</span><span class="cfloat__label">Để lại số</span>
+    </a>
+</nav>
+{% endif %}

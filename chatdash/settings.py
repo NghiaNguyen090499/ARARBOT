@@ -416,6 +416,15 @@ META_PAGE_TOKEN = os.getenv("META_PAGE_TOKEN", "").strip()
 # Khung giờ đăng: thứ trong tuần (0 = thứ 2) và giờ VN.
 FANPAGE_POST_WEEKDAYS = os.getenv("FANPAGE_POST_WEEKDAYS", "0,2,4").strip()
 FANPAGE_POST_TIME = os.getenv("FANPAGE_POST_TIME", "20:00").strip()
+
+# Nút liên hệ nổi trên trang public. Zalo: link OA (https://zalo.me/<oa_id>) hoặc
+# số điện thoại (https://zalo.me/09xxxxxxxx) — trống thì không hiện nút Zalo.
+# Messenger mặc định mở Fanpage META_PAGE_ID.
+CONTACT_ZALO_URL = os.getenv("CONTACT_ZALO_URL", "").strip()
+CONTACT_MESSENGER_URL = os.getenv(
+    "CONTACT_MESSENGER_URL",
+    f"https://m.me/{META_PAGE_ID}" if META_PAGE_ID else "",
+).strip()
 # Workspace nội bộ của ARAR: thành viên của nó dùng trang /fanpage/ theo vai trò
 # (admin duyệt, manager soạn, agent xem). Trống = chỉ superuser.
 FANPAGE_COMPANY_SLUG = os.getenv("FANPAGE_COMPANY_SLUG", "").strip()

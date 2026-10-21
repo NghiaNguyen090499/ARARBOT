@@ -59,6 +59,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{% static 'core/css/solution_landing.css' %}">
     <link rel="stylesheet" href="{% static 'core/css/lead_form.css' %}?v=20260903-1">
+    <link rel="stylesheet" href="{% static 'core/css/contact.css' %}?v=20261021-1">
     {% include "core/includes/analytics.html" %}
 </head>
 <body>
@@ -345,7 +346,9 @@
         </div>
     </footer>
 
+    {% include "core/includes/contact_float.html" %}
     <script src="{% static 'js/lead-form.js' %}?v=20261016-1"></script>
+    <script src="{% static 'js/contact-tracking.js' %}?v=20261021-1"></script>
     <script>
         // Navbar scroll effect
         window.addEventListener('scroll', () => {

@@ -74,6 +74,7 @@
     <div class="container">
         <article class="art-body">
             {% for block in article.blocks %}
+                {% if forloop.counter0 == article.cta_index and not is_preview %}{% include "core/includes/article_cta.html" %}{% endif %}
                 {% if block.type == 'h2' %}
                     <h2>{{ block.text }}</h2>
                 {% elif block.type == 'h3' %}

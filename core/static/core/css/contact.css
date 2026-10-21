@@ -1,0 +1,80 @@
+/* Nút liên hệ nổi + lời mời giữa bài (trang public). */
+.cfloat {
+    position: fixed;
+    right: 18px;
+    bottom: 18px;
+    z-index: 80;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    transition: opacity .2s, transform .2s;
+}
+.cfloat.is-hidden { opacity: 0; transform: translateY(12px); pointer-events: none; }
+.cfloat__btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 16px 10px 10px;
+    border-radius: 999px;
+    color: #fff;
+    font: 600 14px/1 Inter, system-ui, sans-serif;
+    text-decoration: none;
+    box-shadow: 0 8px 22px rgba(13, 35, 57, .22);
+}
+.cfloat__btn:focus-visible { outline: 3px solid #fbbf24; outline-offset: 2px; }
+.cfloat__ico {
+    display: inline-grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, .2);
+    font-weight: 800;
+    font-size: 14px;
+}
+svg.cfloat__ico { padding: 4px; }
+.cfloat__btn--zalo { background: #0068ff; }
+.cfloat__btn--messenger { background: #0a7cff; background: linear-gradient(135deg, #00b2ff, #006aff); }
+.cfloat__btn--form { background: var(--accent, #16625d); }
+
+@media (max-width: 640px) {
+    /* Điện thoại: thanh mỏng dưới đáy, các nút chia đều — không che nội dung giữa màn hình. */
+    .cfloat {
+        left: 0; right: 0; bottom: 0;
+        flex-direction: row;
+        gap: 0;
+        padding: 6px max(6px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+        background: rgba(255, 255, 255, .96);
+        box-shadow: 0 -4px 18px rgba(13, 35, 57, .12);
+    }
+    .cfloat__btn { flex: 1; justify-content: center; margin: 0 3px; padding: 9px 6px; box-shadow: none; font-size: 13px; }
+    .cfloat__ico { width: 22px; height: 22px; font-size: 12px; }
+    body { padding-bottom: 64px; }
+}
+
+/* ---- Lời mời giữa bài ---- */
+.art-cta {
+    margin: 2rem 0;
+    padding: 1.25rem 1.35rem;
+    border-radius: var(--radius-lg, 14px);
+    background: linear-gradient(135deg, rgba(17, 68, 115, .07), rgba(22, 98, 93, .09));
+    border: 1px solid rgba(17, 68, 115, .12);
+}
+.art-cta__title { margin: 0 0 .35rem; font-weight: 700; font-size: 1.02rem; color: var(--text, #16233a); }
+.art-cta__desc { margin: 0 0 .9rem; font-size: .93rem; line-height: 1.6; color: var(--text-light, #5c6b80); }
+.art-cta__actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.art-cta__actions a {
+    display: inline-flex;
+    align-items: center;
+    padding: .6rem 1rem;
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: .9rem;
+    text-decoration: none;
+    color: #fff;
+    background: var(--accent, #16625d);
+}
+.art-cta__actions a.is-zalo { background: #0068ff; }
+.art-cta__actions a.is-messenger { background: #0a7cff; }
+.art-cta__actions a.is-ghost { background: transparent; color: var(--accent, #16625d); border: 1px solid currentColor; }

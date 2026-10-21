@@ -200,31 +200,102 @@ def submit_lead(request):
     )
 
 
-def _notify(lead):
-    """Gửi email cho sale nếu đã cấu hình. Lỗi gửi mail không được làm hỏng form."""
-    recipients = [addr for addr in getattr(settings, 'LEAD_NOTIFY_EMAILS', []) if addr]
-    if not recipients or not getattr(settings, 'EMAIL_HOST_USER', ''):
-        return
-    try:
-        from django.core.mail import send_mail
+def notify_configured():
+    return bool(
+        [a for a in getattr(settings, 'LEAD_NOTIFY_EMAILS', []) if a]
+        and getattr(settings, 'EMAIL_HOST_USER', '')
+    )
 
+
+def _lead_email_body(lead):
+    host = (getattr(settings, 'SEO_CANONICAL_HOST', '') or '').rstrip('/')
+    return (
+        f'Tên: {lead.name}\n'
+        f'SĐT: {lead.phone}\n'
+        f'Email: {lead.email or "-"}\n'
+        f'Doanh nghiệp: {lead.business_name or "-"}\n'
+        f'Lĩnh vực: {lead.industry or "-"}\n'
+        f'Lượng tin: {lead.get_volume_display()}\n'
+        f'Ghi chú: {lead.note or "-"}\n\n'
+        f'Trang gửi: {lead.landing_path or "-"}\n'
+        f'UTM source/medium/campaign/content: '
+        f'{lead.utm_source or "-"} / {lead.utm_medium or "-"} / {lead.utm_campaign or "-"} / {lead.utm_content or "-"}\n\n'
+        f'Xử lý (đánh dấu đã liên hệ): {host}/marketing/\n'
+    )
+
+
+def send_lead_email(subject, body):
+    """Gửi email cho danh sách LEAD_NOTIFY_EMAILS. Trả True nếu gửi được."""
+    if not notify_configured():
+        logger.warning('Có lead nhưng chưa cấu hình email báo lead (LEAD_NOTIFY_EMAILS / EMAIL_HOST_USER)')
+        return False
+    from django.core.mail import send_mail
+
+    try:
         send_mail(
-            subject=f'[Lead website] {lead.name} · {lead.phone}',
-            message=(
-                f'Tên: {lead.name}\n'
-                f'SĐT: {lead.phone}\n'
-                f'Email: {lead.email or "-"}\n'
-                f'Doanh nghiệp: {lead.business_name or "-"}\n'
-                f'Lĩnh vực: {lead.industry or "-"}\n'
-                f'Lượng tin: {lead.get_volume_display()}\n'
-                f'Ghi chú: {lead.note or "-"}\n\n'
-                f'Trang gửi: {lead.landing_path or "-"}\n'
-                f'UTM source/medium/campaign: '
-                f'{lead.utm_source or "-"} / {lead.utm_medium or "-"} / {lead.utm_campaign or "-"}\n'
-            ),
+            subject=subject,
+            message=body,
             from_email=getattr(settings, 'DEFAULT_FROM_EMAIL', '') or None,
-            recipient_list=recipients,
-            fail_silently=True,
+            recipient_list=[a for a in settings.LEAD_NOTIFY_EMAILS if a],
+            fail_silently=False,
         )
+        return True
     except Exception:
-        logger.exception('Không gửi được email thông báo lead id=%s', lead.id)
+        logger.exception('Không gửi được email báo lead: %s', subject)
+        return False
+
+
+def _notify(lead):
+    """Báo sale ngay khi có lead. Gửi ở luồng nền: SMTP chậm không được làm form chờ.
+
+    Trước đây hàm này im lặng bỏ qua khi thiếu cấu hình — đó là lý do một lead từ
+    04/09 nằm "Mới" suốt 6 tuần. Giờ thiếu cấu hình thì ghi cảnh báo vào log, và
+    console vẫn hiện badge lead mới cho người có vai trò marketing.
+    """
+    import threading
+
+    subject = f'[Lead website] {lead.name} · {lead.phone}'
+    body = _lead_email_body(lead)
+    threading.Thread(target=send_lead_email, args=(subject, body), name='lead-email', daemon=True).start()
+
+
+CONTACT_CHANNELS = {'zalo', 'messenger', 'form', 'phone'}
+CONTACT_MAX_PER_IP_PER_HOUR = 30
+
+
+def record_contact_click(request):
+    """POST /lien-he/bam/ — ghi một lượt bấm nút liên hệ (gửi bằng sendBeacon từ trình duyệt).
+
+    Không cần CSRF: không đổi gì của người dùng, chỉ thêm một dòng đếm; và được
+    chặn theo IP + kiểm tra chặt mọi trường nên không thành kênh spam.
+    """
+    from django.http import HttpResponse
+
+    from .models import ContactClick
+
+    data, _ = _payload(request)
+    data = data or {}
+    channel = _clean(data.get('channel'), 20)
+    if request.method != 'POST' or channel not in CONTACT_CHANNELS:
+        return HttpResponse(status=400)
+
+    ip_hash = _hash_ip(_client_ip(request))
+    key = f'contact_click:{ip_hash}'
+    used = cache.get(key, 0) if ip_hash else 0
+    if used >= CONTACT_MAX_PER_IP_PER_HOUR:
+        return HttpResponse(status=204)
+    if ip_hash:
+        cache.set(key, used + 1, RATE_WINDOW_SECONDS)
+
+    ContactClick.objects.create(
+        channel=channel,
+        placement=_clean(data.get('placement'), 20),
+        path=_clean_path(data.get('path')),
+        utm_source=_clean(data.get('utm_source'), 120),
+        utm_medium=_clean(data.get('utm_medium'), 120),
+        utm_campaign=_clean(data.get('utm_campaign'), 160),
+        utm_content=_clean(data.get('utm_content'), 160),
+        referrer=_clean(data.get('referrer'), 300),
+        ip_hash=ip_hash,
+    )
+    return HttpResponse(status=204)

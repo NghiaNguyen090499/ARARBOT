@@ -1,0 +1,30 @@
+/* Trang /marketing/ */
+.mk-alert { font-size: 14px; }
+.mk-card {
+    padding: 16px 18px;
+    margin-bottom: 16px;
+    background: var(--card, #fff);
+    border: 1px solid var(--border, #e3ebf3);
+    border-radius: var(--radius-lg, 12px);
+    min-width: 0;
+}
+.mk-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+.mk-grid .mk-card { margin-bottom: 0; }
+.mk-grid + .mk-card { margin-top: 16px; }
+
+.mk-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.mk-bars li { display: grid; grid-template-columns: minmax(0, 42%) minmax(0, 1fr) auto; align-items: center; gap: 10px; font-size: 13px; }
+.mk-bars__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text, #16233a); }
+.mk-bars__track { height: 10px; border-radius: 5px; background: var(--bg-subtle, #eef3f8); overflow: hidden; }
+.mk-bars__track span { display: block; height: 100%; background: var(--accent, #114473); border-radius: 5px; }
+
+.mk-trend { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; align-items: end; }
+.mk-trend__col { display: grid; justify-items: center; gap: 2px; font-size: 12px; }
+.mk-trend__bar { width: 100%; max-width: 46px; height: 90px; display: flex; align-items: flex-end; background: var(--bg-subtle, #eef3f8); border-radius: 6px; overflow: hidden; }
+.mk-trend__bar span { display: block; width: 100%; background: var(--accent, #114473); min-height: 2px; }
+.mk-trend__col b { font-size: 14px; }
+.mk-trend__col small, .mk-trend__col em { color: var(--text-light, #5c6b80); font-style: normal; }
+
+.mk-stale td { background: #fef2f2; }
+.mk-stale__tag { margin-top: 3px; font-size: 11.5px; font-weight: 700; color: #b91c1c; }
+.mk-lead-form select { min-width: 140px; padding: 6px 8px; }

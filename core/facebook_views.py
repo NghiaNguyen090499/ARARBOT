@@ -1292,6 +1292,10 @@ def facebook_pages_manage(request):
             # bật" ở ô Bot tự động — người dùng sẽ hiểu nhầm là khách vẫn được
             # trả lời ngay.
             page.ui_bot_enabled = _facebook_bot_enabled(page=page) and not page.ui_review_mode
+            # Nút Bật/Tắt bot đi theo công tắc, giống nút duyệt tin. Trước đây nút
+            # đọc ``ui_bot_enabled`` nên ban ngày (ngoài giờ bot) hiện "Bật bot"
+            # dù công tắc vẫn bật — người trực bấm vào chẳng đổi được gì.
+            page.ui_bot_switch = _facebook_bot_enabled(page=page)
         connect_company = None
         try:
             from core.admin_models import get_user_company

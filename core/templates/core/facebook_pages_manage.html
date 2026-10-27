@@ -135,7 +135,10 @@
                         <div class="info-item">
                             <div class="info-label">Bot tự động</div>
                             <div class="info-value" id="bot-status-{{ page.page_id }}">
-                                {% if page.ui_bot_enabled %}Đang bật{% else %}Đang tắt{% endif %}
+                                {% if page.ui_bot_enabled %}Đang bật
+                                {% elif not page.ui_bot_switch %}Đang tắt
+                                {% elif page.ui_review_switch %}Bật · chờ duyệt
+                                {% else %}Bật · ngoài giờ, chờ duyệt{% endif %}
                             </div>
                         </div>
                         <div class="info-item">
@@ -199,10 +202,10 @@
                             id="refresh-{{ page.page_id }}">
                             Refresh token
                         </button>
-                        <button onclick="togglePageBot('{{ page.page_id }}', {{ page.ui_bot_enabled|yesno:'false,true' }})"
-                            class="btn {% if page.ui_bot_enabled %}btn-danger{% else %}btn-secondary{% endif %}"
+                        <button onclick="togglePageBot('{{ page.page_id }}', {{ page.ui_bot_switch|yesno:'false,true' }})"
+                            class="btn {% if page.ui_bot_switch %}btn-danger{% else %}btn-secondary{% endif %}"
                             id="bot-toggle-{{ page.page_id }}">
-                            {% if page.ui_bot_enabled %}Tắt bot{% else %}Bật bot{% endif %}
+                            {% if page.ui_bot_switch %}Tắt bot{% else %}Bật bot{% endif %}
                         </button>
                         <button onclick="togglePageReview('{{ page.page_id }}', {{ page.ui_review_switch|yesno:'false,true' }})"
                             class="btn {% if page.ui_review_switch %}btn-danger{% else %}btn-secondary{% endif %}"

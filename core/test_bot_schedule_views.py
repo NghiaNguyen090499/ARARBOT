@@ -391,3 +391,42 @@ class ExtraWindowEndpointTests(TestCase):
         self.assertContains(response, '+1 phát sinh')
         self.assertContains(response, 'Khung giờ phát sinh')
         self.assertContains(response, '"extra"')
+
+
+class BotToggleFollowsSwitchTests(TestCase):
+    """Ngoài giờ bot, nút Bật/Tắt bot vẫn phải phản ánh công tắc người dùng đã gạt."""
+
+    setUp = ScheduleEndpointTests.setUp
+
+    def _page_list_at(self, moment):
+        self.page.metadata = {'bot_schedule': normalize_schedule(OFFICE_HOURS)}
+        self.page.save(update_fields=['metadata'])
+        with patch('django.utils.timezone.now', return_value=moment):
+            return self.client.get('/facebook/pages/')
+
+    def test_outside_hours_the_button_still_offers_to_turn_the_bot_off(self):
+        sunday_noon = datetime(2026, 10, 25, 12, 0, tzinfo=SAIGON)
+
+        response = self._page_list_at(sunday_noon)
+
+        self.assertContains(response, f"togglePageBot('{self.page.page_id}', false)")
+        self.assertContains(response, 'Tắt bot')
+        self.assertContains(response, 'Bật · ngoài giờ, chờ duyệt')
+
+    def test_inside_hours_the_status_reads_plainly_on(self):
+        monday_morning = datetime(2026, 10, 26, 9, 0, tzinfo=SAIGON)
+
+        response = self._page_list_at(monday_morning)
+
+        self.assertContains(response, f"togglePageBot('{self.page.page_id}', false)")
+        self.assertNotContains(response, 'chờ duyệt</div>')
+        self.assertNotContains(response, 'ngoài giờ, chờ duyệt')
+
+    def test_switched_off_bot_offers_to_turn_it_on(self):
+        self.page.metadata = {'facebook_bot_enabled': False}
+        self.page.save(update_fields=['metadata'])
+
+        response = self.client.get('/facebook/pages/')
+
+        self.assertContains(response, f"togglePageBot('{self.page.page_id}', true)")
+        self.assertContains(response, 'Bật bot')

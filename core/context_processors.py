@@ -146,3 +146,8 @@ def llm_health(request):
     if not state['alert']:
         return {}
     return {'llm_health': state}
+
+
+def draft_review(request):
+    """Tính năng duyệt tin còn bật không — để ẩn menu, nút và câu chữ về nháp."""
+    return {'draft_review_enabled': bool(getattr(settings, 'DRAFT_REVIEW_ENABLED', False))}

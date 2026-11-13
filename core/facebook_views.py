@@ -24,6 +24,7 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.conf import settings
+from django.db import transaction
 from django.db.models import Q
 
 from core.facebook_models import FacebookPage
@@ -40,8 +41,18 @@ from core.draft_utils import (
 )
 from core.bot_schedule import (
     DAY_KEYS as SCHEDULE_DAY_KEYS,
+    IGNORE_WORKSPACE_KEY as SCHEDULE_IGNORE_WORKSPACE_KEY,
     METADATA_KEY as SCHEDULE_METADATA_KEY,
+    day_timeline,
+    is_night_shift,
+    night_shift_schedule,
     normalize_schedule,
+    APPLIED_KEY as SCHEDULE_APPLIED_KEY,
+    _format_moment as _format_schedule_moment,
+    is_within_schedule,
+    next_switch_change,
+    resolve_bot_schedule,
+    review_feature_enabled,
     schedule_forces_review,
     schedule_status,
 )
@@ -104,6 +115,84 @@ def _facebook_bot_enabled(page=None, conversation=None, company=None):
     if company_flag is not None:
         return company_flag
     return True
+
+
+def apply_bot_schedule_to_switch(page, now=None, force=False, user=None):
+    """
+    Lịch giờ là hẹn giờ gạt công tắc bot: vào ca thì bật, hết ca thì tắt.
+
+    Chỉ gạt khi lịch vừa đổi trạng thái so với lần áp gần nhất
+    (``SCHEDULE_APPLIED_KEY``), tức là đúng lúc qua mốc giờ. Người trực bấm tay ở
+    giữa ca thì được giữ nguyên tới mốc kế tiếp.
+
+    - ``force``: áp ngay trạng thái hiện tại của lịch (vừa chọn chế độ / lưu lịch).
+    - Lần đầu thấy một lịch chưa từng áp (lịch có từ trước bản này): chỉ ghi
+      nhận, không gạt, để không tắt ngang con bot người trực vừa bật.
+
+    Gọi từ webhook, trang quản lý Page và cron ``apply_bot_schedules`` mỗi phút.
+    Trả ``True`` nếu công tắc vừa bị gạt sang trạng thái khác.
+    """
+    if review_feature_enabled():
+        # Chế độ cũ: lịch hạ xuống duyệt tin theo từng tin, không gạt công tắc.
+        return False
+    schedule = resolve_bot_schedule(page=page)
+    if not schedule or not schedule.get('enabled'):
+        return False
+    within = is_within_schedule(schedule, now)
+
+    def applied_state(metadata):
+        applied = metadata.get(SCHEDULE_APPLIED_KEY) if isinstance(metadata, dict) else None
+        return applied.get('within') if isinstance(applied, dict) else None
+
+    if not force and applied_state(page.metadata) == within:
+        return False
+
+    with transaction.atomic():
+        locked = FacebookPage.objects.select_for_update().get(pk=page.pk)
+        metadata = locked.metadata if isinstance(locked.metadata, dict) else {}
+        previous = applied_state(metadata)
+        if not force and previous == within:
+            # Request khác vừa áp xong.
+            page.metadata = metadata
+            return False
+        flip = force or previous is not None
+        changed = flip and _facebook_bot_enabled(page=locked) != within
+        metadata[SCHEDULE_APPLIED_KEY] = {'within': within, 'at': timezone.now().isoformat()}
+        if flip:
+            metadata['facebook_bot_enabled'] = within
+            metadata['facebook_bot_updated_at'] = timezone.now().isoformat()
+            metadata['facebook_bot_updated_by'] = getattr(user, 'pk', None)
+        locked.metadata = metadata
+        locked.save(update_fields=['metadata', 'updated_at'])
+    page.metadata = metadata
+
+    if changed:
+        conversations_updated = _resync_page_conversations_to_switches(page)
+        logger.info(
+            'Bot schedule turned Facebook bot %s: page_id=%s conversations=%s',
+            'on' if within else 'off', page.page_id, conversations_updated,
+        )
+        if not force:
+            try:
+                from core.admin_models import log_action
+
+                log_action(
+                    user=None,
+                    action='connection_update',
+                    description=(
+                        f'Lịch giờ tự {"bật" if within else "tắt"} bot Facebook Page: '
+                        f'{page.page_name or page.page_id}'
+                    ),
+                    company=page.company,
+                    target_type='FacebookPage',
+                    target_id=page.pk,
+                    bot_enabled=within,
+                    source='schedule',
+                    conversations_updated=conversations_updated,
+                )
+            except Exception:
+                logger.exception('Failed to audit scheduled bot switch page_id=%s', page.page_id)
+    return changed
 
 
 def _default_facebook_conversation_mode(page=None, company=None):
@@ -1280,6 +1369,10 @@ def facebook_pages_manage(request):
 
         pages = list(queryset.order_by('-created_at'))
         for page in pages:
+            try:
+                apply_bot_schedule_to_switch(page)
+            except Exception:
+                logger.exception('Failed to apply bot schedule page_id=%s', page.page_id)
             # Hai mức khác nhau, đừng trộn: ``*_switch`` là công tắc người
             # dùng đã gạt và quyết định nhãn của nút bấm; ``ui_*`` là hiệu lực
             # ngay lúc này, đã tính cả lịch chạy theo giờ, và chỉ để hiển thị
@@ -1296,6 +1389,7 @@ def facebook_pages_manage(request):
             # đọc ``ui_bot_enabled`` nên ban ngày (ngoài giờ bot) hiện "Bật bot"
             # dù công tắc vẫn bật — người trực bấm vào chẳng đổi được gì.
             page.ui_bot_switch = _facebook_bot_enabled(page=page)
+            page.ui_bot_mode = page_bot_mode_summary(page)
         connect_company = None
         try:
             from core.admin_models import get_user_company
@@ -1346,6 +1440,258 @@ def facebook_pages_manage(request):
         logger.error(traceback.format_exc())
         messages.error(request, f'Lỗi: {str(e)}')
         return redirect('/')
+
+
+BOT_MODE_OFF = 'off'
+BOT_MODE_ALWAYS = 'always'
+BOT_MODE_NIGHT = 'night'
+BOT_MODE_CUSTOM = 'custom'
+
+
+def page_bot_mode_summary(page, now=None):
+    """
+    Gộp công tắc bot + lịch giờ + duyệt tin thành một câu người trực đọc là hiểu.
+
+    Trước đây ba thứ nằm ở ba ô riêng; người dùng thấy "Bot tự động: Bật" mà
+    không để ý ô lịch ghi "Ngoài giờ", và bot im cả đêm. Ở đây chỉ còn:
+    chế độ đang chọn (``mode``), một tiêu đề, một câu giải thích và tông màu.
+
+    ``tone``: ``on`` bot đang tự trả lời · ``wait`` AI soạn nháp chờ duyệt ·
+    ``off`` bot tắt · ``alert`` cấu hình khiến bot không bao giờ tự chạy.
+    """
+    page_metadata = page.metadata if isinstance(page.metadata, dict) else {}
+    own_schedule = normalize_schedule(page_metadata.get(SCHEDULE_METADATA_KEY))
+    schedule = resolve_bot_schedule(page=page)
+    status = schedule_status(page=page, now=now, schedule=schedule)
+    scheduled = bool(schedule and schedule.get('enabled'))
+    inherited = scheduled and own_schedule is None
+    switch_on = _facebook_bot_enabled(page=page)
+
+    if not review_feature_enabled():
+        return _timer_bot_mode_summary(page, schedule, status, scheduled, inherited, switch_on, now)
+
+    if not switch_on:
+        mode = BOT_MODE_OFF
+    elif not scheduled:
+        mode = BOT_MODE_ALWAYS
+    elif not inherited and is_night_shift(schedule, now):
+        mode = BOT_MODE_NIGHT
+    else:
+        mode = BOT_MODE_CUSTOM
+
+    summary = {
+        'mode': mode,
+        'inherited': inherited,
+        'timeline': day_timeline(schedule, now) if scheduled and mode != BOT_MODE_OFF else None,
+        'next_change_label': status.get('next_change_label') or '',
+    }
+    next_label = summary['next_change_label']
+
+    if mode == BOT_MODE_OFF:
+        summary.update(
+            tone='off',
+            headline='Bot đang tắt',
+            detail='Khách nhắn tới chỉ được người trực trả lời tay.'
+                   + (' AI không soạn nháp.' if review_feature_enabled() else ''),
+        )
+    elif review_mode_configured(page=page):
+        summary.update(
+            tone='wait',
+            headline='AI soạn sẵn, chờ người duyệt',
+            detail='Đang bật "Duyệt tin trước khi gửi" nên bot không tự gửi cho khách. '
+                   'Tắt duyệt tin để bot trả lời ngay.',
+        )
+    elif status.get('stuck'):
+        summary.update(
+            tone='alert',
+            headline='Bot sẽ không tự trả lời nữa',
+            detail='Lịch giờ không còn khung nào sắp tới (khung phát sinh đã hết hạn). '
+                   'Chọn lại chế độ bên trên.',
+        )
+    elif mode == BOT_MODE_ALWAYS:
+        summary.update(
+            tone='on',
+            headline='Bot đang tự trả lời khách',
+            detail='Cả ngày lẫn đêm, không giới hạn giờ.',
+        )
+    elif status.get('within'):
+        detail = 'Bot tự trả lời khách.'
+        if next_label:
+            after = 'AI soạn nháp chờ người duyệt' if review_feature_enabled() else 'người trực trả lời tay'
+            detail = f'Hết ca bot lúc {next_label}. Sau đó {after}.'
+        summary.update(tone='on', headline='Đang trong ca bot', detail=detail)
+    else:
+        detail = (
+            'AI soạn sẵn câu trả lời ở mục Duyệt tin, người trực bấm gửi.'
+            if review_feature_enabled()
+            else 'Bot không trả lời, người trực trả lời khách bằng tay.'
+        )
+        if next_label:
+            detail += f' Bot tự trả lời lại lúc {next_label}.'
+        summary.update(tone='wait', headline='Ngoài ca bot — người trực trả lời', detail=detail)
+
+    if inherited and mode != BOT_MODE_OFF:
+        summary['detail'] += ' (Đang theo lịch mặc định của workspace.)'
+    return summary
+
+
+def _timer_bot_mode_summary(page, schedule, status, scheduled, inherited, switch_on, now=None):
+    """
+    Thẻ chế độ bot khi lịch là hẹn giờ gạt công tắc (tính năng duyệt tin tắt).
+
+    Bot chạy hay không chỉ do công tắc; lịch chỉ báo mốc tự bật/tự tắt kế tiếp.
+    ``switch`` cho giao diện hiện nút "Bật ngay"/"Tắt ngay" khi đang theo lịch.
+    """
+    if scheduled:
+        mode = BOT_MODE_NIGHT if (not inherited and is_night_shift(schedule, now)) else BOT_MODE_CUSTOM
+    elif switch_on:
+        mode = BOT_MODE_ALWAYS
+    else:
+        mode = BOT_MODE_OFF
+
+    change = next_switch_change(schedule, switch_on, now) if scheduled else None
+    change_label = _format_schedule_moment(change[0], now, schedule) if change else ''
+    summary = {
+        'mode': mode,
+        'inherited': inherited,
+        'switch': switch_on,
+        'timeline': day_timeline(schedule, now) if scheduled else None,
+        'next_change_label': change_label,
+    }
+
+    if mode == BOT_MODE_OFF:
+        summary.update(
+            tone='off',
+            headline='Bot đang tắt',
+            detail='Khách nhắn tới chỉ được người trực trả lời tay.',
+        )
+    elif mode == BOT_MODE_ALWAYS:
+        summary.update(
+            tone='on',
+            headline='Bot đang tự trả lời khách',
+            detail='Cả ngày lẫn đêm, không giới hạn giờ.',
+        )
+    elif status.get('stuck') and not switch_on:
+        summary.update(
+            tone='alert',
+            headline='Bot sẽ không tự bật nữa',
+            detail='Lịch giờ không còn khung nào sắp tới (khung phát sinh đã hết hạn). '
+                   'Chọn lại chế độ bên trên.',
+        )
+    elif switch_on:
+        detail = '' if status.get('within') else 'Đang bật tay ngoài ca. '
+        detail += f'Tự tắt lúc {change_label}.' if change_label else 'Không có mốc tự tắt sắp tới.'
+        summary.update(tone='on', headline='Bot đang tự trả lời khách', detail=detail)
+    else:
+        detail = 'Đang tắt tay trong ca. ' if status.get('within') else ''
+        detail += 'Người trực trả lời tay.'
+        if change_label:
+            detail += f' Bot tự bật lúc {change_label}.'
+        summary.update(tone='wait', headline='Bot đang nghỉ — người trực trả lời', detail=detail)
+
+    if inherited:
+        summary['detail'] += ' (Đang theo lịch mặc định của workspace.)'
+    return summary
+
+
+def _set_page_bot_switch(page, enabled, user):
+    metadata = page.metadata if isinstance(page.metadata, dict) else {}
+    metadata['facebook_bot_enabled'] = bool(enabled)
+    metadata['facebook_bot_updated_at'] = timezone.now().isoformat()
+    metadata['facebook_bot_updated_by'] = user.pk
+    page.metadata = metadata
+
+
+@require_http_methods(["POST"])
+@login_required
+def facebook_page_bot_mode(request, page_id):
+    """
+    Chọn chế độ bot cho Page bằng một lần bấm: ``off`` · ``always`` · ``night``.
+
+    Mỗi chế độ đặt cả công tắc lẫn lịch cùng lúc, để không còn trạng thái lưng
+    chừng kiểu "công tắc bật nhưng lịch chặn". Chế độ tự đặt giờ đi qua
+    ``/schedule/`` với ``turn_on_bot``.
+    """
+    page = (
+        _facebook_pages_accessible_to(request.user)
+        .select_related('company')
+        .filter(page_id=str(page_id).strip())
+        .first()
+    )
+    if not page:
+        return JsonResponse({'success': False, 'error': 'Không tìm thấy Facebook Page'}, status=404)
+    if not _user_can_manage_company_channel(request.user, page.company, 'facebook'):
+        return JsonResponse({'success': False, 'error': 'Bạn không có quyền quản lý bot của Page này'}, status=403)
+
+    try:
+        payload = json.loads(request.body or b'{}')
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        payload = {}
+    mode = str((payload if isinstance(payload, dict) else {}).get('mode') or request.POST.get('mode') or '').strip()
+    if mode not in (BOT_MODE_OFF, BOT_MODE_ALWAYS, BOT_MODE_NIGHT):
+        return JsonResponse({'success': False, 'error': 'Chế độ bot không hợp lệ'}, status=400)
+
+    _set_page_bot_switch(page, mode != BOT_MODE_OFF, request.user)
+    metadata = page.metadata
+    if mode == BOT_MODE_ALWAYS:
+        metadata.pop(SCHEDULE_METADATA_KEY, None)
+        metadata[SCHEDULE_IGNORE_WORKSPACE_KEY] = True
+    elif mode == BOT_MODE_NIGHT:
+        schedule = dict(night_shift_schedule())
+        schedule['updated_at'] = timezone.now().isoformat()
+        schedule['updated_by'] = request.user.pk
+        metadata[SCHEDULE_METADATA_KEY] = schedule
+        metadata.pop(SCHEDULE_IGNORE_WORKSPACE_KEY, None)
+    elif not review_feature_enabled():
+        # ``off`` khi lịch là hẹn giờ gạt công tắc: phải dừng lịch, nếu không
+        # 22:00 nó lại tự bật. Giữ các khung giờ để bật lại không phải đặt lại.
+        own = normalize_schedule(metadata.get(SCHEDULE_METADATA_KEY))
+        if own is not None:
+            own['enabled'] = False
+            metadata[SCHEDULE_METADATA_KEY] = own
+        else:
+            metadata[SCHEDULE_IGNORE_WORKSPACE_KEY] = True
+    # ``off`` (chế độ duyệt tin cũ): giữ nguyên lịch, bật lại ca đêm/tự đặt giờ
+    # không phải đặt lại.
+    if mode != BOT_MODE_NIGHT:
+        metadata.pop(SCHEDULE_APPLIED_KEY, None)
+    page.metadata = metadata
+    page.save(update_fields=['metadata', 'updated_at'])
+    if mode == BOT_MODE_NIGHT:
+        # Ca đêm chọn lúc 10:00 sáng thì bot nghỉ ngay, 22:00 tự bật.
+        apply_bot_schedule_to_switch(page, force=True, user=request.user)
+
+    conversations_updated = _resync_page_conversations_to_switches(page)
+    summary = page_bot_mode_summary(page)
+
+    labels = {
+        BOT_MODE_OFF: 'Tắt bot',
+        BOT_MODE_ALWAYS: 'Bot luôn bật',
+        BOT_MODE_NIGHT: 'Bot ca đêm 22:00–08:00',
+    }
+    try:
+        from core.admin_models import log_action
+
+        log_action(
+            user=request.user,
+            action='connection_update',
+            description=f'Chế độ bot Facebook Page: {labels[mode]} — {page.page_name or page.page_id}',
+            company=page.company,
+            target_type='FacebookPage',
+            target_id=page.pk,
+            bot_mode=mode,
+            conversations_updated=conversations_updated,
+        )
+    except Exception:
+        logger.exception('Failed to audit Facebook Page bot mode page_id=%s', page.page_id)
+
+    return JsonResponse({
+        'success': True,
+        'mode': summary['mode'],
+        'summary': summary,
+        'conversations_updated': conversations_updated,
+        'message': f'{labels[mode]}. {summary["headline"]}.',
+    })
 
 
 def _resync_page_conversations_to_switches(page):
@@ -1458,6 +1804,11 @@ def facebook_page_review_toggle(request, page_id):
         return JsonResponse({'success': False, 'error': 'Bạn không có quyền quản lý bot của Page này'}, status=403)
 
     enabled = _is_truthy_flag(request.POST.get('enabled'))
+    if enabled and not review_feature_enabled():
+        return JsonResponse(
+            {'success': False, 'error': 'Tính năng duyệt tin đã tắt trên hệ thống'},
+            status=400,
+        )
     metadata = page.metadata if isinstance(page.metadata, dict) else {}
     metadata['facebook_review_mode'] = enabled
     metadata['facebook_review_mode_updated_at'] = timezone.now().isoformat()
@@ -1540,6 +1891,9 @@ def _parse_schedule_payload(request):
 
 def _store_schedule(holder, schedule, user):
     metadata = holder.metadata if isinstance(holder.metadata, dict) else {}
+    # Đặt hoặc bỏ lịch bằng hộp thoại nghĩa là thôi "Luôn bật": bỏ lịch thì Page
+    # quay về lịch mặc định của workspace như hộp thoại vẫn hứa.
+    metadata.pop(SCHEDULE_IGNORE_WORKSPACE_KEY, None)
     if schedule is None:
         metadata.pop(SCHEDULE_METADATA_KEY, None)
     else:
@@ -1576,7 +1930,22 @@ def facebook_page_schedule_update(request, page_id):
     if error:
         return JsonResponse({'success': False, 'error': error}, status=400)
 
+    # Chọn "Tự đặt giờ" trên thẻ Page: lưu lịch là bật luôn công tắc, để không
+    # còn cảnh đặt giờ xong mà bot vẫn tắt.
+    turn_on_bot = False
+    try:
+        turn_on_bot = _is_truthy_flag(json.loads(request.body or b'{}').get('turn_on_bot'))
+    except (json.JSONDecodeError, UnicodeDecodeError, AttributeError):
+        pass
+    if turn_on_bot and schedule is not None:
+        _set_page_bot_switch(page, True, request.user)
+
     schedule = _store_schedule(page, schedule, request.user)
+    if schedule is not None and schedule.get('enabled'):
+        # Lưu lịch là áp luôn: đang ngoài ca thì tắt, trong ca thì bật.
+        apply_bot_schedule_to_switch(page, force=True, user=request.user)
+    if turn_on_bot and schedule is not None:
+        _resync_page_conversations_to_switches(page)
     status = schedule_status(page=page)
 
     try:
@@ -3197,6 +3566,11 @@ def handle_user_message(page_id, event):
         
         conversation.refresh_from_db()
 
+        # Qua mốc giờ của lịch thì gạt công tắc ngay ở đây, không chờ cron.
+        try:
+            apply_bot_schedule_to_switch(page)
+        except Exception:
+            logger.exception('Failed to apply bot schedule page_id=%s', getattr(page, 'page_id', '-'))
         bot_enabled = _facebook_bot_enabled(page=page, conversation=conversation)
         # Bật duyệt tin thì không bao giờ tự gửi, kể cả khi công tắc bot đang
         # bật: AI vẫn soạn câu, nhưng phải có người bấm mới đi tới khách.

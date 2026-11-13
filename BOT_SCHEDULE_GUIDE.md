@@ -1,16 +1,53 @@
 # Bật bot theo giờ
 
+> **Từ 13/11/2026 tính năng duyệt tin đã tắt** (`DRAFT_REVIEW_ENABLED=false`, mặc
+> định) và lịch đổi nghĩa thành **hẹn giờ gạt công tắc bot**:
+>
+> - Công tắc **bật là bot trả lời, bất kể giờ**; tắt là bot im. Không còn nháp.
+> - Lịch tự **bật** công tắc lúc vào ca và tự **tắt** lúc hết ca (Ca đêm: bật
+>   22:00, tắt 08:00).
+> - Bấm tay ở giữa ("Bật ngay"/"Tắt ngay" trên thẻ Page) thì giữ tới mốc kế tiếp
+>   của lịch. Vd bật tay 14:00 → bot chạy tới 08:00 sáng hôm sau mới tự tắt.
+> - Chọn **Tắt** = dừng cả lịch (giữ khung giờ), 22:00 không tự bật lại.
+> - Lịch được áp khi có tin khách tới, khi mở `/facebook/pages/`, và bởi cron
+>   mỗi phút: `* * * * * docker exec ararbot-asa-web-1 python manage.py apply_bot_schedules`.
+>
+> Mọi chỗ nói "AI soạn nháp chờ duyệt" bên dưới chỉ đúng khi bật lại
+> `DRAFT_REVIEW_ENABLED=true` trong `.env.asa`.
+>
+> Lý do: 10–12/11 admin đặt lịch Ca đêm lúc công tắc đang tắt — lịch cũ không bật
+> công tắc, ban ngày vẫn ra nháp nên không ai để ý, ban đêm bot im hoàn toàn.
+
 Đặt khung giờ bot tự trả lời khách. Ngoài khung giờ đó bot **không tắt**: AI vẫn
 đọc tin và soạn sẵn câu trả lời, nhưng câu đó dừng ở trang **Duyệt tin**
 (`/duyet-tin/`) chờ người trực bấm gửi. Tới giờ mở lại, hội thoại tự quay về
 chạy tự động.
 
-## Đặt lịch ở đâu
+## Cách nhanh nhất: ô "Bot trả lời khách" trên thẻ Page
+
+Mỗi thẻ Page ở `/facebook/pages/` có một ô chọn chế độ, bấm một lần là xong:
+
+| Chế độ | Bot làm gì |
+|---|---|
+| **Tắt** | Không trả lời, không soạn nháp. Người trực trả lời tay. Lịch cũ được giữ lại. |
+| **Luôn bật** | Tự trả lời 24/7, bỏ qua cả lịch mặc định của workspace. |
+| **Ca đêm** | Tự trả lời 22:00 – 08:00 mỗi ngày; ban ngày AI soạn nháp chờ duyệt. |
+| **Tự đặt giờ** | Mở hộp thoại đặt lịch bên dưới; bấm Lưu là bật bot luôn. |
+
+Ngay dưới là dòng trạng thái tô màu theo **thực tế lúc này** (xanh: bot đang trả
+lời · vàng: AI soạn nháp chờ duyệt · xám: tắt · đỏ: cấu hình khiến bot không bao
+giờ tự chạy), kèm giờ đổi ca kế tiếp và thanh 24 giờ của hôm nay.
+
+Màu đỏ "Bot sẽ không tự trả lời nữa" nghĩa là lịch đang bật nhưng không còn khung
+giờ nào phía trước — thường do chỉ đặt khung phát sinh và khung đó đã hết hạn
+(sự cố 09/11/2026). Chọn lại một chế độ để sửa.
+
+## Đặt lịch chi tiết
 
 Vào `/facebook/pages/`:
 
 - **Đặt giờ mặc định** (dải trên cùng): lịch dùng chung cho cả workspace.
-- **Đặt giờ bot** (trên từng thẻ Page): lịch riêng của Page đó.
+- **Tự đặt giờ** (ô chế độ trên từng thẻ Page): lịch riêng của Page đó.
 
 Page có lịch riêng thì lịch riêng thắng, kể cả khi workspace đã có lịch mặc
 định. Bỏ chọn *Giới hạn giờ bot tự trả lời* ở Page sẽ xoá lịch riêng và trả Page
@@ -21,7 +58,7 @@ giờ*, *Đang tắt* hay *Chưa đặt*; rê chuột vào để xem giờ đón
 
 ## Các bước đặt lịch
 
-1. Bấm **Đặt giờ bot** (hoặc **Đặt giờ mặc định**) — hộp thoại mở ra.
+1. Bấm **Tự đặt giờ** trên thẻ Page (hoặc **Đặt giờ mặc định**) — hộp thoại mở ra.
 2. Tích **"Giới hạn giờ bot tự trả lời"**. Chưa tích thì 7 ngày bị ẩn, nghĩa là
    không giới hạn giờ.
 3. Bấm một mẫu ở hàng **Chọn nhanh** để điền sẵn cả tuần:
@@ -56,7 +93,7 @@ Vài kiểu nhập hay dùng:
 Dùng khi cần bot chạy **thêm** vào một ngày cụ thể mà không đụng lịch hằng tuần —
 vd chiều nay người trực bận, cho bot tự trả lời 14:30–22:00.
 
-1. Mở **Đặt giờ bot**, kéo xuống phần **Khung giờ phát sinh**.
+1. Bấm **Tự đặt giờ**, kéo xuống phần **Khung giờ phát sinh**.
 2. Bấm **+ Thêm khung phát sinh** (mặc định: hôm nay, từ nửa giờ tới đến 22:00),
    sửa ngày/giờ nếu cần, ghi lý do (tuỳ chọn).
 3. Bấm **Lưu khung giờ**.

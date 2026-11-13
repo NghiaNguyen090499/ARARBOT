@@ -114,7 +114,9 @@
                     <div class="app-subnav">
                         <a href="/" class="{% if request.path == '/' %}active{% endif %}">Inbox đa kênh</a>
                         <a href="{% url 'operations_queue' %}" class="{% if request.path == '/queue/' %}active{% endif %}">Hàng đợi xử lý</a>
+                        {% if draft_review_enabled %}
                         <a href="{% url 'draft_review' %}" class="{% if request.path == '/duyet-tin/' %}active{% endif %}">Duyệt tin AI</a>
+                        {% endif %}
                     </div>
 
                     {% if fanpage_nav %}

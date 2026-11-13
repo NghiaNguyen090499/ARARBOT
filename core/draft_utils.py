@@ -13,7 +13,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from .bot_schedule import schedule_forces_review
+from .bot_schedule import review_feature_enabled, schedule_forces_review
 from .messaging import deliver_agent_message, facebook_messaging_window_error
 from .models import Conversation, Message, MessageDraft
 from .realtime import sync_broadcast_draft_event
@@ -67,7 +67,12 @@ def review_mode_configured(page=None, conversation=None, company=None):
 
     Giao diện cần hàm này để nút "Bật/Tắt duyệt tin" phản ánh đúng công tắc
     người dùng đã gạt, thay vì nhảy theo giờ trong ngày.
+
+    Tính năng duyệt tin tắt (``DRAFT_REVIEW_ENABLED``) thì cờ cũ còn sót trong
+    metadata cũng không có tác dụng.
     """
+    if not review_feature_enabled():
+        return False
     page_flag = _metadata_flag(
         getattr(page, 'metadata', None),
         ('facebook_review_mode', 'review_mode'),

@@ -1,6 +1,11 @@
 """
 Lịch chạy bot theo giờ.
 
+**Từ 13/11/2026 (``DRAFT_REVIEW_ENABLED`` tắt):** lịch là *hẹn giờ gạt công tắc
+bot*. Vào ca thì tự bật, hết ca thì tự tắt (``facebook_views.
+apply_bot_schedule_to_switch``); bot chạy hay không chỉ do công tắc quyết định,
+bật là chạy bất kể giờ. Phần mô tả "duyệt tin" dưới đây chỉ đúng khi bật lại cờ.
+
 Bot không bị tắt ngoài giờ — nó bị hạ xuống chế độ duyệt tin: AI vẫn đọc tin và
 soạn sẵn câu trả lời, nhưng câu đó dừng ở ``/duyet-tin/`` chờ người trực bấm
 gửi. Sáng hôm sau mở cửa, hội thoại tự quay lại chạy tự động.
@@ -51,6 +56,19 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 
 METADATA_KEY = 'bot_schedule'
+
+# Trạng thái lịch lần gần nhất đã gạt vào công tắc (``{'within': bool, 'at': iso}``).
+# Lịch chỉ gạt công tắc khi trạng thái này đổi — tức là đúng lúc qua mốc giờ —
+# nên người trực bấm tay ở giữa ca thì được giữ tới mốc kế tiếp.
+APPLIED_KEY = 'bot_schedule_applied'
+
+# Page chọn "Luôn bật" phải thật sự chạy 24/7, kể cả khi workspace có lịch mặc
+# định. Không có cờ này thì Page không có lịch riêng sẽ âm thầm thừa hưởng lịch
+# của workspace — đúng cái kiểu "bật rồi mà bot không chạy".
+IGNORE_WORKSPACE_KEY = 'bot_schedule_ignore_workspace'
+
+# Ca đêm: giờ BOT tự trả lời, cả 7 ngày. Ban ngày người trực duyệt tin.
+NIGHT_SHIFT_WINDOW = ('22:00', '08:00')
 
 DAY_KEYS = ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')
 
@@ -262,9 +280,12 @@ def _schedule_from_metadata(metadata):
 
 def resolve_bot_schedule(page=None, conversation=None, company=None):
     """Lịch áp dụng cho hội thoại này: Page đè lên workspace."""
-    page_schedule = _schedule_from_metadata(getattr(page, 'metadata', None))
+    page_metadata = getattr(page, 'metadata', None)
+    page_schedule = _schedule_from_metadata(page_metadata)
     if page_schedule is not None:
         return page_schedule
+    if isinstance(page_metadata, dict) and page_metadata.get(IGNORE_WORKSPACE_KEY):
+        return None
 
     resolved_company = (
         company
@@ -402,6 +423,8 @@ def schedule_status(page=None, conversation=None, company=None, now=None, schedu
             'extra': [],
             'extra_upcoming': 0,
             'next_change_at': None,
+            'next_change_label': '',
+            'stuck': False,
             'label': 'Chưa đặt lịch — bot chạy theo công tắc, không giới hạn giờ.',
         }
 
@@ -417,8 +440,17 @@ def schedule_status(page=None, conversation=None, company=None, now=None, schedu
             'state': 'done' if end <= local_now else ('active' if start <= local_now else 'upcoming'),
         })
 
+    # Lịch bật, đang ngoài giờ và không còn mốc mở cửa nào phía trước: bot sẽ
+    # không bao giờ tự trả lời nữa. Hay gặp nhất khi chỉ đặt khung phát sinh,
+    # khung đó hết hạn và lịch tuần trống — phải báo to, không được im lặng.
+    stuck = enabled and not within and upcoming is None
+
     if not enabled:
         label = 'Lịch đang tắt — bot chạy theo công tắc, không giới hạn giờ.'
+    elif stuck:
+        label = 'Lịch không còn khung giờ nào sắp tới — bot sẽ không tự trả lời nữa.'
+        if review_feature_enabled():
+            label += ' AI chỉ soạn nháp chờ duyệt.'
     elif within:
         label = 'Trong giờ — bot tự trả lời khách.'
         if current_extra:
@@ -427,7 +459,11 @@ def schedule_status(page=None, conversation=None, company=None, now=None, schedu
         if upcoming:
             label += f' Dừng tự trả lời lúc {_format_moment(upcoming[0], now, schedule)}.'
     else:
-        label = 'Ngoài giờ — AI vẫn soạn sẵn câu trả lời, chờ người duyệt rồi mới gửi.'
+        label = (
+            'Ngoài giờ — AI vẫn soạn sẵn câu trả lời, chờ người duyệt rồi mới gửi.'
+            if review_feature_enabled()
+            else 'Ngoài ca bot — lịch đã tắt bot, người trực trả lời tay.'
+        )
         if upcoming:
             label += f' Tự trả lời lại từ {_format_moment(upcoming[0], now, schedule)}.'
 
@@ -440,8 +476,58 @@ def schedule_status(page=None, conversation=None, company=None, now=None, schedu
         'extra': extra_view,
         'extra_upcoming': sum(1 for e in extra_view if e['state'] != 'done'),
         'next_change_at': upcoming[0].isoformat() if upcoming else None,
+        'next_change_label': _format_moment(upcoming[0], now, schedule) if upcoming else '',
+        'stuck': stuck,
         'label': label,
     }
+
+
+def night_shift_schedule(timezone_name=None):
+    """Lịch "Ca đêm" dựng sẵn: bot tự trả lời 22:00–08:00 cả 7 ngày."""
+    return normalize_schedule({
+        'enabled': True,
+        'timezone': timezone_name or settings.TIME_ZONE,
+        'windows': {key: [list(NIGHT_SHIFT_WINDOW)] for key in DAY_KEYS},
+    })
+
+
+def is_night_shift(schedule, now=None):
+    """Lịch có đúng là "Ca đêm" dựng sẵn không (không thêm khung phát sinh nào còn hiệu lực)."""
+    if not schedule or not schedule.get('enabled'):
+        return False
+    night = [list(NIGHT_SHIFT_WINDOW)]
+    if any([list(w) for w in schedule['windows'].get(key, [])] != night for key in DAY_KEYS):
+        return False
+    local = _local_now(schedule, now)
+    return not any(end > local for _entry, _start, end in _extra_intervals(schedule))
+
+
+def day_timeline(schedule, now=None, step_minutes=15):
+    """
+    Các đoạn bot tự trả lời trong ngày hôm nay, để vẽ thanh 24 giờ.
+
+    Trả ``{'segments': [{'left': %, 'width': %}], 'now': %}``. Lấy mẫu theo
+    ``is_within_schedule`` nên khung qua đêm và khung phát sinh tự đúng.
+    """
+    local = _local_now(schedule, now)
+    midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
+    slots = MINUTES_PER_DAY // step_minutes
+    segments = []
+    run_start = None
+    for slot in range(slots + 1):
+        inside = slot < slots and is_within_schedule(
+            schedule, midnight + timedelta(minutes=slot * step_minutes)
+        )
+        if inside and run_start is None:
+            run_start = slot
+        elif not inside and run_start is not None:
+            segments.append({
+                'left': round(run_start * 100 / slots, 2),
+                'width': round((slot - run_start) * 100 / slots, 2),
+            })
+            run_start = None
+    now_pct = (local.hour * 60 + local.minute) * 100 / MINUTES_PER_DAY
+    return {'segments': segments, 'now': round(now_pct, 2)}
 
 
 def _format_moment(moment, now, schedule):
@@ -455,9 +541,42 @@ def _format_moment(moment, now, schedule):
     return f'{clock} {DAY_LABELS[DAY_KEYS[moment.weekday()]]} ({moment.strftime("%d/%m")})'
 
 
+def review_feature_enabled():
+    """Tính năng duyệt tin còn bật không (``settings.DRAFT_REVIEW_ENABLED``)."""
+    return bool(getattr(settings, 'DRAFT_REVIEW_ENABLED', False))
+
+
 def schedule_forces_review(page=None, conversation=None, company=None, now=None):
-    """Ngoài giờ thì trả ``True`` — câu trả lời phải đi qua bước duyệt tin."""
+    """
+    Ngoài giờ thì trả ``True`` — câu trả lời phải đi qua bước duyệt tin.
+
+    Tính năng duyệt tin tắt thì lịch không ép gì lên từng tin nhắn nữa: nó chỉ
+    gạt công tắc bot ở các mốc giờ (``apply_bot_schedule_to_switch``).
+    """
+    if not review_feature_enabled():
+        return False
     schedule = resolve_bot_schedule(page=page, conversation=conversation, company=company)
     if not schedule:
         return False
     return not is_within_schedule(schedule, now)
+
+
+def next_switch_change(schedule, switch_on, now=None):
+    """
+    Mốc kế tiếp lịch sẽ gạt công tắc khác đi so với ``switch_on``: ``(lúc, bật?)``.
+
+    Người trực bật tay giữa ban ngày (lịch Ca đêm) thì mốc 22:00 không đổi gì,
+    mốc thật sự là 08:00 sáng hôm sau tự tắt — nên phải bỏ qua các mốc trùng
+    trạng thái đang có.
+    """
+    if not schedule or not schedule.get('enabled'):
+        return None
+    moment = now or timezone.now()
+    for _ in range(4):
+        upcoming = next_transition(schedule, moment)
+        if upcoming is None:
+            return None
+        if upcoming[1] != bool(switch_on):
+            return upcoming
+        moment = upcoming[0]
+    return None

@@ -19,7 +19,7 @@ from core.facebook_models import FacebookPage
 from core.models import Conversation, Message, MessageDraft
 
 
-@override_settings(FACEBOOK_BOT_ENABLED=True)
+@override_settings(FACEBOOK_BOT_ENABLED=True, DRAFT_REVIEW_ENABLED=True)
 class ReviewModeFlagTests(TestCase):
     def setUp(self):
         self.company = Company.objects.create(name='IRCVN', code='IRC-REVIEW', slug='irc-review')
@@ -99,7 +99,7 @@ class ReviewModeFlagTests(TestCase):
         self.assertEqual(self.page.page_access_token, 'connected-token')
 
 
-@override_settings(FACEBOOK_BOT_ENABLED=True)
+@override_settings(FACEBOOK_BOT_ENABLED=True, DRAFT_REVIEW_ENABLED=True)
 class ReviewModeWebhookTests(TestCase):
     """Khách nhắn tới Page đã bật duyệt tin thì phải có nháp, không có tin gửi đi."""
 

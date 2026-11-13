@@ -11,6 +11,7 @@ urlpatterns = [
     path('messages/', facebook_views.facebook_messages, name='facebook_messages'),
     # Pages Management - Trang quản lý Facebook Pages
     path('pages/', facebook_views.facebook_pages_manage, name='facebook_pages_manage'),
+    path('pages/<str:page_id>/bot-mode/', facebook_views.facebook_page_bot_mode, name='page_bot_mode'),
     path('pages/<str:page_id>/bot-toggle/', facebook_views.facebook_page_bot_toggle, name='page_bot_toggle'),
     path('pages/<str:page_id>/review-toggle/', facebook_views.facebook_page_review_toggle, name='page_review_toggle'),
     path('pages/schedule/', facebook_views.facebook_workspace_schedule_update, name='workspace_schedule_update'),

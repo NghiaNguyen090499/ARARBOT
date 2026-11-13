@@ -5,7 +5,7 @@
 {% block topbar_title %}Kênh Facebook{% endblock %}
 
 {% block extra_css %}
-<link rel="stylesheet" href="{% static 'css/facebook-pages.css' %}?v=20261006-extra1">
+<link rel="stylesheet" href="{% static 'css/facebook-pages.css' %}?v=20261110-botmode">
 {% endblock %}
 
 {% block content %}
@@ -126,43 +126,75 @@
                     </div>
                     {% endif %}
 
+                    {% with bm=page.ui_bot_mode %}
+                    <section class="bot-mode bot-mode--{{ bm.tone }}" aria-labelledby="bot-mode-title-{{ page.page_id }}">
+                        <div class="bot-mode__title" id="bot-mode-title-{{ page.page_id }}">Bot trả lời khách</div>
+                        <div class="bot-mode__options" role="radiogroup" aria-labelledby="bot-mode-title-{{ page.page_id }}">
+                            <button type="button" role="radio" class="bot-mode__opt{% if bm.mode == 'off' %} is-active{% endif %}"
+                                aria-checked="{% if bm.mode == 'off' %}true{% else %}false{% endif %}"
+                                onclick="setBotMode('{{ page.page_id }}', 'off', this)">
+                                <span class="bot-mode__opt-name">Tắt</span>
+                                <span class="bot-mode__opt-sub">Người trực trả lời tay</span>
+                            </button>
+                            <button type="button" role="radio" class="bot-mode__opt{% if bm.mode == 'always' %} is-active{% endif %}"
+                                aria-checked="{% if bm.mode == 'always' %}true{% else %}false{% endif %}"
+                                onclick="setBotMode('{{ page.page_id }}', 'always', this)">
+                                <span class="bot-mode__opt-name">Luôn bật</span>
+                                <span class="bot-mode__opt-sub">Bot tự trả lời 24/7</span>
+                            </button>
+                            <button type="button" role="radio" class="bot-mode__opt{% if bm.mode == 'night' %} is-active{% endif %}"
+                                aria-checked="{% if bm.mode == 'night' %}true{% else %}false{% endif %}"
+                                onclick="setBotMode('{{ page.page_id }}', 'night', this)">
+                                <span class="bot-mode__opt-name">Ca đêm</span>
+                                <span class="bot-mode__opt-sub">Bot trực 22:00 – 08:00</span>
+                            </button>
+                            <button type="button" role="radio" class="bot-mode__opt{% if bm.mode == 'custom' %} is-active{% endif %}"
+                                aria-checked="{% if bm.mode == 'custom' %}true{% else %}false{% endif %}"
+                                onclick="openPageSchedule('{{ page.page_id }}', '{{ page.page_name|escapejs }}', true)">
+                                <span class="bot-mode__opt-name">Tự đặt giờ</span>
+                                <span class="bot-mode__opt-sub">{% if bm.mode == 'custom' %}Bấm để sửa lịch{% else %}Chọn giờ bot trực…{% endif %}</span>
+                            </button>
+                        </div>
+                        <div class="bot-mode__status" id="bot-status-{{ page.page_id }}" role="status">
+                            <span class="bot-mode__dot" aria-hidden="true"></span>
+                            <div>
+                                <div class="bot-mode__headline">{{ bm.headline }}{% if page.ui_schedule.extra_upcoming and bm.mode != 'off' %} <span class="schedule-extra-badge">+{{ page.ui_schedule.extra_upcoming }} phát sinh</span>{% endif %}</div>
+                                <div class="bot-mode__detail">{{ bm.detail }}</div>
+                            </div>
+                            {% if not draft_review_enabled and bm.mode == 'night' or not draft_review_enabled and bm.mode == 'custom' %}
+                            <button type="button" class="btn {% if bm.switch %}btn-secondary{% else %}btn-primary{% endif %} bot-mode__now-btn"
+                                onclick="setBotSwitchNow('{{ page.page_id }}', {{ bm.switch|yesno:'false,true' }}, this)">
+                                {% if bm.switch %}Tắt ngay{% else %}Bật ngay{% endif %}
+                            </button>
+                            {% endif %}
+                        </div>
+                        {% if bm.timeline %}
+                        <div class="bot-mode__timeline" aria-label="Giờ bot tự trả lời hôm nay">
+                            <div class="bot-mode__bar">
+                                {% for seg in bm.timeline.segments %}<span class="bot-mode__seg" style="left: {{ seg.left|stringformat:'s' }}%; width: {{ seg.width|stringformat:'s' }}%"></span>{% endfor %}
+                                <span class="bot-mode__now" style="left: {{ bm.timeline.now|stringformat:'s' }}%" title="Bây giờ"></span>
+                            </div>
+                            <div class="bot-mode__ticks" aria-hidden="true"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></div>
+                            <div class="bot-mode__legend"><span class="bot-mode__key bot-mode__key--bot"></span>Bot tự trả lời <span class="bot-mode__key bot-mode__key--human"></span>Người trực{% if draft_review_enabled %} (AI soạn nháp){% else %} trả lời tay{% endif %}</div>
+                        </div>
+                        {% endif %}
+                    </section>
+                    {% endwith %}
+
                     <!-- Info Grid -->
                     <div class="info-grid">
                         <div class="info-item">
                             <div class="info-label">Trạng thái</div>
                             <div class="info-value">{{ page.get_status_display }}</div>
                         </div>
-                        <div class="info-item">
-                            <div class="info-label">Bot tự động</div>
-                            <div class="info-value" id="bot-status-{{ page.page_id }}">
-                                {% if page.ui_bot_enabled %}Đang bật
-                                {% elif not page.ui_bot_switch %}Đang tắt
-                                {% elif page.ui_review_switch %}Bật · chờ duyệt
-                                {% else %}Bật · ngoài giờ, chờ duyệt{% endif %}
-                            </div>
-                        </div>
-                        <div class="info-item">
-                            <div class="info-label">Khung giờ bot</div>
-                            <div class="info-value" id="schedule-status-{{ page.page_id }}"
-                                title="{{ page.ui_schedule.label }}">
-                                {% if not page.ui_schedule.configured %}
-                                <span class="schedule-pill off">Chưa đặt</span>
-                                {% elif not page.ui_schedule.enabled %}
-                                <span class="schedule-pill off">Đang tắt</span>
-                                {% elif page.ui_schedule.within %}
-                                <span class="schedule-pill open">Trong giờ</span>
-                                {% else %}
-                                <span class="schedule-pill closed">Ngoài giờ</span>
-                                {% endif %}
-                                {% if page.ui_schedule.extra_upcoming %}<span class="schedule-extra-badge">+{{ page.ui_schedule.extra_upcoming }} phát sinh</span>{% endif %}
-                            </div>
-                        </div>
+                        {% if draft_review_enabled %}
                         <div class="info-item">
                             <div class="info-label">Duyệt tin trước khi gửi</div>
                             <div class="info-value" id="review-status-{{ page.page_id }}">
                                 {% if page.ui_review_mode %}Đang bật{% else %}Đang tắt{% endif %}
                             </div>
                         </div>
+                        {% endif %}
                         <div class="info-item">
                             <div class="info-label">Token hết hạn</div>
                             <div class="info-value">
@@ -202,20 +234,13 @@
                             id="refresh-{{ page.page_id }}">
                             Refresh token
                         </button>
-                        <button onclick="togglePageBot('{{ page.page_id }}', {{ page.ui_bot_switch|yesno:'false,true' }})"
-                            class="btn {% if page.ui_bot_switch %}btn-danger{% else %}btn-secondary{% endif %}"
-                            id="bot-toggle-{{ page.page_id }}">
-                            {% if page.ui_bot_switch %}Tắt bot{% else %}Bật bot{% endif %}
-                        </button>
+                        {% if draft_review_enabled %}
                         <button onclick="togglePageReview('{{ page.page_id }}', {{ page.ui_review_switch|yesno:'false,true' }})"
                             class="btn {% if page.ui_review_switch %}btn-danger{% else %}btn-secondary{% endif %}"
                             id="review-toggle-{{ page.page_id }}">
                             {% if page.ui_review_switch %}Tắt duyệt tin{% else %}Bật duyệt tin{% endif %}
                         </button>
-                        <button onclick="openPageSchedule('{{ page.page_id }}', '{{ page.page_name|escapejs }}')"
-                            class="btn btn-secondary" id="schedule-btn-{{ page.page_id }}">
-                            Đặt giờ bot
-                        </button>
+                        {% endif %}
                     </div>
                 </div>
                 {% with schedule_dom_id="schedule-page-"|add:page.page_id %}
@@ -240,8 +265,12 @@
         <div class="schedule-modal__panel" role="dialog" aria-modal="true" aria-labelledby="scheduleModalTitle">
             <div class="schedule-modal__title" id="scheduleModalTitle">Khung giờ bot tự trả lời</div>
             <p class="schedule-modal__hint">
+                {% if draft_review_enabled %}
                 Ngoài khung giờ này bot không im lặng: AI vẫn đọc tin và soạn sẵn câu trả lời,
                 nhưng câu đó nằm ở trang <strong>Duyệt tin</strong> chờ người trực bấm gửi.
+                {% else %}
+                Ngoài khung giờ này bot không trả lời: người trực trả lời khách bằng tay.
+                {% endif %}
                 Tới giờ mở lại, hội thoại tự quay về chế độ bot tự trả lời.
             </p>
             <div class="schedule-presets">
@@ -321,6 +350,10 @@
         // Lịch chỉ chặn đường gửi thẳng: ngoài giờ, câu trả lời của AI rơi vào
         // hàng chờ duyệt thay vì đi tới khách. Vì vậy "tắt lịch" ở đây nghĩa là
         // gỡ giới hạn giờ, không phải tắt bot.
+        // Tắt tính năng duyệt tin thì ngoài giờ bot im hẳn, không có hàng chờ duyệt.
+        const REVIEW_ON = {{ draft_review_enabled|yesno:"true,false" }};
+        const OFF_HOURS = REVIEW_ON ? 'vào hàng chờ duyệt' : 'người trực trả lời tay';
+
         const SCHEDULE_DAYS = [
             ['mon', 'Thứ Hai'],
             ['tue', 'Thứ Ba'],
@@ -336,19 +369,19 @@
         const SCHEDULE_PRESETS = [
             {
                 label: 'Ca đêm 22:00 – 08:00',
-                hint: 'Đêm bot tự trả lời, ban ngày người trực duyệt tin.',
+                hint: REVIEW_ON ? 'Đêm bot tự trả lời, ban ngày người trực duyệt tin.' : 'Đêm bot tự trả lời, ban ngày người trực trả lời tay.',
                 windows: [['22:00', '08:00']],
                 days: 'all',
             },
             {
                 label: 'Giờ hành chính 08:00 – 17:30',
-                hint: 'Thứ Hai đến Thứ Sáu, cuối tuần vào hàng chờ duyệt.',
+                hint: `Thứ Hai đến Thứ Sáu, cuối tuần ${OFF_HOURS}.`,
                 windows: [['08:00', '17:30']],
                 days: 'weekday',
             },
             {
                 label: 'Nghỉ trưa 08:00–12:00, 13:30–17:30',
-                hint: 'Thứ Hai đến Thứ Bảy, trưa và tối vào hàng chờ duyệt.',
+                hint: `Thứ Hai đến Thứ Bảy, trưa và tối ${OFF_HOURS}.`,
                 windows: [['08:00', '12:00'], ['13:30', '17:30']],
                 days: 'monsat',
             },
@@ -473,7 +506,7 @@
 
                 const empty = document.createElement('div');
                 empty.className = 'schedule-empty';
-                empty.textContent = 'Nghỉ cả ngày — tin nhắn vào hàng chờ duyệt.';
+                empty.textContent = `Nghỉ cả ngày — ${OFF_HOURS}.`;
                 empty.hidden = ranges.querySelector('.schedule-range') !== null;
 
                 const add = document.createElement('button');
@@ -581,9 +614,15 @@
         function closeScheduleModal() {
             document.getElementById('scheduleModal').hidden = true;
             scheduleTarget = null;
+            scheduleTurnOnBot = false;
         }
 
-        function openPageSchedule(pageId, pageName) {
+        // Mở từ ô "Tự đặt giờ": lưu lịch là bật luôn bot, không bắt người dùng
+        // nhớ thêm bước gạt công tắc.
+        let scheduleTurnOnBot = false;
+
+        function openPageSchedule(pageId, pageName, turnOnBot) {
+            scheduleTurnOnBot = Boolean(turnOnBot);
             openScheduleModal(
                 `/facebook/pages/${encodeURIComponent(pageId)}/schedule/`,
                 `Khung giờ bot — ${pageName || pageId}`,
@@ -639,7 +678,11 @@
                 showToast('Chưa có khung giờ nào. Thêm ít nhất một khung, hoặc bấm "Bỏ giới hạn giờ".', 'error');
                 return;
             }
-            return postSchedule({enabled: true, windows, extra: extra.entries}, document.getElementById('scheduleSaveBtn'));
+            const payload = {enabled: true, windows, extra: extra.entries};
+            if (scheduleTurnOnBot) {
+                payload.turn_on_bot = true;
+            }
+            return postSchedule(payload, document.getElementById('scheduleSaveBtn'));
         }
 
         function clearSchedule() {
@@ -678,33 +721,70 @@
             });
         });
 
-        async function togglePageBot(pageId, enabled) {
-            const btn = document.getElementById(`bot-toggle-${pageId}`);
-            const actionLabel = enabled ? 'bật' : 'tắt';
-            const prompt = `${actionLabel.charAt(0).toUpperCase() + actionLabel.slice(1)} bot cho Page này? Kết nối Facebook sẽ được giữ nguyên.`;
-            if (!window.confirm(prompt)) {
+        const BOT_MODE_CONFIRM = {
+            off: 'Tắt bot cho Page này? Khách nhắn tới sẽ chỉ được người trực trả lời tay' + (REVIEW_ON ? ', AI không soạn nháp.' : '.'),
+            always: 'Bật bot 24/7? Bot sẽ tự trả lời khách cả ngày lẫn đêm.',
+            night: REVIEW_ON
+                ? 'Chuyển sang Ca đêm? Bot tự trả lời 22:00 – 08:00 mỗi ngày; ban ngày AI soạn nháp để người trực duyệt.'
+                : 'Chuyển sang Ca đêm? Bot tự bật lúc 22:00 và tự tắt lúc 08:00 mỗi ngày. Ban ngày vẫn bấm "Bật ngay" được khi cần.',
+        };
+
+        // Bật/tắt tay khi Page đang theo lịch: giữ tới mốc kế tiếp của lịch.
+        async function setBotSwitchNow(pageId, enabled, btn) {
+            const question = enabled
+                ? 'Bật bot ngay bây giờ? Bot tự trả lời khách tới mốc tự tắt kế tiếp của lịch.'
+                : 'Tắt bot ngay bây giờ? Người trực trả lời tay tới mốc tự bật kế tiếp của lịch.';
+            if (!window.confirm(question)) {
                 return;
             }
-            setButtonLoading(btn, true);
+            btn.disabled = true;
             try {
-                const body = new URLSearchParams({enabled: String(enabled)});
+                const body = new URLSearchParams({enabled: enabled ? 'true' : 'false'});
                 const response = await fetch(`/facebook/pages/${encodeURIComponent(pageId)}/bot-toggle/`, {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
-                        'X-CSRFToken': csrfToken,
-                    },
+                    headers: {'X-CSRFToken': csrfToken},
                     body,
                 });
                 const data = await response.json();
                 if (!response.ok || !data.success) {
-                    throw new Error(data.error || 'Không cập nhật được trạng thái bot');
+                    throw new Error(data.error || 'Không đổi được công tắc bot');
+                }
+                window.location.reload();
+            } catch (error) {
+                showToast(error.message || 'Không đổi được công tắc bot', 'error');
+                btn.disabled = false;
+            }
+        }
+
+        async function setBotMode(pageId, mode, btn) {
+            if (btn.classList.contains('is-active')) {
+                return;
+            }
+            if (!window.confirm(BOT_MODE_CONFIRM[mode])) {
+                return;
+            }
+            const group = btn.closest('.bot-mode__options');
+            group.querySelectorAll('button').forEach((node) => { node.disabled = true; });
+            btn.classList.add('is-loading');
+            try {
+                const response = await fetch(`/facebook/pages/${encodeURIComponent(pageId)}/bot-mode/`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': csrfToken,
+                    },
+                    body: JSON.stringify({mode}),
+                });
+                const data = await response.json();
+                if (!response.ok || !data.success) {
+                    throw new Error(data.error || 'Không đổi được chế độ bot');
                 }
                 showToast(data.message, 'success');
                 window.location.reload();
             } catch (error) {
-                showToast(error.message || 'Không cập nhật được trạng thái bot', 'error');
-                setButtonLoading(btn, false);
+                showToast(error.message || 'Không đổi được chế độ bot', 'error');
+                group.querySelectorAll('button').forEach((node) => { node.disabled = false; });
+                btn.classList.remove('is-loading');
             }
         }
 

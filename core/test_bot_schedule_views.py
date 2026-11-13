@@ -14,9 +14,14 @@ from django.contrib.auth.models import User
 from django.test import Client, SimpleTestCase, TestCase, override_settings
 
 from core.admin_models import Company, UserRole
-from core.bot_schedule import normalize_schedule
+from core.bot_schedule import (
+    is_night_shift,
+    night_shift_schedule,
+    normalize_schedule,
+    resolve_bot_schedule,
+)
 from core.facebook_models import FacebookPage
-from core.facebook_views import _sync_conversation_mode_to_bot_switch
+from core.facebook_views import _sync_conversation_mode_to_bot_switch, page_bot_mode_summary
 from core.models import Conversation
 
 SAIGON = ZoneInfo('Asia/Ho_Chi_Minh')
@@ -240,7 +245,7 @@ class ScheduleEndpointTests(TestCase):
         self.assertIn(response.status_code, (302, 401, 403))
 
 
-@override_settings(FACEBOOK_BOT_ENABLED=True, DRAFT_REVIEW_MODE_DEFAULT=False)
+@override_settings(FACEBOOK_BOT_ENABLED=True, DRAFT_REVIEW_ENABLED=True, DRAFT_REVIEW_MODE_DEFAULT=False)
 class SwitchResyncsConversationsTests(TestCase):
     """
     Bật bot lại phải kéo hội thoại cũ về chế độ bot.
@@ -393,40 +398,211 @@ class ExtraWindowEndpointTests(TestCase):
         self.assertContains(response, '"extra"')
 
 
-class BotToggleFollowsSwitchTests(TestCase):
-    """Ngoài giờ bot, nút Bật/Tắt bot vẫn phải phản ánh công tắc người dùng đã gạt."""
+class BotModeCardTests(TestCase):
+    """
+    Thẻ Page gộp công tắc + lịch + duyệt tin thành một ô chọn chế độ.
+
+    Sự cố 09/11/2026: công tắc bật, lịch chỉ còn một khung phát sinh đã hết hạn,
+    bot im suốt đêm mà thẻ vẫn ghi "Bật". Câu trạng thái phải nói thẳng điều đó.
+    """
 
     setUp = ScheduleEndpointTests.setUp
 
-    def _page_list_at(self, moment):
-        self.page.metadata = {'bot_schedule': normalize_schedule(OFFICE_HOURS)}
+    def _summary_at(self, moment, metadata):
+        self.page.metadata = metadata
+        self.page.save(update_fields=['metadata'])
+        return page_bot_mode_summary(self.page, now=moment)
+
+    def _page_list_at(self, moment, metadata):
+        self.page.metadata = metadata
         self.page.save(update_fields=['metadata'])
         with patch('django.utils.timezone.now', return_value=moment):
             return self.client.get('/facebook/pages/')
 
-    def test_outside_hours_the_button_still_offers_to_turn_the_bot_off(self):
-        sunday_noon = datetime(2026, 10, 25, 12, 0, tzinfo=SAIGON)
+    @override_settings(DRAFT_REVIEW_ENABLED=True)
+    def test_expired_extra_only_schedule_is_flagged_as_never_running(self):
+        summary = self._summary_at(
+            datetime(2026, 11, 9, 23, 0, tzinfo=SAIGON),
+            {
+                'facebook_bot_enabled': True,
+                'bot_schedule': {
+                    'enabled': True,
+                    'timezone': 'Asia/Ho_Chi_Minh',
+                    'windows': {day: [] for day in ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')},
+                    'extra': [{'date': '2026-11-01', 'start': '15:16', 'end': '09:00'}],
+                },
+            },
+        )
 
-        response = self._page_list_at(sunday_noon)
+        self.assertEqual(summary['tone'], 'alert')
+        self.assertEqual(summary['headline'], 'Bot sẽ không tự trả lời nữa')
 
-        self.assertContains(response, f"togglePageBot('{self.page.page_id}', false)")
-        self.assertContains(response, 'Tắt bot')
-        self.assertContains(response, 'Bật · ngoài giờ, chờ duyệt')
+    def test_night_shift_at_night_answers_and_says_when_it_stops(self):
+        summary = self._summary_at(
+            datetime(2026, 11, 9, 23, 0, tzinfo=SAIGON),
+            {'facebook_bot_enabled': True, 'bot_schedule': night_shift_schedule()},
+        )
 
-    def test_inside_hours_the_status_reads_plainly_on(self):
-        monday_morning = datetime(2026, 10, 26, 9, 0, tzinfo=SAIGON)
+        self.assertEqual(summary['mode'], 'night')
+        self.assertEqual(summary['tone'], 'on')
+        self.assertIn('08:00 ngày mai', summary['detail'])
 
-        response = self._page_list_at(monday_morning)
+    @override_settings(DRAFT_REVIEW_ENABLED=True)
+    def test_night_shift_by_day_says_when_the_bot_comes_back(self):
+        summary = self._summary_at(
+            datetime(2026, 11, 10, 12, 0, tzinfo=SAIGON),
+            {'facebook_bot_enabled': True, 'bot_schedule': night_shift_schedule()},
+        )
 
-        self.assertContains(response, f"togglePageBot('{self.page.page_id}', false)")
-        self.assertNotContains(response, 'chờ duyệt</div>')
-        self.assertNotContains(response, 'ngoài giờ, chờ duyệt')
+        self.assertEqual(summary['mode'], 'night')
+        self.assertEqual(summary['tone'], 'wait')
+        self.assertIn('22:00 hôm nay', summary['detail'])
+        # Thanh 24 giờ: 00:00–08:00 và 22:00–24:00.
+        self.assertEqual(
+            summary['timeline']['segments'],
+            [{'left': 0.0, 'width': 33.33}, {'left': 91.67, 'width': 8.33}],
+        )
 
-    def test_switched_off_bot_offers_to_turn_it_on(self):
-        self.page.metadata = {'facebook_bot_enabled': False}
+    @override_settings(DRAFT_REVIEW_ENABLED=True)
+    def test_switch_off_wins_over_any_schedule(self):
+        summary = self._summary_at(
+            datetime(2026, 11, 9, 23, 0, tzinfo=SAIGON),
+            {'facebook_bot_enabled': False, 'bot_schedule': night_shift_schedule()},
+        )
+
+        self.assertEqual(summary['mode'], 'off')
+        self.assertEqual(summary['tone'], 'off')
+        self.assertIsNone(summary['timeline'])
+
+    @override_settings(DRAFT_REVIEW_ENABLED=True)
+    def test_review_mode_is_called_out_even_when_always_on(self):
+        summary = self._summary_at(
+            datetime(2026, 11, 9, 23, 0, tzinfo=SAIGON),
+            {'facebook_bot_enabled': True, 'facebook_review_mode': True},
+        )
+
+        self.assertEqual(summary['mode'], 'always')
+        self.assertEqual(summary['tone'], 'wait')
+
+    def test_office_hours_count_as_custom(self):
+        summary = self._summary_at(
+            datetime(2026, 10, 26, 9, 0, tzinfo=SAIGON),
+            {'facebook_bot_enabled': True, 'bot_schedule': normalize_schedule(OFFICE_HOURS)},
+        )
+
+        self.assertEqual(summary['mode'], 'custom')
+        self.assertEqual(summary['tone'], 'on')
+
+    @override_settings(DRAFT_REVIEW_ENABLED=True)
+    def test_page_list_renders_the_mode_picker(self):
+        response = self._page_list_at(
+            datetime(2026, 11, 10, 12, 0, tzinfo=SAIGON),
+            {'facebook_bot_enabled': True, 'bot_schedule': night_shift_schedule()},
+        )
+
+        self.assertContains(response, 'bot-mode bot-mode--wait')
+        self.assertContains(response, f"setBotMode('{self.page.page_id}', 'night', this)")
+        self.assertContains(response, 'Ngoài ca bot — người trực trả lời')
+        self.assertContains(response, 'bot-mode__seg')
+        self.assertNotContains(response, 'togglePageBot(')
+
+
+class BotModeEndpointTests(TestCase):
+    setUp = SwitchResyncsConversationsTests.setUp
+    make_conversation = SwitchResyncsConversationsTests.make_conversation
+
+    def post_mode(self, mode):
+        return self.client.post(
+            f'/facebook/pages/{self.page.page_id}/bot-mode/',
+            data=json.dumps({'mode': mode}),
+            content_type='application/json',
+        )
+
+    @override_settings(DRAFT_REVIEW_ENABLED=True)
+    def test_night_turns_the_bot_on_with_a_night_schedule(self):
+        waiting = self.make_conversation('facebook:khach-dem')
+
+        response = self.post_mode('night')
+
+        self.assertEqual(response.status_code, 200)
+        self.page.refresh_from_db()
+        self.assertTrue(self.page.metadata['facebook_bot_enabled'])
+        self.assertTrue(is_night_shift(self.page.metadata['bot_schedule']))
+        waiting.refresh_from_db()
+        self.assertEqual(waiting.mode, 'bot')
+
+    def test_always_ignores_a_workspace_default_schedule(self):
+        self.company.metadata = {'bot_schedule': normalize_schedule(OFFICE_HOURS)}
+        self.company.save(update_fields=['metadata'])
+        self.page.metadata = {'facebook_bot_enabled': False, 'bot_schedule': night_shift_schedule()}
         self.page.save(update_fields=['metadata'])
 
-        response = self.client.get('/facebook/pages/')
+        response = self.post_mode('always')
 
-        self.assertContains(response, f"togglePageBot('{self.page.page_id}', true)")
-        self.assertContains(response, 'Bật bot')
+        self.assertEqual(response.status_code, 200)
+        self.page.refresh_from_db()
+        self.assertTrue(self.page.metadata['facebook_bot_enabled'])
+        self.assertNotIn('bot_schedule', self.page.metadata)
+        self.assertIsNone(resolve_bot_schedule(page=self.page))
+        self.assertEqual(response.json()['mode'], 'always')
+
+    def test_off_keeps_the_schedule_for_later(self):
+        self.page.metadata = {'facebook_bot_enabled': True, 'bot_schedule': night_shift_schedule()}
+        self.page.save(update_fields=['metadata'])
+        live = self.make_conversation('facebook:dang-bot', mode='bot')
+
+        response = self.post_mode('off')
+
+        self.assertEqual(response.status_code, 200)
+        self.page.refresh_from_db()
+        self.assertFalse(self.page.metadata['facebook_bot_enabled'])
+        self.assertIn('bot_schedule', self.page.metadata)
+        live.refresh_from_db()
+        self.assertEqual(live.mode, 'human')
+
+    def test_unknown_mode_is_rejected(self):
+        response = self.post_mode('turbo')
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_outsider_cannot_change_the_mode(self):
+        other = User.objects.create_user(username='nguoi-ngoai', password='mat-khau-rat-dai-000')
+        other_company = Company.objects.create(name='Khác', code='khac2', slug='khac2')
+        UserRole.objects.create(user=other, company=other_company, role='admin')
+        self.client.force_login(other)
+
+        response = self.post_mode('always')
+
+        self.assertIn(response.status_code, (403, 404))
+        self.page.refresh_from_db()
+        self.assertFalse(self.page.metadata['facebook_bot_enabled'])
+
+    @override_settings(DRAFT_REVIEW_ENABLED=True)
+    def test_custom_schedule_with_turn_on_bot_enables_the_switch(self):
+        self.page.metadata = {'facebook_bot_enabled': False, 'bot_schedule_ignore_workspace': True}
+        self.page.save(update_fields=['metadata'])
+
+        response = self.client.post(
+            f'/facebook/pages/{self.page.page_id}/schedule/',
+            data=json.dumps({
+                'enabled': True,
+                'windows': {'mon': [['08:00', '17:30']]},
+                'turn_on_bot': True,
+            }),
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.page.refresh_from_db()
+        self.assertTrue(self.page.metadata['facebook_bot_enabled'])
+        self.assertNotIn('bot_schedule_ignore_workspace', self.page.metadata)
+
+    def test_schedule_without_turn_on_bot_leaves_the_switch_alone(self):
+        self.client.post(
+            f'/facebook/pages/{self.page.page_id}/schedule/',
+            data=json.dumps({'enabled': True, 'windows': {'mon': [['08:00', '17:30']]}}),
+            content_type='application/json',
+        )
+
+        self.page.refresh_from_db()
+        self.assertFalse(self.page.metadata['facebook_bot_enabled'])

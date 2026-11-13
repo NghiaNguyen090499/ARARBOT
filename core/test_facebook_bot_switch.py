@@ -192,8 +192,9 @@ class FacebookBotScopedManagementTests(TestCase):
         response = self.client.get('/facebook/pages/')
 
         self.assertEqual(response.status_code, 200)
-        self.assertContains(response, 'Bot tự động')
-        self.assertContains(response, 'Đang tắt')
+        self.assertContains(response, 'Bot trả lời khách')
+        self.assertContains(response, 'bot-mode bot-mode--off')
+        self.assertContains(response, 'Bot đang tắt')
 
     def test_customer_context_falls_back_to_facebook_profile_name(self):
         self.conversation.metadata = {

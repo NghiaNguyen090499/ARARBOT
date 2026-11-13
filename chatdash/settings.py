@@ -268,6 +268,7 @@ TEMPLATES = [
                 "core.context_processors.seo",
                 "core.context_processors.workspace",
                 "core.context_processors.llm_health",
+                "core.context_processors.draft_review",
             ],
         },
     },
@@ -505,9 +506,17 @@ FACEBOOK_WEBHOOK_VERIFY_TOKEN = os.getenv("FACEBOOK_WEBHOOK_VERIFY_TOKEN", "")
 # storage and manual agent replies keep working when this is disabled.
 FACEBOOK_BOT_ENABLED = env_bool("FACEBOOK_BOT_ENABLED", default=True)
 
+# Công tắc tổng của tính năng duyệt tin. Tắt (mặc định) thì không còn đường nào
+# dẫn câu AI vào /duyet-tin/: bot hoặc gửi thẳng, hoặc im. Lịch giờ bot vẫn có
+# hiệu lực nhưng đổi nghĩa — ngoài giờ bot im hẳn, người trực trả lời tay, thay
+# vì AI soạn nháp chờ duyệt. Đã tắt từ 2026-11-13: lịch + duyệt tin chồng lên
+# công tắc bot khiến bot im cả đêm mà không ai nhận ra.
+DRAFT_REVIEW_ENABLED = env_bool("DRAFT_REVIEW_ENABLED", default=False)
+
 # Chế độ duyệt tin: AI vẫn soạn câu trả lời nhưng dừng ở /duyet-tin/ chờ người
 # bấm gửi. Mặc định tắt vì nó gắn tốc độ trả lời khách vào việc có người trực;
 # bật theo từng Page ở /facebook/pages/, hoặc bật cả hệ thống bằng cờ này.
+# Chỉ có tác dụng khi DRAFT_REVIEW_ENABLED bật.
 DRAFT_REVIEW_MODE_DEFAULT = env_bool("DRAFT_REVIEW_MODE_DEFAULT", default=False)
 # Nháp để quá lâu thì ngữ cảnh đã đổi; quá hạn sẽ bị chặn gửi thay vì gửi mù.
 DRAFT_REVIEW_EXPIRY_MINUTES = int(os.getenv("DRAFT_REVIEW_EXPIRY_MINUTES", "30"))

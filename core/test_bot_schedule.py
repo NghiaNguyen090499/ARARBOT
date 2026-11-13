@@ -165,6 +165,7 @@ class NextTransitionTests(SimpleTestCase):
         self.assertIsNone(next_transition(None, at(2026, 9, 21, 9)))
 
 
+@override_settings(DRAFT_REVIEW_ENABLED=True)
 class ScheduleResolutionTests(SimpleTestCase):
     def test_page_schedule_overrides_workspace(self):
         company = Mock(metadata={'bot_schedule': office_hours()})
@@ -196,6 +197,7 @@ class ScheduleResolutionTests(SimpleTestCase):
         self.assertFalse(schedule_forces_review(page=page, now=at(2026, 9, 21, 3)))
 
 
+@override_settings(DRAFT_REVIEW_ENABLED=True)
 class ScheduleStatusTests(SimpleTestCase):
     def test_unconfigured_status_reads_as_no_limit(self):
         status = schedule_status(page=Mock(company=None, metadata={}))
@@ -216,7 +218,7 @@ class ScheduleStatusTests(SimpleTestCase):
         self.assertIn('duyệt', status['label'])
 
 
-@override_settings(DRAFT_REVIEW_MODE_DEFAULT=False)
+@override_settings(DRAFT_REVIEW_ENABLED=True, DRAFT_REVIEW_MODE_DEFAULT=False)
 class ReviewModeFollowsScheduleTests(SimpleTestCase):
     def setUp(self):
         self.page = Mock(company=None, metadata={'bot_schedule': office_hours()})

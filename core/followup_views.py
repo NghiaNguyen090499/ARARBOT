@@ -28,6 +28,7 @@ from .followup import (
     cancel_for_session,
     compute_due_at,
     in_send_window,
+    is_closing_ack,
     latest_inbound,
     page_for_conversation,
     page_settings,
@@ -36,6 +37,7 @@ from .followup import (
     save_page_settings,
     send_follow_up,
     set_opt_out,
+    trailing_inbound,
 )
 from .models import Conversation, FollowUp
 
@@ -165,6 +167,7 @@ def followup_page(request):
     ]
     context = {
         'stats': _stats(_follow_ups(request)),
+        'unanswered_count': len(unanswered_items(request)),
         'can_manage': can_manage_company(request.user, company),
         'page_cfgs_json': json.dumps(page_cfgs, ensure_ascii=False),
         'group_labels_json': json.dumps(GROUP_LABELS, ensure_ascii=False),
@@ -175,6 +178,54 @@ def followup_page(request):
     return render(request, 'core/followup.html', context)
 
 
+# ------------------------------------------------------------------ "Chờ trả lời"
+
+UNANSWERED_MIN_WAIT = timedelta(minutes=15)
+
+
+def unanswered_items(request, now=None):
+    """Khách Facebook còn câu chưa ai trả lời (không tính câu chào kết thúc), trong 24h.
+
+    Không phải việc của tin nhắc tự động — nhắc người đang chờ được trả lời là vô duyên —
+    mà là việc nhân viên phải làm trước khi Facebook khoá cửa sổ 24h.
+    """
+    now = now or timezone.now()
+    conversations = scope_queryset(Conversation.objects.all(), request).filter(
+        channel='facebook', closed_at__isnull=True, last_message_at__gte=now - timedelta(hours=24),
+    )
+    items = []
+    for conversation in conversations:
+        trailing, last_out = trailing_inbound(conversation.session_id)
+        open_msgs = [m for m in trailing if not is_closing_ack(m.text)]
+        if not open_msgs:
+            continue
+        first_open, last_msg = open_msgs[0], trailing[-1]
+        if now - first_open.ts < UNANSWERED_MIN_WAIT:
+            continue
+        deadline = last_msg.ts + timedelta(hours=24)
+        if deadline <= now:
+            continue
+        items.append({
+            'id': f'u-{conversation.session_id}',
+            'session_id': conversation.session_id,
+            'customer_name': _customer_name(conversation),
+            'status': 'unanswered',
+            'status_label': 'Chờ trả lời',
+            'group': '', 'group_tags': [], 'evidence': [],
+            'reason_text': 'Khách nhắn, chưa ai trả lời',
+            'last_customer_text': ' / '.join((m.text or '') for m in open_msgs[-3:])[:300],
+            'last_customer_message_at': last_msg.ts.isoformat(),
+            'waiting_since': first_open.ts.isoformat(),
+            'seconds_waiting': int((now - first_open.ts).total_seconds()),
+            'hard_deadline': deadline.isoformat(),
+            'seconds_to_deadline': int((deadline - now).total_seconds()),
+            'conversation_url': f'/c/{conversation.session_id}',
+            'mode': conversation.mode,
+        })
+    items.sort(key=lambda i: i['seconds_to_deadline'])
+    return items
+
+
 # ------------------------------------------------------------------ queue API
 
 @login_required
@@ -182,6 +233,11 @@ def followup_page(request):
 @require_http_methods(['GET'])
 def api_followup_list(request):
     status = (request.GET.get('status') or 'pending_review').strip()
+    if status == 'unanswered':
+        items = unanswered_items(request)
+        stats = _stats(_follow_ups(request))
+        stats['unanswered'] = len(items)
+        return JsonResponse({'ok': True, 'items': items, 'stats': stats, 'server_time': timezone.now().isoformat()})
     queryset = _follow_ups(request).select_related('conversation', 'last_customer_message', 'decided_by')
     if status in STATUS_FILTERS:
         queryset = queryset.filter(status__in=STATUS_FILTERS[status])

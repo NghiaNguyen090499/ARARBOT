@@ -202,6 +202,56 @@ def in_send_window(moment, cfg):
     return _clock(cfg['window_start'], time(8, 30)) <= local <= _clock(cfg['window_end'], time(22, 0))
 
 
+# ----------------------------------------------------------------- closing acks
+
+# Câu chào kết thúc: khách đã nhận câu trả lời và chỉ đáp lễ ("Ok", "Dạ vâng em cảm ơn ạ").
+# Đo 28/11: phần lớn hội thoại "khách nhắn cuối, chưa ai rep" là loại này — thực chất là
+# khách được trả lời xong rồi im, đúng nhóm cần nhắc. Câu hỏi/thông tin thật ("Hà Nội",
+# ảnh) vẫn là CHƯA được trả lời và đi sang danh sách "Chờ trả lời" cho nhân viên.
+# Nhận theo TỪ: mọi từ phải thuộc bảng dưới, và có ít nhất một từ "lõi" (ok/vâng/cảm ơn...).
+_ACK_CORE = {
+    'ok', 'oke', 'okie', 'okay', 'oki', 'okela', 'ukie', 'uk', 'ừ', 'ừm', 'um', 'vâng', 'vg', 'vang',
+    'được', 'đc', 'dc', 'cảm', 'cám', 'cam', 'thanks', 'thank', 'tks', 'thx', 'cảmơn', 'camon',
+    'rồi', 'roi', 'r', 'hiểu', 'biết', 'oh', 'à', 'a', 'ồ', 'oki',
+}
+_ACK_FILLER = {
+    'dạ', 'da', 'ạ', 'nhé', 'nhe', 'nha', 'nhá', 'bạn', 'ban', 'ad', 'admin', 'em', 'e', 'chị', 'chi',
+    'anh', 'mình', 'minh', 'bác', 'bac', 'sĩ', 'sỹ', 'sy', 'bs', 'ơn', 'on', 'you', 'nhiều', 'nhieu', 'lắm',
+    'lam', 'xin', 'shop', 'trung', 'tâm', 'tam', 'irc', 'ok', 'vậy', 'vay', 'thế', 'the', 'thôi',
+    'thoi', 'đã', 'da', 'rõ', 'ro', 'ra', 'nè', 'ne', 'hen', 'nhá', 'luôn', 'luon', 'đó', 'do',
+}
+_ACK_STRIP_RE = re.compile(r"[^\w\s]", re.UNICODE)
+
+
+def is_closing_ack(text):
+    words = _ACK_STRIP_RE.sub(' ', (text or '').casefold()).split()
+    if not words or len(words) > 10:
+        return False
+    if not all(w in _ACK_CORE or w in _ACK_FILLER for w in words):
+        return False
+    return any(w in _ACK_CORE for w in words)
+
+
+def trailing_inbound(session_id):
+    """Các tin khách SAU tin trang cuối cùng (cũ → mới)."""
+    from core.models import Message
+
+    last_out = (
+        Message.objects.filter(session_id=session_id, direction__in=('out', 'agent'))
+        .order_by('-ts').values_list('ts', flat=True).first()
+    )
+    qs = Message.objects.filter(session_id=session_id, direction='in')
+    if last_out:
+        qs = qs.filter(ts__gt=last_out)
+    return list(qs.order_by('ts')), last_out
+
+
+def awaiting_reply(session_id):
+    """True khi khách còn câu chưa ai trả lời (không tính câu chào kết thúc)."""
+    trailing, _ = trailing_inbound(session_id)
+    return any(not is_closing_ack(m.text) for m in trailing)
+
+
 # ----------------------------------------------------------------- signals
 
 def _raw(message):
@@ -326,9 +376,10 @@ def precheck(follow_up, cfg, now=None):
     )
     if any(is_staff_message(m) for m in recent_outbound):
         return 'staff_involved'
-    if not Message.objects.filter(
-        session_id=conversation.session_id, direction__in=('out', 'agent'), ts__gte=last_in.ts,
-    ).exists():
+    # Tin cuối là của khách: nếu chỉ là câu chào kết thúc thì coi như đã được trả lời và
+    # xét nhắc bình thường; còn câu thật chưa ai trả lời thì không nhắc tự động — nó nằm
+    # ở danh sách "Chờ trả lời" cho nhân viên.
+    if awaiting_reply(conversation.session_id):
         return 'last_is_customer'
     if FollowUp.objects.filter(
         session_id=conversation.session_id, status=FollowUp.STATUS_SENT,
@@ -350,7 +401,7 @@ PRECHECK_TEXTS = {
     'opted_out': 'Khách đã được đánh dấu không nhắc',
     'customer_replied': 'Khách đã nhắn thêm',
     'staff_involved': 'Nhân viên vừa nhắn khách (đang trực tiếp xử lý)',
-    'last_is_customer': 'Tin cuối là của khách, trang chưa trả lời',
+    'last_is_customer': 'Khách còn câu chưa ai trả lời — xem tab Chờ trả lời',
     'cooldown': 'Khách đã được nhắc trong 7 ngày qua',
     'window_closed': 'Quá hạn 24 giờ của Facebook',
     'group_disabled': 'Nhóm nhắc này đang tắt',

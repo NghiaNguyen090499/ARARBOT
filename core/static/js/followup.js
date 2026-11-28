@@ -15,7 +15,7 @@
   var GROUPS = JSON.parse(document.getElementById('fuGroups').textContent || '{}');
   var PAGES = JSON.parse(document.getElementById('fuPages').textContent || '[]');
   var STATUS_TITLES = {
-    pending_review: 'Chờ duyệt', scheduled: 'Đã lên lịch', sent: 'Đã gửi',
+    pending_review: 'Chờ duyệt', unanswered: 'Khách chờ trả lời', scheduled: 'Đã lên lịch', sent: 'Đã gửi',
     skipped: 'Không nhắc', problem: 'Lỗi / hết hạn', cancelled: 'Đã huỷ'
   };
   var SIGNAL_LABELS = {
@@ -117,7 +117,8 @@
     els.list.innerHTML = '';
     if (!state.items.length) {
       els.list.appendChild(el('li', 'dr-list__loading', state.status === 'pending_review'
-        ? 'Không có tin nào chờ duyệt.' : 'Chưa có mục nào.'));
+        ? 'Không có tin nào chờ duyệt.'
+        : (state.status === 'unanswered' ? 'Không có khách nào đang chờ trả lời.' : 'Chưa có mục nào.')));
       return;
     }
     state.items.forEach(function (item) {
@@ -132,6 +133,9 @@
       if (item.status === 'pending_review') {
         dueText = 'còn ' + remaining(item.seconds_to_deadline);
         urgent = item.seconds_to_deadline < 1800;
+      } else if (item.status === 'unanswered') {
+        dueText = 'chờ ' + remaining(item.seconds_waiting).replace(' phút', 'p');
+        urgent = item.seconds_to_deadline < 3 * 3600;
       } else if (item.status === 'scheduled') {
         dueText = 'nhắc lúc ' + fmtTime(item.due_at);
       } else if (item.status === 'sent') {
@@ -163,6 +167,8 @@
     $('fuStatSkipped').textContent = stats.skipped;
     var badge = root.querySelector('[data-count="pending_review"]');
     if (badge) badge.textContent = stats.pending ? String(stats.pending) : '';
+    var waiting = root.querySelector('[data-count="unanswered"]');
+    if (waiting && stats.unanswered != null) waiting.textContent = stats.unanswered ? String(stats.unanswered) : '';
   }
 
   function load(keepSelection) {
@@ -193,6 +199,14 @@
   }
 
   function renderDeadline(item) {
+    if (item.status === 'unanswered') {
+      els.deadline.hidden = false;
+      els.deadline.textContent = 'Khách đã chờ ' + remaining(item.seconds_waiting)
+        + '. Phải trả lời trước ' + fmtTime(item.hard_deadline) + ' (còn ' + remaining(item.seconds_to_deadline)
+        + ') — sau mốc này Facebook không cho trang nhắn nữa.';
+      els.deadline.classList.toggle('is-urgent', item.seconds_to_deadline < 3 * 3600);
+      return;
+    }
     var pending = item.status === 'pending_review';
     els.deadline.hidden = !pending && item.status !== 'scheduled';
     if (pending) {
@@ -236,7 +250,12 @@
     }
 
     els.compose.hidden = !pending;
-    els.readonly.hidden = pending || !item.message_text;
+    els.readonly.hidden = pending || (!item.message_text && item.status !== 'unanswered');
+    if (item.status === 'unanswered') {
+      els.readonly.textContent = 'Không gửi tin nhắc tự động cho khách đang chờ được trả lời. '
+        + 'Bấm "Mở hội thoại" để trả lời trực tiếp.';
+      return;
+    }
     if (pending) {
       els.text.value = item.message_text || '';
       onInput();
@@ -491,8 +510,11 @@
   load();
   // Đồng hồ "còn … phút" phải chạy kể cả khi không ai bấm gì.
   setInterval(function () {
-    state.items.forEach(function (i) { i.seconds_to_deadline -= 60; });
-    if (state.status === 'pending_review' || state.status === 'scheduled') {
+    state.items.forEach(function (i) {
+      i.seconds_to_deadline -= 60;
+      if (i.seconds_waiting != null) i.seconds_waiting += 60;
+    });
+    if (['pending_review', 'scheduled', 'unanswered'].indexOf(state.status) >= 0) {
       renderList();
       var item = selected();
       if (item) renderDeadline(item);

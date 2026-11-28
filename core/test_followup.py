@@ -368,6 +368,57 @@ class FollowUpFlowTests(TestCase):
         self.assertEqual(fu.status, FollowUp.STATUS_CANCELLED)
         notify.assert_called_once()
 
+    # ------------------------------------------------------------- khách nhắn cuối
+
+    @patch('core.followup.evaluate_with_bot')
+    def test_closing_ack_after_reply_still_goes_to_bot(self, evaluate):
+        evaluate.return_value = self.BOT_SEND
+        inbound = self._silence(hours_ago=23.3)
+        ack = Message.objects.create(session_id=self.conv.session_id, direction='in', text='Dạ vâng em cảm ơn ạ',
+                                     ts=timezone.now() - timedelta(hours=23.2))
+        fu = self._follow_up(ack)
+        followup.process_due()
+        fu.refresh_from_db()
+        self.assertEqual(fu.status, FollowUp.STATUS_PENDING_REVIEW)
+        evaluate.assert_called_once()
+
+    @patch('core.followup.evaluate_with_bot')
+    def test_real_unanswered_question_not_nudged(self, evaluate):
+        self._silence(hours_ago=23.3)
+        question = Message.objects.create(session_id=self.conv.session_id, direction='in', text='Hà Nội',
+                                          ts=timezone.now() - timedelta(hours=23.2))
+        fu = self._follow_up(question)
+        followup.process_due()
+        fu.refresh_from_db()
+        self.assertEqual(fu.reason_code, 'last_is_customer')
+        evaluate.assert_not_called()
+
+    def test_unanswered_tab_lists_real_questions_only(self):
+        self._silence(hours_ago=5)
+        Message.objects.create(session_id=self.conv.session_id, direction='in', text='Cơ sở ở đâu ạ',
+                               ts=timezone.now() - timedelta(hours=4))
+        other = Conversation.objects.create(company=self.company, session_id='facebook:fu-2', channel='facebook',
+                                            user_id='fu-2', metadata={'page_id': 'fu-page'})
+        Message.objects.create(session_id=other.session_id, direction='in', text='giá?', ts=timezone.now() - timedelta(hours=3))
+        Message.objects.create(session_id=other.session_id, direction='out', text='Dạ...', raw={'source': 'agent'},
+                               ts=timezone.now() - timedelta(hours=2, minutes=50))
+        Message.objects.create(session_id=other.session_id, direction='in', text='Ok cảm ơn ạ',
+                               ts=timezone.now() - timedelta(hours=2))
+        data = self._client().get('/api_dashboard/followups/?status=unanswered').json()
+        self.assertEqual([i['session_id'] for i in data['items']], [self.conv.session_id])
+        item = data['items'][0]
+        self.assertIn('Cơ sở ở đâu', item['last_customer_text'])
+        self.assertGreater(item['seconds_to_deadline'], 19 * 3600)
+        self.assertEqual(data['stats']['unanswered'], 1)
+        page = self._client().get('/nhac-lai/')
+        self.assertContains(page, 'Chờ trả lời')
+
+    def test_closing_ack_detector(self):
+        for text in ['Ok', 'Dạ vâng em cảm ơn ạ', 'Cam on bac sy nhe', 'Ukie nhé', 'Xin cám ơn']:
+            self.assertTrue(followup.is_closing_ack(text), text)
+        for text in ['Ha Nội', '[Image]', 'dạ', 'Ok vậy chi phí sao ạ', 'Tôi đi khám lại bác sĩ']:
+            self.assertFalse(followup.is_closing_ack(text), text)
+
     def test_conversation_detail_and_inbox_render(self):
         client = self._client()
         self._follow_up(self._silence(), due_offset=60)

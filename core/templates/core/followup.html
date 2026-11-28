@@ -80,6 +80,7 @@
 
     <div class="fu-tabs" role="tablist" aria-label="Trạng thái">
         <button type="button" role="tab" class="fu-tab is-active" data-status="pending_review" aria-selected="true">Chờ duyệt <span class="fu-tab__n" data-count="pending_review"></span></button>
+        <button type="button" role="tab" class="fu-tab" data-status="unanswered" aria-selected="false" title="Khách nhắn mà chưa ai trả lời — cần nhân viên, không nhắc tự động">Chờ trả lời <span class="fu-tab__n" data-count="unanswered">{% if unanswered_count %}{{ unanswered_count }}{% endif %}</span></button>
         <button type="button" role="tab" class="fu-tab" data-status="scheduled" aria-selected="false">Đã lên lịch</button>
         <button type="button" role="tab" class="fu-tab" data-status="sent" aria-selected="false">Đã gửi</button>
         <button type="button" role="tab" class="fu-tab" data-status="skipped" aria-selected="false">Không nhắc</button>

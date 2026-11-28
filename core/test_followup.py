@@ -58,6 +58,16 @@ class ComputeDueAtTests(TestCase):
             self.assertTrue(datetime.strptime('08:30', '%H:%M').time() <= local
                             <= datetime.strptime('22:00', '%H:%M').time())
 
+    def test_preview_opens_review_4h_earlier_but_not_before_min_gap(self):
+        last_in = vn(2026, 11, 27, 10, 53)
+        due, hard = followup.compute_due_at(last_in, self.cfg)
+        opened = followup.review_open_at(due, last_in, self.cfg)
+        self.assertEqual(opened.astimezone(VN), vn(2026, 11, 28, 5, 53))
+        self.assertEqual(hard - opened, timedelta(hours=4, minutes=30))
+        last_in = vn(2026, 11, 27, 9, 20)            # gửi 21:45 cùng ngày → mở ≥ 12h sau
+        due, _ = followup.compute_due_at(last_in, self.cfg)
+        self.assertEqual(followup.review_open_at(due, last_in, self.cfg), last_in + timedelta(hours=12))
+
     def test_settings_cap_delay_below_24h(self):
         cfg = followup.normalize_settings({'delay_minutes': 30 * 60, 'safety_minutes': 0})
         self.assertEqual(cfg['delay_minutes'], followup.MAX_DELAY_MINUTES)
@@ -133,6 +143,25 @@ class FollowUpFlowTests(TestCase):
         'decision': 'send', 'group': 'G2_ASKED', 'groupTags': ['G2_ASKED'], 'reasonCode': 'g2_asked',
         'reasonText': 'Hỏi giá/dịch vụ rồi im', 'vars': {'xung_ho': 'anh/chị', 'chu_de': 'đau gối'},
     }
+
+    def test_preview_schedule_uses_review_lead(self):
+        inbound = self._silence(hours_ago=2)
+        followup.schedule_candidates()
+        fu = FollowUp.objects.get()
+        live_due, _ = followup.compute_due_at(inbound.ts, followup.normalize_settings(None))
+        self.assertEqual(fu.due_at, max(live_due - timedelta(hours=4), inbound.ts + timedelta(hours=12)))
+
+    @patch('core.followup.in_send_window', return_value=False)
+    @patch('core.followup_views.in_send_window', return_value=False)
+    @patch('core.followup.evaluate_with_bot')
+    def test_manual_send_blocked_outside_window(self, evaluate, *_):
+        evaluate.return_value = self.BOT_SEND
+        fu = self._follow_up(self._silence())
+        followup.process_due()
+        resp = self._client().post(f'/api_dashboard/followups/{fu.pk}/send/', data='{}',
+                                   content_type='application/json')
+        self.assertEqual(resp.status_code, 409)
+        self.assertIn('Ngoài khung giờ', resp.json()['error'])
 
     def test_schedule_creates_one_record_per_silence(self):
         with patch('core.followup.compute_due_at', wraps=followup.compute_due_at):
@@ -284,8 +313,9 @@ class FollowUpFlowTests(TestCase):
         client.force_login(self.user)
         return client
 
+    @patch('core.followup_views.in_send_window', return_value=True)
     @patch('core.followup.evaluate_with_bot')
-    def test_review_send_and_skip_endpoints(self, evaluate):
+    def test_review_send_and_skip_endpoints(self, evaluate, _window):
         evaluate.return_value = self.BOT_SEND
         fu = self._follow_up(self._silence())
         followup.process_due()

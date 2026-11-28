@@ -81,6 +81,9 @@ DEFAULT_SETTINGS = {
     'min_gap_minutes': 12 * 60,
     'cooldown_days': 7,
     'staff_quiet_hours': 3,
+    # Chế độ Xem trước: đưa vào hàng chờ sớm hơn giờ gửi chừng này phút để nhân viên kịp
+    # duyệt. Ca thật 28/11: hẹn đúng 23h thì từ lúc vào hàng chờ tới hạn 24h chỉ còn 30 phút.
+    'review_lead_minutes': 240,
     'skip_human_mode': False,
     'timezone': 'Asia/Ho_Chi_Minh',
     'groups': {g: True for g in GROUPS},
@@ -110,7 +113,7 @@ def normalize_settings(raw):
     if 'skip_human_mode' in raw:
         cfg['skip_human_mode'] = bool(raw['skip_human_mode'])
     for key in ('delay_minutes', 'end_buffer_minutes', 'safety_minutes', 'min_gap_minutes', 'cooldown_days',
-                'staff_quiet_hours'):
+                'staff_quiet_hours', 'review_lead_minutes'):
         try:
             cfg[key] = max(0, int(raw.get(key, cfg[key])))
         except (TypeError, ValueError):
@@ -183,6 +186,20 @@ def compute_due_at(last_in, cfg):
     if due - last_in < timedelta(minutes=cfg['min_gap_minutes']) or due > hard_deadline:
         return None
     return due, hard_deadline
+
+
+def review_open_at(due, last_in, cfg):
+    """Chế độ Xem trước: lúc đưa vào hàng chờ duyệt = giờ gửi − review_lead, nhưng không sớm
+    hơn ``min_gap`` sau tin khách. Mở hàng chờ lúc đêm cũng được — sáng nhân viên vào là thấy,
+    hạn chót (24h − biên an toàn) không đổi."""
+    lead = timedelta(minutes=cfg['review_lead_minutes'])
+    return max(due - lead, last_in + timedelta(minutes=cfg['min_gap_minutes']))
+
+
+def in_send_window(moment, cfg):
+    tz = ZoneInfo(cfg.get('timezone') or 'Asia/Ho_Chi_Minh')
+    local = moment.astimezone(tz).time()
+    return _clock(cfg['window_start'], time(8, 30)) <= local <= _clock(cfg['window_end'], time(22, 0))
 
 
 # ----------------------------------------------------------------- signals
@@ -262,6 +279,8 @@ def schedule_candidates(now=None):
         if slot is None:
             continue
         due_at, hard_deadline = slot
+        if cfg['mode'] == 'preview':
+            due_at = review_open_at(due_at, last_in.ts, cfg)
         try:
             with transaction.atomic():
                 FollowUp.objects.create(

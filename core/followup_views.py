@@ -27,6 +27,7 @@ from .followup import (
     _bot_post,
     cancel_for_session,
     compute_due_at,
+    in_send_window,
     latest_inbound,
     page_for_conversation,
     page_settings,
@@ -219,6 +220,13 @@ def api_followup_send(request, follow_up_id):
     text = (data.get('text') or follow_up.message_text or '').strip()
     if not text:
         return JsonResponse({'ok': False, 'error': 'Nội dung trống.'}, status=400)
+    page = page_for_conversation(follow_up.conversation)
+    cfg = page_settings(page) if page else None
+    if cfg and not in_send_window(timezone.now(), cfg):
+        return JsonResponse({
+            'ok': False,
+            'error': f"Ngoài khung giờ gửi {cfg['window_start']}–{cfg['window_end']}. Quay lại trong khung giờ rồi gửi.",
+        }, status=409)
     follow_up = send_follow_up(follow_up, text, user=request.user)
     ok = follow_up.status == FollowUp.STATUS_SENT
     return JsonResponse(

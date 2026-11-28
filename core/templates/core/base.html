@@ -117,6 +117,7 @@
                         {% if draft_review_enabled %}
                         <a href="{% url 'draft_review' %}" class="{% if request.path == '/duyet-tin/' %}active{% endif %}">Duyệt tin AI</a>
                         {% endif %}
+                        <a href="{% url 'followup_page' %}" class="{% if request.path == '/nhac-lai/' %}active{% endif %}">Nhắc lại khách{% if followup_pending %} <span class="nav-badge" title="Tin nhắc lại chờ duyệt">{{ followup_pending }}</span>{% endif %}</a>
                     </div>
 
                     {% if fanpage_nav %}

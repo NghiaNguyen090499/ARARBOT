@@ -36,7 +36,7 @@ def _scope_channel_connections(queryset, user, connection_label):
     return queryset.none(), f'no-access:{user.username}'
 
 
-def send_facebook_message(psid, text, attachments=None, page_id=None, user=None):
+def send_facebook_message(psid, text, attachments=None, page_id=None, user=None, messaging_type=None):
     """
     Send message to Facebook user via Graph API
     
@@ -103,7 +103,10 @@ def send_facebook_message(psid, text, attachments=None, page_id=None, user=None)
         return False, {"error": error_msg}
     
     # Use Page's send_text_message method
-    result = page.send_text_message(psid, text)
+    result = (
+        page.send_text_message(psid, text, messaging_type=messaging_type)
+        if messaging_type else page.send_text_message(psid, text)
+    )
     
     if result.get('success'):
         return True, result
@@ -190,7 +193,8 @@ def send_zalo_message(user_id, text, attachments=None, oa_id=None, user=None):
         return False, result
 
 
-def send_message_by_channel(channel, user_id, text, attachments=None, conversation=None, user=None):
+def send_message_by_channel(channel, user_id, text, attachments=None, conversation=None, user=None,
+                            messaging_type=None):
     """
     Universal message sender - routes to appropriate channel
     
@@ -210,6 +214,10 @@ def send_message_by_channel(channel, user_id, text, attachments=None, conversati
         page_id = None
         if conversation and conversation.metadata:
             page_id = conversation.metadata.get('page_id')
+        if messaging_type:
+            return send_facebook_message(
+                user_id, text, attachments, page_id=page_id, user=user, messaging_type=messaging_type,
+            )
         return send_facebook_message(user_id, text, attachments, page_id=page_id, user=user)
     elif channel == 'zalo':
         # Get oa_id from conversation metadata if available

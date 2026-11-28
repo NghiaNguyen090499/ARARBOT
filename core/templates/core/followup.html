@@ -1,0 +1,249 @@
+{% extends 'core/base.html' %}
+{% load static %}
+
+{% block title %}Nhắc lại khách{% endblock %}
+{% block topbar_title %}Nhắc lại khách{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/config-pages.css' %}?v=20260727-3">
+<link rel="stylesheet" href="{% static 'css/draft-review.css' %}?v=20260906-1">
+<link rel="stylesheet" href="{% static 'css/followup.css' %}?v=20261126-1">
+{% endblock %}
+
+{% block content %}
+<div class="pg-wrap" id="followupPage" data-can-manage="{{ can_manage|yesno:'1,0' }}">
+    {% csrf_token %}
+    <script type="application/json" id="fuPages">{{ page_cfgs_json|safe }}</script>
+    <script type="application/json" id="fuGroups">{{ group_labels_json|safe }}</script>
+
+    <header class="pg-header">
+        <div class="pg-header__main">
+            <span class="pg-eyebrow">Vận hành</span>
+            <h1 class="pg-title">Nhắc lại khách</h1>
+            <p class="pg-sub">
+                Khách nhắn rồi im lặng khoảng 23 giờ, bot đọc lại hội thoại và quyết định có nên nhắc hay không.
+                Mỗi khách nhắc tối đa một lần; khách hoặc nhân viên nhắn là tự huỷ. Không chắc thì bot không nhắc.
+            </p>
+        </div>
+        <div class="pg-actions">
+            <button type="button" class="cfg-btn" id="fuDryRunOpen">Thử phân loại</button>
+            {% if can_manage %}<button type="button" class="cfg-btn cfg-btn--primary" id="fuSettingsOpen">Cài đặt</button>{% endif %}
+        </div>
+    </header>
+
+    {% if not any_enabled %}
+    <div class="cfg-note cfg-note--warn fu-banner">
+        Nhắc lại đang <strong>tắt</strong> ở mọi Page.
+        {% if can_manage %}Bấm <strong>Cài đặt</strong> để bật — nên bắt đầu ở chế độ <em>Xem trước</em>.{% endif %}
+    </div>
+    {% elif not any_live %}
+    <div class="cfg-note fu-banner">
+        Đang ở chế độ <strong>Xem trước</strong>: bot chưa tự gửi gì. Tin nào nên nhắc sẽ nằm ở tab
+        <em>Chờ duyệt</em> để bạn đọc, sửa rồi gửi.
+    </div>
+    {% endif %}
+
+    <section class="stat-grid" aria-label="Tình hình nhắc lại {{ stats.days }} ngày qua">
+        <article class="stat-tile">
+            <div class="stat-tile__k">Đang chờ bạn duyệt</div>
+            <div class="stat-tile__v" id="fuStatPending">{{ stats.pending }}</div>
+            <div class="stat-tile__d"><span id="fuStatScheduled">{{ stats.scheduled }}</span> khách đang đếm giờ</div>
+        </article>
+        <article class="stat-tile">
+            <div class="stat-tile__k">Đã nhắc ({{ stats.days }} ngày)</div>
+            <div class="stat-tile__v" id="fuStatSent">{{ stats.sent }}</div>
+            <div class="stat-tile__d">{{ stats.edited }} tin phải sửa trước khi gửi</div>
+        </article>
+        <article class="stat-tile">
+            <div class="stat-tile__k">Khách trả lời sau nhắc</div>
+            <div class="stat-tile__v" id="fuStatRate">{% if stats.reply_rate is not None %}{{ stats.reply_rate }}%{% else %}—{% endif %}</div>
+            <div class="stat-tile__d">{{ stats.replied }} khách nhắn lại</div>
+        </article>
+        <article class="stat-tile">
+            <div class="stat-tile__k">Bot quyết không nhắc</div>
+            <div class="stat-tile__v" id="fuStatSkipped">{{ stats.skipped }}</div>
+            <div class="stat-tile__d">{{ stats.reviewer_skipped }} do nhân viên bỏ qua · {{ stats.problem }} lỗi/hết hạn</div>
+        </article>
+    </section>
+
+    <section class="surface-card fu-groups" aria-label="Hiệu quả theo nhóm">
+        <div class="surface-card__head"><h2>Hiệu quả theo nhóm ({{ stats.days }} ngày)</h2></div>
+        <div class="fu-group-grid">
+            {% for g in stats.by_group %}
+            <div class="fu-group-cell">
+                <span class="fu-chip fu-chip--{{ g.group }}">{{ g.label }}</span>
+                <strong>{{ g.sent }}</strong> đã gửi ·
+                {% if g.rate is not None %}<strong>{{ g.rate }}%</strong> trả lời{% else %}chưa có dữ liệu{% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </section>
+
+    <div class="fu-tabs" role="tablist" aria-label="Trạng thái">
+        <button type="button" role="tab" class="fu-tab is-active" data-status="pending_review" aria-selected="true">Chờ duyệt <span class="fu-tab__n" data-count="pending_review"></span></button>
+        <button type="button" role="tab" class="fu-tab" data-status="scheduled" aria-selected="false">Đã lên lịch</button>
+        <button type="button" role="tab" class="fu-tab" data-status="sent" aria-selected="false">Đã gửi</button>
+        <button type="button" role="tab" class="fu-tab" data-status="skipped" aria-selected="false">Không nhắc</button>
+        <button type="button" role="tab" class="fu-tab" data-status="problem" aria-selected="false">Lỗi / hết hạn</button>
+        <button type="button" role="tab" class="fu-tab" data-status="cancelled" aria-selected="false">Đã huỷ</button>
+    </div>
+
+    <div class="dr-layout">
+        <section class="surface-card dr-queue" aria-label="Danh sách">
+            <div class="surface-card__head">
+                <h2 id="fuListTitle">Chờ duyệt</h2>
+                <button type="button" class="cfg-btn cfg-btn--sm" id="fuRefresh">Tải lại</button>
+            </div>
+            <div class="fu-filters" id="fuGroupFilters" aria-label="Lọc theo nhóm"></div>
+            <ul class="dr-list" id="fuList" role="listbox" aria-label="Danh sách nhắc lại">
+                <li class="dr-list__loading">Đang tải…</li>
+            </ul>
+        </section>
+
+        <section class="surface-card dr-detail" aria-label="Chi tiết">
+            <div class="dr-empty" id="fuEmpty">
+                <strong>Chọn một khách ở danh sách bên trái</strong>
+                <p>Phím tắt: <kbd>J</kbd>/<kbd>K</kbd> chuyển khách, <kbd>Ctrl</kbd>+<kbd>Enter</kbd> gửi, <kbd>B</kbd> bỏ qua.</p>
+            </div>
+
+            <div class="dr-panel" id="fuPanel" hidden>
+                <header class="dr-panel__head">
+                    <div>
+                        <h2 class="dr-panel__name" id="fuCustomer">—</h2>
+                        <p class="dr-panel__meta">
+                            <span id="fuLastAt"></span>
+                            <a id="fuConvLink" href="#" target="_blank" rel="noopener">Mở hội thoại ↗</a>
+                        </p>
+                    </div>
+                    <div class="dr-panel__tags" id="fuTags"></div>
+                </header>
+
+                <div class="fu-deadline" id="fuDeadline" hidden></div>
+
+                <div class="fu-reason">
+                    <div class="fu-reason__k">Vì sao</div>
+                    <div class="fu-reason__v" id="fuReason">—</div>
+                    <ul class="fu-evidence" id="fuEvidence"></ul>
+                </div>
+
+                <div class="dr-thread" id="fuLastCustomer" aria-label="Tin cuối của khách"></div>
+
+                <div class="dr-compose" id="fuCompose">
+                    <label class="dr-compose__label" for="fuText">
+                        Tin sẽ gửi
+                        <span class="dr-compose__hint" id="fuEditedFlag" hidden>đã sửa</span>
+                    </label>
+                    <textarea id="fuText" class="dr-textarea" rows="4" maxlength="800"></textarea>
+                    <div class="dr-compose__foot">
+                        <span id="fuCounter" class="dr-counter">0 / 800</span>
+                        <div class="dr-actions">
+                            <button type="button" class="cfg-btn cfg-btn--sm" id="fuReset">Khôi phục câu mẫu</button>
+                            <div class="fu-skip">
+                                <button type="button" class="cfg-btn cfg-btn--sm" id="fuSkipToggle" aria-haspopup="true" aria-expanded="false">Bỏ qua ▾</button>
+                                <div class="fu-skip__menu" id="fuSkipMenu" hidden role="menu">
+                                    {% for key, label in skip_feedback.items %}
+                                    <button type="button" role="menuitem" data-feedback="{{ key }}">{{ label }}</button>
+                                    {% endfor %}
+                                    <label class="fu-skip__optout"><input type="checkbox" id="fuSkipOptOut"> và không nhắc khách này nữa</label>
+                                </div>
+                            </div>
+                            <button type="button" class="cfg-btn cfg-btn--primary" id="fuSend">
+                                Gửi ngay <kbd>Ctrl</kbd>+<kbd>Enter</kbd>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="fu-readonly" id="fuReadonly" hidden></div>
+            </div>
+        </section>
+    </div>
+</div>
+
+<!-- ===== Thử phân loại ===== -->
+<div class="cfg-modal" id="fuDryRunModal" hidden role="dialog" aria-modal="true" aria-labelledby="fuDryRunTitle">
+    <div class="cfg-modal__panel">
+        <div class="cfg-modal__head">
+            <h2 id="fuDryRunTitle">Thử phân loại một hội thoại</h2>
+            <button type="button" class="cfg-btn cfg-btn--sm" data-close>Đóng</button>
+        </div>
+        <div class="cfg-modal__body">
+            <div class="cfg-field">
+                <label for="fuDryRunInput">Link hội thoại hoặc session (facebook:…)</label>
+                <input type="text" id="fuDryRunInput" class="cfg-input" placeholder="https://…/c/facebook:1234… hoặc facebook:1234…">
+            </div>
+            <p class="cfg-hint">Bot đọc hội thoại ngay bây giờ và cho biết sẽ nhắc hay không — không gửi gì cho khách, không ghi lại.</p>
+            <div id="fuDryRunResult" class="fu-dry" aria-live="polite"></div>
+        </div>
+        <div class="cfg-modal__foot">
+            <button type="button" class="cfg-btn" data-close>Đóng</button>
+            <button type="button" class="cfg-btn cfg-btn--primary" id="fuDryRunGo">Phân loại</button>
+        </div>
+    </div>
+</div>
+
+{% if can_manage %}
+<!-- ===== Cài đặt ===== -->
+<div class="cfg-modal" id="fuSettingsModal" hidden role="dialog" aria-modal="true" aria-labelledby="fuSettingsTitle">
+    <div class="cfg-modal__panel fu-settings">
+        <div class="cfg-modal__head">
+            <h2 id="fuSettingsTitle">Cài đặt nhắc lại</h2>
+            <button type="button" class="cfg-btn cfg-btn--sm" data-close>Đóng</button>
+        </div>
+        <div class="cfg-modal__body">
+            <div class="cfg-field">
+                <label for="fuSetPage">Page</label>
+                <select id="fuSetPage" class="cfg-input"></select>
+            </div>
+
+            <fieldset class="fu-fieldset">
+                <legend>Chế độ</legend>
+                <label class="fu-radio"><input type="radio" name="fuMode" value="off"> <span><strong>Tắt</strong> — không lên lịch nhắc nào</span></label>
+                <label class="fu-radio"><input type="radio" name="fuMode" value="preview"> <span><strong>Xem trước</strong> — bot đề xuất, nhân viên duyệt từng tin</span></label>
+                <label class="fu-radio"><input type="radio" name="fuMode" value="live"> <span><strong>Tự gửi</strong> — bot tự gửi khi đến giờ</span></label>
+            </fieldset>
+
+            <fieldset class="fu-fieldset">
+                <legend>Thời gian</legend>
+                <div class="cfg-inline">
+                    <div class="cfg-field">
+                        <label for="fuSetDelay">Nhắc sau (giờ)</label>
+                        <input type="number" id="fuSetDelay" class="cfg-input" min="12" max="23.5" step="0.5">
+                    </div>
+                    <div class="cfg-field">
+                        <label for="fuSetStart">Gửi từ</label>
+                        <input type="time" id="fuSetStart" class="cfg-input">
+                    </div>
+                    <div class="cfg-field">
+                        <label for="fuSetEnd">đến</label>
+                        <input type="time" id="fuSetEnd" class="cfg-input">
+                    </div>
+                    <div class="cfg-field">
+                        <label for="fuSetStaffQuiet">Bỏ qua nếu nhân viên vừa nhắn trong (giờ)</label>
+                        <input type="number" id="fuSetStaffQuiet" class="cfg-input" min="0" max="23" step="1">
+                    </div>
+                </div>
+                <p class="cfg-hint">Facebook chỉ cho trang tự nhắn trong 24 giờ kể từ tin cuối của khách, nên tối đa 23,5 giờ.
+                    Nếu giờ nhắc rơi ngoài khung, hệ thống gửi <strong>sớm hơn</strong> (15 phút trước giờ kết thúc khung), không dời sang sáng hôm sau.</p>
+            </fieldset>
+
+            <fieldset class="fu-fieldset">
+                <legend>Nhóm khách &amp; câu nhắc</legend>
+                <p class="cfg-hint">Biến dùng được: <code>{xung_ho}</code> <code>{ten}</code> <code>{chu_de}</code> <code>{hotline}</code>.
+                    Mỗi dòng là một mẫu; hệ thống dùng mẫu đầu tiên điền đủ biến, nên để một mẫu không có biến ở cuối làm dự phòng.
+                    Không nêu giá, không hứa kết quả.</p>
+                <div id="fuSetGroups"></div>
+            </fieldset>
+            <div class="cfg-note cfg-note--warn" id="fuSetError" hidden></div>
+        </div>
+        <div class="cfg-modal__foot">
+            <button type="button" class="cfg-btn" data-close>Huỷ</button>
+            <button type="button" class="cfg-btn cfg-btn--primary" id="fuSetSave">Lưu cài đặt</button>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/followup.js' %}?v=20261126-1"></script>
+{% endblock %}

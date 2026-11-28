@@ -1,4 +1,4 @@
-{% for conv in conversations %}
+{% load followup_tags %}{% for conv in conversations %}
 <a href="/c/{{ conv.session_id }}" class="conversation-item" data-session-id="{{ conv.session_id }}" data-channel="{{ conv.channel }}"
     onclick="event.preventDefault(); loadConversation('{{ conv.session_id }}')"
     aria-label="Mở hội thoại {% if conv.display_name %}{{ conv.display_name }}{% else %}{{ conv.session_id }}{% endif %}">
@@ -51,6 +51,10 @@
             <span class="conversation-badge mode-{{ conv.mode }}">
                 {{ conv.get_mode_display }}
             </span>
+            {% followup_badge conv as fu_badge %}
+            {% if fu_badge %}
+            <span class="conversation-badge fu-inbox-ico" title="{{ fu_badge.1 }}">⏰ {{ fu_badge.0 }}</span>
+            {% endif %}
             {% if conv.tags %}
             {% for label in conv.tags|slice:":2" %}
             <span class="conversation-badge label">

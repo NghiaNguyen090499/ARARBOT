@@ -80,7 +80,7 @@ def message_missing_scope_marker_filter_for_conversation(conversation):
     return Q()
 
 
-def facebook_messaging_window_error(conversation):
+def facebook_messaging_window_error(conversation, safety_minutes=0):
     """
     Trả về mô tả lỗi nếu hội thoại Facebook đã ra ngoài cửa sổ 24 giờ.
 
@@ -98,7 +98,7 @@ def facebook_messaging_window_error(conversation):
         return None
 
     age = timezone.now() - latest_inbound.ts
-    if age <= timedelta(hours=FACEBOOK_MESSAGING_WINDOW_HOURS):
+    if age <= timedelta(hours=FACEBOOK_MESSAGING_WINDOW_HOURS) - timedelta(minutes=safety_minutes):
         return None
 
     last_customer_message_at = timezone.localtime(latest_inbound.ts).strftime('%d/%m/%Y %H:%M')
@@ -138,6 +138,8 @@ def deliver_agent_message(
     extra_raw=None,
     duplicate_window_seconds=5,
     require_human_mode=True,
+    messaging_type=None,
+    safety_minutes=0,
 ):
     """
     Gửi một tin do người quyết định nội dung tới khách, rồi lưu và phát realtime.
@@ -159,7 +161,7 @@ def deliver_agent_message(
             'error_code': 'invalid_mode',
         }
 
-    window_error = facebook_messaging_window_error(conversation)
+    window_error = facebook_messaging_window_error(conversation, safety_minutes=safety_minutes)
     if window_error:
         return False, {
             'error': window_error['error'],
@@ -176,12 +178,14 @@ def deliver_agent_message(
         }
 
     ts = now_utc()
+    send_kwargs = {'conversation': conversation, 'user': user}
+    if messaging_type:
+        send_kwargs['messaging_type'] = messaging_type
     success, response_data = send_message_by_channel(
         conversation.channel,
         conversation.user_id,
         text,
-        conversation=conversation,
-        user=user,
+        **send_kwargs,
     )
 
     if not success:
@@ -227,11 +231,18 @@ def deliver_agent_message(
             ts=ts,
         )
 
+        # Tin nhắc lại tự động KHÔNG phải nhân viên trả lời: không được đẩy
+        # last_agent_reply_at hay mốc "nhân viên chạm lead lần đầu", nếu không KPI
+        # phản hồi của nhân viên sẽ đẹp giả.
+        is_followup = source == 'followup'
         conversation.last_message_at = ts
-        conversation.last_agent_reply_at = ts
-        conversation.save(update_fields=['last_message_at', 'last_agent_reply_at'])
+        update_fields = ['last_message_at']
+        if not is_followup:
+            conversation.last_agent_reply_at = ts
+            update_fields.append('last_agent_reply_at')
+        conversation.save(update_fields=update_fields)
 
-        lead = find_latest_open_lead_for_conversation(conversation)
+        lead = None if is_followup else find_latest_open_lead_for_conversation(conversation)
         if lead:
             mark_first_human_followup(
                 lead,

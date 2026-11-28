@@ -148,6 +148,23 @@ def llm_health(request):
     return {'llm_health': state}
 
 
+def followup_nav(request):
+    """Badge số tin nhắc lại đang chờ duyệt trên menu (core/followup.py)."""
+    user = getattr(request, 'user', None)
+    if not getattr(user, 'is_authenticated', False):
+        return {}
+    try:
+        from .company_scope import scope_queryset
+        from .models import FollowUp
+
+        pending = scope_queryset(
+            FollowUp.objects.filter(status=FollowUp.STATUS_PENDING_REVIEW), request,
+        ).count()
+    except Exception:
+        pending = 0
+    return {'followup_pending': pending}
+
+
 def draft_review(request):
     """Tính năng duyệt tin còn bật không — để ẩn menu, nút và câu chữ về nháp."""
     return {'draft_review_enabled': bool(getattr(settings, 'DRAFT_REVIEW_ENABLED', False))}

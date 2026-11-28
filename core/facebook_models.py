@@ -436,7 +436,7 @@ class FacebookPage(models.Model):
             logger.warning("Error syncing Page info for %s: %s", self.page_id, e)
             return False
     
-    def send_text_message(self, psid, text):
+    def send_text_message(self, psid, text, messaging_type=None):
         """
         Send a text message to a user via Facebook Messenger API
         
@@ -473,6 +473,10 @@ class FacebookPage(models.Model):
                     'text': text
                 }
             }
+            # UPDATE = tin chủ động trong cửa sổ 24h (vd nhắc lại khách im lặng). Bỏ trống
+            # thì Graph API coi là RESPONSE như trước.
+            if messaging_type:
+                payload['messaging_type'] = messaging_type
             
             logger.info(f"📤 Sending Facebook message: psid={psid}, text_length={len(text)}, page_id={self.page_id}")
             logger.debug(f"📤 Facebook API URL: {url}")

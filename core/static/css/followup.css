@@ -1,0 +1,369 @@
+/* Trang "Nhắc lại khách" — dựa trên khung của trang Duyệt tin (draft-review.css). */
+
+.fu-banner {
+    margin-bottom: 16px;
+}
+
+.fu-groups {
+    margin-bottom: 16px;
+}
+
+.fu-group-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 10px 18px;
+    padding: 4px 18px 16px;
+    font-size: 13px;
+    color: #37474f;
+}
+
+.fu-group-cell {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.fu-chip {
+    display: inline-block;
+    font-size: 11.5px;
+    font-weight: 600;
+    border-radius: 999px;
+    padding: 2px 9px;
+    background: #eef2f6;
+    color: #37474f;
+    white-space: nowrap;
+}
+
+.fu-chip--G1_AD_CLICK { background: #e8f1fd; color: #114473; }
+.fu-chip--G2_ASKED { background: #e6f6ee; color: #1b6b43; }
+.fu-chip--G3_NO_CONTACT { background: #fdf1dd; color: #8a5200; }
+.fu-chip--G4_HESITATE { background: #f1ebfd; color: #5b3aa3; }
+.fu-chip--ad { background: #fff; border: 1px dashed #9db4cc; color: #114473; }
+
+/* ------------------------------------------------------------- tabs */
+
+.fu-tabs {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 12px;
+    overflow-x: auto;
+    scrollbar-width: thin;
+    border-bottom: 1px solid var(--line, #d9e1ea);
+}
+
+.fu-tab {
+    font: inherit;
+    font-size: 13.5px;
+    background: none;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    padding: 9px 12px;
+    color: #6b7a89;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.fu-tab:hover { color: #114473; }
+
+.fu-tab.is-active {
+    color: #114473;
+    font-weight: 600;
+    border-bottom-color: #114473;
+}
+
+.fu-tab:focus-visible {
+    outline: 2px solid #114473;
+    outline-offset: -2px;
+}
+
+.fu-tab__n:not(:empty) {
+    display: inline-block;
+    min-width: 18px;
+    padding: 0 5px;
+    margin-left: 4px;
+    border-radius: 9px;
+    background: #c62828;
+    color: #fff;
+    font-size: 11px;
+    line-height: 18px;
+    text-align: center;
+}
+
+.fu-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 0 16px 10px;
+}
+
+.fu-filter {
+    font: inherit;
+    font-size: 12px;
+    border: 1px solid var(--line, #d9e1ea);
+    background: #fff;
+    border-radius: 999px;
+    padding: 3px 10px;
+    cursor: pointer;
+    color: #6b7a89;
+}
+
+.fu-filter[aria-pressed="true"] {
+    background: #114473;
+    border-color: #114473;
+    color: #fff;
+}
+
+/* ------------------------------------------------------------- list item */
+
+.fu-item__due {
+    font-size: 12px;
+    color: #6b7a89;
+}
+
+.fu-item__due.is-urgent {
+    color: #c62828;
+    font-weight: 600;
+}
+
+.fu-item__chips {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+    margin-top: 6px;
+}
+
+/* ------------------------------------------------------------- detail */
+
+.fu-deadline {
+    margin: 0 0 12px;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: #eef5fc;
+    color: #114473;
+    font-size: 13px;
+}
+
+.fu-deadline.is-urgent {
+    background: #fdecea;
+    color: #b71c1c;
+    font-weight: 600;
+}
+
+.fu-reason {
+    border: 1px solid var(--line, #eef2f6);
+    border-radius: 10px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    background: #fafcfe;
+}
+
+.fu-reason__k {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: #6b7a89;
+}
+
+.fu-reason__v {
+    margin-top: 2px;
+    font-size: 14px;
+    color: #263238;
+}
+
+.fu-evidence {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    font-size: 12.5px;
+    color: #546e7a;
+}
+
+.fu-readonly {
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: #f6f9fc;
+    font-size: 14px;
+    white-space: pre-wrap;
+}
+
+.fu-readonly__meta {
+    display: block;
+    margin-top: 8px;
+    font-size: 12px;
+    color: #6b7a89;
+    white-space: normal;
+}
+
+.fu-skip {
+    position: relative;
+}
+
+.fu-skip__menu {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 6px);
+    z-index: 20;
+    min-width: 240px;
+    background: #fff;
+    border: 1px solid var(--line, #d9e1ea);
+    border-radius: 10px;
+    box-shadow: 0 10px 30px rgba(17, 68, 115, .15);
+    padding: 6px;
+}
+
+.fu-skip__menu button {
+    display: block;
+    width: 100%;
+    text-align: left;
+    font: inherit;
+    font-size: 13px;
+    border: 0;
+    background: none;
+    padding: 8px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.fu-skip__menu button:hover,
+.fu-skip__menu button:focus-visible {
+    background: #eef5fc;
+    outline: none;
+}
+
+.fu-skip__optout {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    border-top: 1px solid #eef2f6;
+    margin-top: 4px;
+    padding: 8px 10px 4px;
+    font-size: 12.5px;
+    color: #546e7a;
+}
+
+/* ------------------------------------------------------------- modals */
+
+.fu-settings {
+    max-width: 760px;
+}
+
+.fu-fieldset {
+    border: 1px solid var(--line, #eef2f6);
+    border-radius: 10px;
+    padding: 10px 14px 12px;
+    margin: 0 0 14px;
+}
+
+.fu-fieldset legend {
+    font-weight: 600;
+    font-size: 13px;
+    padding: 0 6px;
+}
+
+.fu-radio {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    font-size: 13.5px;
+    padding: 5px 0;
+    cursor: pointer;
+}
+
+.fu-group-set {
+    border-top: 1px dashed #e3e9ef;
+    padding: 10px 0;
+}
+
+.fu-group-set:first-child { border-top: 0; }
+
+.fu-group-set__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.fu-group-set textarea {
+    width: 100%;
+    font: inherit;
+    font-size: 13px;
+    border: 1px solid var(--line, #d9e1ea);
+    border-radius: 8px;
+    padding: 8px 10px;
+    resize: vertical;
+}
+
+.fu-preview {
+    margin-top: 6px;
+    font-size: 12.5px;
+    color: #37474f;
+    background: #f6f9fc;
+    border-radius: 8px;
+    padding: 6px 10px;
+}
+
+.fu-preview::before {
+    content: "Xem trước: ";
+    font-weight: 600;
+    color: #6b7a89;
+}
+
+.fu-dry {
+    font-size: 13.5px;
+}
+
+.fu-dry__verdict {
+    font-weight: 700;
+    font-size: 15px;
+    margin-bottom: 6px;
+}
+
+.fu-dry__verdict.is-send { color: #1b6b43; }
+.fu-dry__verdict.is-skip { color: #8a5200; }
+
+.fu-signals {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 2px 12px;
+    margin-top: 8px;
+    font-size: 12.5px;
+    color: #546e7a;
+}
+
+/* ------------------------------------------------------------- conversation detail + inbox */
+
+.fu-conv {
+    font-size: 13px;
+}
+
+.fu-conv__status {
+    margin: 4px 0 8px;
+    color: #263238;
+}
+
+.fu-conv__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.fu-inbox-ico {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-size: 11px;
+    color: #5b3aa3;
+}
+
+@media (max-width: 640px) {
+    .dr-actions {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+    }
+    .fu-skip__menu {
+        right: auto;
+        left: 0;
+    }
+}

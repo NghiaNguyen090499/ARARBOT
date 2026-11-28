@@ -19,6 +19,7 @@
         </div>
         <div class="pg-actions">
             <a class="cfg-btn" href="{% url 'knowledge_hub' %}">Kho tri thức</a>
+            <a class="cfg-btn" href="{% url 'followup_page' %}" title="Bật/tắt, giờ gửi và mẫu câu nhắc lại khách im lặng">Nhắc lại khách</a>
             {% if can_manage %}
             <button type="button" class="cfg-btn cfg-btn--primary" id="newBotBtn">+ Bot mới</button>
             {% endif %}

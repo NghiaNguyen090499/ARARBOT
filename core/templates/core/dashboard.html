@@ -19,6 +19,7 @@
 {% block body_class %}{% if user.is_authenticated %}chat-dashboard-body{% endif %}{% endblock %}
 
 {% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/followup.css' %}?v=20261126-1">
 <link rel="stylesheet" href="{% static 'css/dashboard.css' %}?v=20260717-9">
 <link rel="stylesheet" href="{% static 'css/composer.css' %}?v=20260903-2">
 <link rel="stylesheet" href="{% static 'css/chat-thread.css' %}?v=20260903-1">

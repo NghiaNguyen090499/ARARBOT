@@ -1694,3 +1694,95 @@ class MessageDraft(models.Model):
     def __str__(self):
         preview = (self.original_text or '')[:50]
         return f"{self.session_id} · {self.get_status_display()}: {preview}"
+
+
+class FollowUp(models.Model):
+    """
+    Một lần nhắc lại khách đã im lặng (follow-up) — mỗi đợt im lặng tối đa một bản ghi.
+
+    Vòng đời: ``scheduled`` (đã hẹn giờ) → đến hạn thì hỏi bot →
+    ``pending_review`` (chế độ xem trước, chờ nhân viên) hoặc ``sent`` (tự gửi);
+    hoặc ``skipped`` / ``cancelled`` / ``expired`` / ``failed``.
+    Thiết kế: crm-chatai docs/thiet-ke-follow-up-nhac-lai-20261125.md.
+    """
+
+    STATUS_SCHEDULED = 'scheduled'
+    STATUS_PENDING_REVIEW = 'pending_review'
+    STATUS_SENT = 'sent'
+    STATUS_SKIPPED = 'skipped'
+    STATUS_CANCELLED = 'cancelled'
+    STATUS_EXPIRED = 'expired'
+    STATUS_FAILED = 'failed'
+    STATUS_CHOICES = [
+        (STATUS_SCHEDULED, 'Đã lên lịch'),
+        (STATUS_PENDING_REVIEW, 'Chờ duyệt'),
+        (STATUS_SENT, 'Đã gửi'),
+        (STATUS_SKIPPED, 'Không nhắc'),
+        (STATUS_CANCELLED, 'Đã huỷ'),
+        (STATUS_EXPIRED, 'Hết hạn 24h'),
+        (STATUS_FAILED, 'Gửi lỗi'),
+    ]
+    OPEN_STATUSES = (STATUS_SCHEDULED, STATUS_PENDING_REVIEW)
+
+    MODE_PREVIEW = 'preview'
+    MODE_LIVE = 'live'
+    MODE_CHOICES = [(MODE_PREVIEW, 'Xem trước'), (MODE_LIVE, 'Tự gửi')]
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    company = models.ForeignKey(
+        Company, on_delete=models.CASCADE, null=True, blank=True, related_name='follow_ups',
+    )
+    conversation = models.ForeignKey(
+        Conversation, on_delete=models.CASCADE, related_name='follow_ups',
+    )
+    session_id = models.CharField(max_length=255, db_index=True)
+    page_id = models.CharField(max_length=255, blank=True)
+    last_customer_message = models.ForeignKey(
+        'Message', on_delete=models.CASCADE, related_name='+',
+        help_text='Tin cuối của khách mở đầu đợt im lặng này.',
+    )
+    last_customer_message_at = models.DateTimeField()
+    due_at = models.DateTimeField(db_index=True)
+    hard_deadline = models.DateTimeField(help_text='Quá mốc này không gửi nữa (24h − biên an toàn).')
+
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default=STATUS_SCHEDULED, db_index=True)
+    mode = models.CharField(max_length=10, choices=MODE_CHOICES, default=MODE_PREVIEW)
+    group = models.CharField(max_length=32, blank=True)
+    reason_code = models.CharField(max_length=40, blank=True)
+    reason_text = models.TextField(blank=True)
+    bot_decision = models.JSONField(default=dict, blank=True)
+    ad_signal = models.JSONField(default=dict, blank=True)
+    message_text = models.TextField(blank=True)
+    original_text = models.TextField(blank=True, help_text='Câu render từ mẫu, trước khi nhân viên sửa.')
+    was_edited = models.BooleanField(default=False)
+    sent_message = models.ForeignKey(
+        'Message', on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+    )
+    sent_at = models.DateTimeField(null=True, blank=True)
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+',
+    )
+    skip_feedback = models.CharField(
+        max_length=40, blank=True,
+        help_text='Lý do nhân viên bỏ qua ở chế độ xem trước — để chỉnh luật.',
+    )
+    attempts = models.PositiveSmallIntegerField(default=0)
+    error = models.TextField(blank=True)
+    customer_replied_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-due_at']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['session_id', 'last_customer_message'], name='uq_followup_per_silence',
+            ),
+        ]
+        indexes = [
+            models.Index(fields=['status', 'due_at']),
+            models.Index(fields=['company', 'status', '-due_at']),
+        ]
+
+    def __str__(self):
+        return f'FollowUp {self.session_id} {self.status} @ {self.due_at:%Y-%m-%d %H:%M}'

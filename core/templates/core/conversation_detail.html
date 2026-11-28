@@ -6,6 +6,7 @@
 {% block body_class %}chat-dashboard-body{% endblock %}
 
 {% block extra_css %}
+<link rel="stylesheet" href="{% static 'css/followup.css' %}?v=20261126-1">
 <link rel="stylesheet" href="{% static 'css/chat.css' %}?v=20260717-6">
 <link rel="stylesheet" href="{% static 'css/composer.css' %}?v=20260903-2">
 <link rel="stylesheet" href="{% static 'css/chat-thread.css' %}?v=20260903-1">
@@ -511,6 +512,21 @@
 
 
 
+            {% if conversation.channel == 'facebook' %}
+            <div class="info-card fu-conv" id="followupCard" data-session="{{ conversation.session_id }}">
+                <h3>Nhắc lại</h3>
+                <div class="fu-conv__status" id="followupStatus" aria-live="polite">Đang tải…</div>
+                <div class="fu-conv__actions">
+                    <button type="button" class="btn btn-secondary" id="followupCancel" hidden>Huỷ lần nhắc này</button>
+                    <button type="button" class="btn btn-secondary" id="followupNudge" hidden title="Bot đọc lại hội thoại và đưa vào hàng chờ duyệt">Nhắc ngay</button>
+                    <a class="btn btn-secondary" href="{% url 'followup_page' %}" id="followupOpenQueue" hidden>Mở hàng chờ</a>
+                </div>
+                <label class="fu-radio" style="margin-top:8px;">
+                    <input type="checkbox" id="followupOptOut"> <span>Không nhắc khách này</span>
+                </label>
+            </div>
+            {% endif %}
+
             <div class="info-card">
                 <h3>Hành động</h3>
                 <div class="mode-controls">
@@ -760,7 +776,8 @@
         'stop-bot-handoff',
         'fallback-bot',
         'flowise_webhook',
-        'flowise_webhook_fallback'
+        'flowise_webhook_fallback',
+        'followup'
     ]);
 
     function getOutboundSenderKind(message) {
@@ -1113,6 +1130,9 @@
                 }
             } else if (msg.direction === 'out') {
                 directionLabel = senderKind === 'human' ? 'Nhân viên' : (conversationMetadata.oa_name || 'Bot');
+                if (msg.raw && msg.raw.source === 'followup') {
+                    directionLabel = 'Tin nhắc tự động';
+                }
             }
 
             const ts = new Date(msg.ts);
@@ -1406,6 +1426,9 @@
                 }
             } else if (msg.direction === 'out') {
                 directionLabel = senderKind === 'human' ? 'Nhân viên' : (conversationMetadata.oa_name || 'Bot');
+                if (msg.raw && msg.raw.source === 'followup') {
+                    directionLabel = 'Tin nhắc tự động';
+                }
             }
 
             const ts = new Date(msg.ts);
@@ -1934,4 +1957,5 @@
     }
 
 </script>
+<script src="{% static 'js/followup-conversation.js' %}?v=20261126-1"></script>
 {% endblock %}

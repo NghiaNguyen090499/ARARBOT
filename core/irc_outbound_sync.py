@@ -81,6 +81,10 @@ def classify_outbound(message):
     source = raw.get('source')
     if source in STAFF_SOURCES:
         return 'staff', None
+    if source == 'followup':
+        # Tin nhắc lại tự động (core/followup.py): bot lưu như một lượt trang để
+        # lượt sau biết khách đang trả lời tin nhắc.
+        return 'followup', None
     if source == 'flowise-bot':
         return 'bot', (str(raw.get('original_mid') or '') or None)
     if source == 'draft-approved':
@@ -155,6 +159,9 @@ def sync_outbound_message(message_id):
         'replyToMid': reply_to_mid,
         'source': _raw(message).get('source'),
     }
+    if sender_kind == 'followup':
+        payload['followUpId'] = _raw(message).get('followup_id')
+        payload['followUpGroup'] = _raw(message).get('followup_group')
     response = requests.post(
         url=url,
         json=payload,

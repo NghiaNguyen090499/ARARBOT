@@ -269,6 +269,7 @@ TEMPLATES = [
                 "core.context_processors.workspace",
                 "core.context_processors.llm_health",
                 "core.context_processors.draft_review",
+                "core.context_processors.followup_nav",
             ],
         },
     },

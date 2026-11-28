@@ -3627,6 +3627,10 @@ def handle_user_message(page_id, event):
         # đúng. Đánh dấu chứ không xoá: người duyệt vẫn đọc được rồi tự quyết.
         mark_open_drafts_stale(session_id)
 
+        # Khách nhắn lại → huỷ tin nhắc đang chờ; nếu vừa được nhắc thì ghi nhận đã trả lời.
+        from core.followup import on_customer_message
+        on_customer_message(session_id, message_ts)
+
         from core.automation import run_automations
 
         run_automations('message_in', conversation, message=incoming_message)

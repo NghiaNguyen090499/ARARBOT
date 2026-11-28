@@ -70,6 +70,7 @@ urlpatterns = [
     path('api_dashboard/followups/<uuid:follow_up_id>/skip/', followup_views.api_followup_skip, name='api_followup_skip'),
     path('api_dashboard/followups/settings/<str:page_id>/', followup_views.api_followup_settings, name='api_followup_settings'),
     path('api_dashboard/followups/template-preview/', followup_views.api_followup_template_preview, name='api_followup_template_preview'),
+    path('api_dashboard/followups/thread/', followup_views.api_followup_thread, name='api_followup_thread'),
     path('api_dashboard/followups/dry-run/', followup_views.api_followup_dry_run, name='api_followup_dry_run'),
     path('api_dashboard/conversations/<str:session_id>/followup/', followup_views.api_conversation_followup, name='api_conversation_followup'),
     path('fanpage/', fanpage_views.fanpage_page, name='fanpage'),

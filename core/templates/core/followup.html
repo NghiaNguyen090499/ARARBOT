@@ -6,7 +6,7 @@
 {% block extra_css %}
 <link rel="stylesheet" href="{% static 'css/config-pages.css' %}?v=20260727-3">
 <link rel="stylesheet" href="{% static 'css/draft-review.css' %}?v=20260906-1">
-<link rel="stylesheet" href="{% static 'css/followup.css' %}?v=20261126-1">
+<link rel="stylesheet" href="{% static 'css/followup.css' %}?v=20261128-1">
 {% endblock %}
 
 {% block content %}
@@ -126,7 +126,16 @@
                     <ul class="fu-evidence" id="fuEvidence"></ul>
                 </div>
 
-                <div class="dr-thread" id="fuLastCustomer" aria-label="Tin cuối của khách"></div>
+                <div class="fu-thread-head">
+                    <span>Hội thoại gần đây</span>
+                    <span class="fu-legend" aria-hidden="true">
+                        <i class="fu-dot fu-dot--customer"></i>Khách
+                        <i class="fu-dot fu-dot--staff"></i>Nhân viên
+                        <i class="fu-dot fu-dot--bot"></i>Bot
+                        <i class="fu-dot fu-dot--followup"></i>Tin nhắc
+                    </span>
+                </div>
+                <div class="dr-thread fu-thread" id="fuThread" aria-label="Hội thoại gần đây" aria-live="polite"></div>
 
                 <div class="dr-compose" id="fuCompose">
                     <label class="dr-compose__label" for="fuText">
@@ -246,5 +255,5 @@
 {% endblock %}
 
 {% block extra_js %}
-<script src="{% static 'js/followup.js' %}?v=20261126-1"></script>
+<script src="{% static 'js/followup.js' %}?v=20261128-1"></script>
 {% endblock %}

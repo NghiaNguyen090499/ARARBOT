@@ -29,6 +29,7 @@ from .followup import (
     compute_due_at,
     in_send_window,
     is_closing_ack,
+    is_staff_message,
     latest_inbound,
     page_for_conversation,
     page_settings,
@@ -39,7 +40,7 @@ from .followup import (
     set_opt_out,
     trailing_inbound,
 )
-from .models import Conversation, FollowUp
+from .models import Conversation, FollowUp, Message
 
 logger = logging.getLogger(__name__)
 
@@ -176,6 +177,53 @@ def followup_page(request):
         'any_live': any(c['settings']['enabled'] and c['settings']['mode'] == 'live' for c in page_cfgs),
     }
     return render(request, 'core/followup.html', context)
+
+
+# ------------------------------------------------------------------ đoạn hội thoại
+
+THREAD_LIMIT = 12
+_BOT_SOURCES = {'flowise-bot', 'stop-bot-handoff', 'fallback-bot', 'flowise_webhook', 'flowise_webhook_fallback',
+                'draft-approved'}
+
+
+def _sender(message, customer_name):
+    raw = message.raw if isinstance(message.raw, dict) else {}
+    if message.direction == 'in':
+        return 'customer', customer_name or 'Khách'
+    source = raw.get('source') or ''
+    if source == 'followup':
+        return 'followup', 'Tin nhắc tự động'
+    if is_staff_message(message):
+        agent = raw.get('agent_id')
+        return 'staff', f'Nhân viên · {agent}' if agent and agent != 'current_agent' else 'Nhân viên'
+    if source in _BOT_SOURCES or source == 'automation':
+        return 'bot', 'Bot'
+    return 'page', 'Trang'
+
+
+@login_required
+@company_required
+@require_http_methods(['GET'])
+def api_followup_thread(request):
+    """Vài tin gần nhất của hội thoại để người duyệt thấy mạch chuyện trước khi gửi nhắc."""
+    session_id = (request.GET.get('session') or '').strip()
+    conversation = get_object_or_404(scope_queryset(Conversation.objects.all(), request), session_id=session_id)
+    name = _customer_name(conversation)
+    messages = [
+        m for m in Message.objects.filter(session_id=session_id).order_by('-ts')[:THREAD_LIMIT * 2]
+        if not (isinstance(m.raw, dict) and (m.raw.get('hidden_duplicate') or m.raw.get('test_only')))
+    ][:THREAD_LIMIT]
+    rows = []
+    for m in reversed(messages):
+        kind, label = _sender(m, name)
+        rows.append({
+            'id': str(m.id), 'kind': kind, 'label': label,
+            'text': m.text or ('[Ảnh/tệp]' if m.attachments else ''),
+            'ts': m.ts.isoformat() if m.ts else None,
+            'is_ack': kind == 'customer' and is_closing_ack(m.text),
+        })
+    total = Message.objects.filter(session_id=session_id).count()
+    return JsonResponse({'ok': True, 'messages': rows, 'more': max(0, total - len(rows))})
 
 
 # ------------------------------------------------------------------ "Chờ trả lời"

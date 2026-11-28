@@ -413,6 +413,22 @@ class FollowUpFlowTests(TestCase):
         page = self._client().get('/nhac-lai/')
         self.assertContains(page, 'Chờ trả lời')
 
+    def test_thread_endpoint_labels_senders(self):
+        self._silence(hours_ago=5)
+        Message.objects.create(session_id=self.conv.session_id, direction='out', text='Anh cho em xin số ạ',
+                               raw={'source': 'facebook-echo'}, ts=timezone.now() - timedelta(hours=4))
+        Message.objects.create(session_id=self.conv.session_id, direction='out', text='Dạ anh ơi, em nhắn lại...',
+                               raw={'source': 'followup'}, ts=timezone.now() - timedelta(hours=3))
+        Message.objects.create(session_id=self.conv.session_id, direction='in', text='Ok cảm ơn',
+                               ts=timezone.now() - timedelta(hours=2))
+        data = self._client().get(f'/api_dashboard/followups/thread/?session={self.conv.session_id}').json()
+        kinds = [m['kind'] for m in data['messages']]
+        self.assertEqual(kinds, ['customer', 'bot', 'staff', 'followup', 'customer'])
+        self.assertTrue(data['messages'][-1]['is_ack'])
+        other = Company.objects.create(name='Other', code='OTHER-FU', slug='other-fu')
+        Conversation.objects.create(company=other, session_id='facebook:other-1', channel='facebook', user_id='o1')
+        self.assertEqual(self._client().get('/api_dashboard/followups/thread/?session=facebook:other-1').status_code, 404)
+
     def test_closing_ack_detector(self):
         for text in ['Ok', 'Dạ vâng em cảm ơn ạ', 'Cam on bac sy nhe', 'Ukie nhé', 'Xin cám ơn']:
             self.assertTrue(followup.is_closing_ack(text), text)

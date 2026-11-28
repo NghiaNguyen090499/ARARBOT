@@ -30,12 +30,12 @@
     list: $('fuList'), listTitle: $('fuListTitle'), refresh: $('fuRefresh'), filters: $('fuGroupFilters'),
     empty: $('fuEmpty'), panel: $('fuPanel'), customer: $('fuCustomer'), lastAt: $('fuLastAt'),
     convLink: $('fuConvLink'), tags: $('fuTags'), deadline: $('fuDeadline'), reason: $('fuReason'),
-    evidence: $('fuEvidence'), lastCustomer: $('fuLastCustomer'), compose: $('fuCompose'),
+    evidence: $('fuEvidence'), thread: $('fuThread'), compose: $('fuCompose'),
     text: $('fuText'), counter: $('fuCounter'), edited: $('fuEditedFlag'), reset: $('fuReset'),
     send: $('fuSend'), skipToggle: $('fuSkipToggle'), skipMenu: $('fuSkipMenu'),
     skipOptOut: $('fuSkipOptOut'), readonly: $('fuReadonly')
   };
-  var state = { status: 'pending_review', items: [], selectedId: null, busy: false, groups: {} };
+  var state = { status: 'pending_review', items: [], selectedId: null, busy: false, groups: {}, threads: {} };
   Object.keys(GROUPS).forEach(function (g) { state.groups[g] = true; });
 
   // --------------------------------------------------------------- helpers
@@ -172,6 +172,7 @@
   }
 
   function load(keepSelection) {
+    state.threads = {};
     var groups = Object.keys(state.groups).filter(function (g) { return state.groups[g]; });
     var url = '/api_dashboard/followups/?status=' + encodeURIComponent(state.status)
       + '&groups=' + encodeURIComponent(groups.join(','));
@@ -243,11 +244,7 @@
       els.evidence.appendChild(el('li', null, '“' + ev.text + '”'));
     });
 
-    els.lastCustomer.innerHTML = '';
-    if (item.last_customer_text) {
-      var msg = el('div', 'dr-msg dr-msg--in', item.last_customer_text);
-      els.lastCustomer.appendChild(msg);
-    }
+    renderThread(item);
 
     els.compose.hidden = !pending;
     els.readonly.hidden = pending || (!item.message_text && item.status !== 'unanswered');
@@ -273,11 +270,70 @@
     }
   }
 
+  // --------------------------------------------------------------- thread
+
+  function dayKey(iso) {
+    return iso ? new Date(iso).toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' }) : '';
+  }
+
+  function bubble(kind, label, text, iso, tag) {
+    var wrap = el('div', 'fu-msg fu-msg--' + kind);
+    var meta = el('div', 'fu-msg__meta', label + (iso ? ' · ' + new Date(iso).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }) : ''));
+    if (tag) meta.appendChild(el('span', 'fu-msg__tag', tag));
+    wrap.appendChild(meta);
+    wrap.appendChild(el('div', 'fu-msg__body', text));
+    return wrap;
+  }
+
+  function drawThread(item, data) {
+    if (state.selectedId !== item.id) return;
+    var box = els.thread;
+    box.innerHTML = '';
+    if (data.more) {
+      var more = el('div', 'fu-thread__more', '… ' + data.more + ' tin cũ hơn · ');
+      var link = el('a', null, 'xem đầy đủ ↗');
+      link.href = item.conversation_url;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      more.appendChild(link);
+      box.appendChild(more);
+    }
+    var lastDay = '';
+    (data.messages || []).forEach(function (m) {
+      var day = dayKey(m.ts);
+      if (day && day !== lastDay) { box.appendChild(el('div', 'fu-day', day)); lastDay = day; }
+      box.appendChild(bubble(m.kind, m.label, m.text, m.ts, m.is_ack ? 'chào kết thúc' : ''));
+    });
+    if (item.status === 'pending_review') {
+      box.appendChild(el('div', 'fu-day', 'Tin sẽ gửi nếu bạn duyệt'));
+      var draft = bubble('draft', 'Tin nhắc (chưa gửi)', els.text.value || item.message_text || '', null, '');
+      draft.id = 'fuDraftBubble';
+      box.appendChild(draft);
+    }
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function renderThread(item) {
+    els.thread.innerHTML = '';
+    els.thread.appendChild(el('div', 'fu-thread__more', 'Đang tải hội thoại…'));
+    var cached = state.threads[item.session_id];
+    if (cached) { drawThread(item, cached); return; }
+    request('/api_dashboard/followups/thread/?session=' + encodeURIComponent(item.session_id))
+      .then(function (data) { state.threads[item.session_id] = data; drawThread(item, data); })
+      .catch(function (err) {
+        if (state.selectedId !== item.id) return;
+        els.thread.innerHTML = '';
+        els.thread.appendChild(el('div', 'fu-thread__more', 'Không tải được hội thoại: ' + err.message));
+      });
+  }
+
   function onInput() {
     var item = selected();
     var len = els.text.value.length;
     els.counter.textContent = len + ' / 800';
     els.edited.hidden = !item || els.text.value.trim() === (item.original_text || '').trim();
+    var draft = document.getElementById('fuDraftBubble');
+    if (draft) draft.querySelector('.fu-msg__body').textContent = els.text.value;
   }
 
   // --------------------------------------------------------------- actions

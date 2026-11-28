@@ -367,3 +367,109 @@
         left: 0;
     }
 }
+
+/* ------------------------------------------------------------- đoạn hội thoại */
+
+.fu-thread-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: #6b7a89;
+    margin-bottom: 6px;
+}
+
+.fu-legend {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px 10px;
+    flex-wrap: wrap;
+    font-weight: 500;
+    text-transform: none;
+    letter-spacing: 0;
+}
+
+.fu-dot {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    margin-right: 3px;
+    vertical-align: -1px;
+}
+
+.fu-dot--customer { background: #fff; border: 1px solid #9db4cc; }
+.fu-dot--staff { background: #1b6b43; }
+.fu-dot--bot { background: #114473; }
+.fu-dot--followup { background: #6d4bc4; }
+
+.fu-thread {
+    max-height: 340px;
+}
+
+.fu-msg {
+    display: flex;
+    flex-direction: column;
+    max-width: 82%;
+}
+
+.fu-msg--customer { align-self: flex-start; }
+.fu-msg--staff, .fu-msg--bot, .fu-msg--page, .fu-msg--followup, .fu-msg--draft { align-self: flex-end; align-items: flex-end; }
+
+.fu-msg__meta {
+    font-size: 11px;
+    color: #6b7a89;
+    margin: 0 4px 2px;
+}
+
+.fu-msg__body {
+    padding: 8px 12px;
+    border-radius: 12px;
+    font-size: 13.5px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.fu-msg--customer .fu-msg__body { background: #fff; border: 1px solid #e3eaf1; color: #263238; }
+.fu-msg--staff .fu-msg__body { background: #1b6b43; color: #fff; }
+.fu-msg--bot .fu-msg__body, .fu-msg--page .fu-msg__body { background: #114473; color: #fff; }
+.fu-msg--followup .fu-msg__body { background: #6d4bc4; color: #fff; }
+.fu-msg--draft .fu-msg__body {
+    background: #fff;
+    color: #4a3392;
+    border: 2px dashed #6d4bc4;
+}
+
+.fu-msg__tag {
+    display: inline-block;
+    margin-left: 4px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #8a5200;
+    background: #fdf1dd;
+    border-radius: 4px;
+    padding: 0 5px;
+}
+
+.fu-thread__more {
+    align-self: center;
+    font-size: 12px;
+    color: #6b7a89;
+}
+
+.fu-thread__more a { color: #114473; }
+
+.fu-day {
+    align-self: center;
+    font-size: 11px;
+    color: #6b7a89;
+    background: #e9eff5;
+    border-radius: 999px;
+    padding: 1px 10px;
+}
